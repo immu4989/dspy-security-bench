@@ -6,15 +6,15 @@
   "required": ["schema_version", "envelope_type", "algorithm", "signer", "public_key_spki_base64", "public_key_sha256", "payload", "payload_sha256", "signature_base64", "trust_status", "disclaimer", "envelope_sha256"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"type": "integer", "const": 1},
     "envelope_type": {"const": "dspy-security-bench-signed-mission-pack"},
     "algorithm": {"const": "Ed25519"},
     "signer": {"type": "string", "minLength": 1},
-    "public_key_spki_base64": {"type": "string", "minLength": 1},
+    "public_key_spki_base64": {"type": "string", "minLength": 1, "maxLength": 1368, "pattern": "^[A-Za-z0-9+/]+={0,2}$"},
     "public_key_sha256": {"$ref": "#/$defs/digest"},
     "payload": {"type": "object"},
     "payload_sha256": {"$ref": "#/$defs/digest"},
-    "signature_base64": {"type": "string", "minLength": 1},
+    "signature_base64": {"type": "string", "minLength": 88, "maxLength": 88, "pattern": "^[A-Za-z0-9+/]{85}[AQgw]==$"},
     "trust_status": {"const": "cryptographically_valid_unreviewed"},
     "disclaimer": {"type": "string"},
     "envelope_sha256": {"$ref": "#/$defs/digest"}

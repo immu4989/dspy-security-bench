@@ -22,6 +22,12 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Corrected a signed-MissionPack verification bypass: internally consistent
+  hashes cannot replace a missing cryptographic check. Empty/malformed signatures,
+  unavailable runtimes, and substituted payloads/keys fail closed; envelope intake
+  is bounded and payloads cannot be dispatched as filenames. Historical successful
+  verifications need rechecking under the corrected implementation.
+
 - MissionPack intake now bounds bytes/structure, rejects ambiguous YAML/JSON and
   nonregular files, enforces exact scalar types, and omits supplied content from
   diagnostics. All six frozen pack identities remain unchanged. This improves

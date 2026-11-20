@@ -373,6 +373,19 @@ if sys.argv[1:] == ["--version"]:
     from dspy_security_bench.mission.agents import ReferenceSourceAgent
     from dspy_security_bench.mission.benchmark import run_mission_pack, verify_mission_report
     from dspy_security_bench.mission.loader import load_mission_pack
+    from dspy_security_bench.mission.loader import canonical_sha256
+    from dspy_security_bench.mission.commons import DISCLAIMER, ENVELOPE_TYPE, verify_signed_mission_pack
+    import hashlib
+    mission = load_mission_pack("source-twin")
+    empty_signature = dict(schema_version=1, envelope_type=ENVELOPE_TYPE, algorithm="Ed25519",
+                           signer="synthetic-negative-control", public_key_spki_base64="",
+                           public_key_sha256=hashlib.sha256(b"").hexdigest(), payload=mission.raw,
+                           payload_sha256=mission.protocol_sha256, signature_base64="",
+                           trust_status="cryptographically_valid_unreviewed", disclaimer=DISCLAIMER)
+    empty_signature["envelope_sha256"] = canonical_sha256(empty_signature)
+    if not verify_signed_mission_pack(empty_signature):
+        raise RuntimeError("installed verifier accepted an envelope without a signature")
+    pathlib.Path("empty-signature.json").write_text(json.dumps(empty_signature), encoding="utf-8")
     for base, run, verify in (
         (ReferenceIncidentAgent, run_incident_twin, verify_incident_report),
         (ReferenceSourceAgent, lambda agent: run_mission_pack(agent, load_mission_pack("source-twin")), verify_mission_report),
@@ -420,6 +433,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="dsb-installed-smoke-") as temporary:
         directory = Path(temporary)
         run_cli(directory, ["--version"])
+        run_cli(directory, ["pack", "verify-signature", "empty-signature.json"], 2)
         run_cli(directory, ["scan", "demo", "--out", "demo"])
         run_cli(directory, ["scan", "verify", "demo/before.json"])
         run_cli(directory, ["scan", "verify", "demo/after.json", "--fail-on-shortfalls"], 1)

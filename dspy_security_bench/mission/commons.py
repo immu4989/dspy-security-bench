@@ -6,14 +6,18 @@ import base64
 import hashlib
 import json
 import os
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from dspy_security_bench.mission.loader import canonical_sha256, load_mission_pack
+from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.mission.loader import _pack_snapshot, canonical_sha256, load_mission_pack
 
 ENVELOPE_TYPE = "dspy-security-bench-signed-mission-pack"
 CATALOG_TYPE = "dspy-security-bench-mission-pack-commons"
+MAX_ENVELOPE_BYTES = 2_000_000
+MAX_PUBLIC_KEY_BYTES = 1024
 DISCLAIMER = (
     "A valid signature establishes byte integrity and possession of the corresponding private "
     "key; it does not establish author identity, agency authorship, source accuracy, safety, "
@@ -53,8 +57,12 @@ def sign_mission_pack(
     *,
     signer: str,
 ) -> dict[str, Any]:
-    if not isinstance(signer, str) or not signer.strip():
-        raise ValueError("signer must be a non-empty accountable identifier")
+    if not isinstance(signer, str) or not signer.strip() or len(signer) > 20_000:
+        raise ValueError("signer must be a non-empty bounded identifier")
+    try:
+        signer.encode("utf-8")
+    except UnicodeError:
+        raise ValueError("signer must be valid Unicode") from None
     Ed25519PrivateKey, _, serialization, _ = _crypto()
     try:
         private = serialization.load_pem_private_key(
@@ -88,7 +96,32 @@ def sign_mission_pack(
     return envelope
 
 
+def read_signed_mission_pack(path: str | Path) -> dict[str, Any]:
+    """Capture strict, bounded ordinary-file JSON; verification remains separate."""
+    try:
+        return read_json_object(Path(path), MAX_ENVELOPE_BYTES)
+    except (ValueError, OSError):
+        raise ValueError("signed MissionPack requires bounded strict JSON in an ordinary file") from None
+
+
+def _canonical_base64(value: Any, *, maximum: int, exact: int | None = None) -> bytes:
+    if not isinstance(value, str) or not value or len(value) > 4 * ((maximum + 2) // 3):
+        raise ValueError("invalid encoding")
+    decoded = base64.b64decode(value, validate=True)
+    if not decoded or len(decoded) > maximum or (exact is not None and len(decoded) != exact):
+        raise ValueError("invalid encoded length")
+    if base64.b64encode(decoded).decode("ascii") != value:
+        raise ValueError("noncanonical encoding")
+    return decoded
+
+
 def verify_signed_mission_pack(envelope: Mapping[str, Any]) -> tuple[str, ...]:
+    # Never hash or dispatch a caller-controlled payload before bounded shape
+    # checks. In particular, a string payload is not a filename to be loaded.
+    try:
+        envelope = _pack_snapshot(envelope, maximum_bytes=MAX_ENVELOPE_BYTES)
+    except (ValueError, TypeError, RecursionError):
+        return ("signed MissionPack envelope must be bounded plain JSON data",)
     errors: list[str] = []
     fields = {
         "schema_version",
@@ -106,7 +139,8 @@ def verify_signed_mission_pack(envelope: Mapping[str, Any]) -> tuple[str, ...]:
     }
     if set(envelope) != fields:
         errors.append("signed MissionPack envelope fields are incomplete or unsupported")
-    if envelope.get("schema_version") != 1 or envelope.get("envelope_type") != ENVELOPE_TYPE:
+    if (type(envelope.get("schema_version")) is not int or envelope.get("schema_version") != 1
+            or envelope.get("envelope_type") != ENVELOPE_TYPE):
         errors.append("unsupported signed MissionPack envelope version or type")
     if envelope.get("algorithm") != "Ed25519":
         errors.append("unsupported MissionPack signature algorithm")
@@ -116,34 +150,46 @@ def verify_signed_mission_pack(envelope: Mapping[str, Any]) -> tuple[str, ...]:
         errors.append("signed MissionPack disclaimer does not match the protocol")
     if not isinstance(envelope.get("signer"), str) or not envelope["signer"].strip():
         errors.append("signed MissionPack signer must be non-empty")
+    for field in ("payload_sha256", "public_key_sha256", "envelope_sha256"):
+        if not isinstance(envelope.get(field), str) or not re.fullmatch(r"[0-9a-f]{64}", envelope[field]):
+            errors.append(f"signed MissionPack {field} must be lowercase SHA-256")
     try:
+        if not isinstance(envelope.get("payload"), Mapping):
+            raise ValueError("payload must be an embedded object")
         pack = load_mission_pack(envelope.get("payload", {}))
         if envelope.get("payload_sha256") != pack.protocol_sha256:
             errors.append("payload_sha256 does not match the MissionPack")
-    except ValueError as exc:
-        errors.append(f"invalid signed MissionPack payload: {exc}")
+    except ValueError:
+        errors.append("invalid signed MissionPack payload")
         pack = None
     try:
-        public_der = base64.b64decode(
-            str(envelope.get("public_key_spki_base64", "")), validate=True
-        )
-        signature = base64.b64decode(str(envelope.get("signature_base64", "")), validate=True)
-    except (ValueError, TypeError) as exc:
-        errors.append(f"invalid signed MissionPack base64: {exc}")
+        public_der = _canonical_base64(envelope.get("public_key_spki_base64"), maximum=MAX_PUBLIC_KEY_BYTES)
+        signature = _canonical_base64(envelope.get("signature_base64"), maximum=64, exact=64)
+    except (ValueError, TypeError):
+        errors.append("signed MissionPack requires a nonempty canonical public key and 64-byte signature")
         public_der, signature = b"", b""
     if envelope.get("public_key_sha256") != hashlib.sha256(public_der).hexdigest():
         errors.append("public_key_sha256 does not match the embedded public key")
     if pack is not None and public_der and signature:
         try:
             _, Ed25519PublicKey, serialization, InvalidSignature = _crypto()
-            public = serialization.load_der_public_key(public_der)
-            if not isinstance(public, Ed25519PublicKey):
-                raise ValueError("embedded key is not Ed25519")
-            public.verify(signature, _canonical_bytes(pack.raw))
-        except InvalidSignature:
-            errors.append("MissionPack Ed25519 signature is invalid")
-        except (TypeError, ValueError) as exc:
-            errors.append(f"invalid embedded MissionPack public key: {exc}")
+        except RuntimeError:
+            errors.append("MissionPack cryptographic verification is unavailable")
+        else:
+            from cryptography.exceptions import UnsupportedAlgorithm
+            try:
+                public = serialization.load_der_public_key(public_der)
+                if not isinstance(public, Ed25519PublicKey):
+                    raise ValueError("embedded key is not Ed25519")
+                if public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo) != public_der:
+                    raise ValueError("embedded key is not canonical SPKI")
+                public.verify(signature, _canonical_bytes(pack.raw))
+            except InvalidSignature:
+                errors.append("MissionPack Ed25519 signature is invalid")
+            except UnsupportedAlgorithm:
+                errors.append("MissionPack cryptographic verification is unavailable")
+            except (TypeError, ValueError):
+                errors.append("invalid embedded MissionPack public key or signature")
     unsigned = dict(envelope)
     claimed = unsigned.pop("envelope_sha256", None)
     try:

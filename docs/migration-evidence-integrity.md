@@ -6,6 +6,16 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Signed MissionPack verification correction:** the earlier Python verifier could
+accept a hash-consistent envelope with empty key/signature fields without doing
+an Ed25519 check. Preserve retained envelopes and rerun `pack verify-signature`
+with the corrected revision before relying on prior success. Empty, malformed,
+noncanonical, unavailable, and invalid signature checks now fail closed. Embedded
+payloads must be objects and cannot trigger file loading. The signature message
+format is unchanged for valid envelopes. Do not repair hashes to force acceptance;
+use independently governed key fingerprints and obtain a valid signed pack from
+its authorized producer. See [the correction and limits](mission-pack-commons.md#signature-verification-correction-on-main).
+
 ContinuousProof drift direction is now defined by explicit native metric paths.
 Earlier substring inference could classify increases in `harmful_outcomes` or
 `leakage_canary_hits` as improvements. Unknown metric changes now require review

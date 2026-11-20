@@ -126,6 +126,7 @@ def _commons(args) -> int:
     from dspy_security_bench.mission.commons import (
         build_mission_pack_catalog,
         generate_ed25519_keypair,
+        read_signed_mission_pack,
         sign_mission_pack,
         verify_mission_pack_catalog,
         verify_signed_mission_pack,
@@ -143,9 +144,7 @@ def _commons(args) -> int:
             print(f"[pack] wrote signed envelope {args.out} ({envelope['envelope_sha256']})")
             return 0
         if args.command == "verify-signature":
-            payload = json.loads(Path(args.envelope).read_text())
-            if not isinstance(payload, Mapping):
-                raise ValueError("signed envelope root must be an object")
+            payload = read_signed_mission_pack(args.envelope)
             errors = verify_signed_mission_pack(payload)
             if errors:
                 raise ValueError("; ".join(errors))

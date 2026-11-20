@@ -80,7 +80,8 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 139
+    assert len(calls) == 140
+    assert (["pack", "verify-signature", "empty-signature.json"], 2) in calls
     assert any(args[:2] == ["federal", "profile-validate"] and "--json" in args and expected == 0
                for args, expected in calls)
     for code in (0, 1, 2):

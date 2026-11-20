@@ -2,6 +2,13 @@
 
 ## Trust boundaries
 
+Signed MissionPack verification requires actual Ed25519 verification over the
+canonical embedded pack, not just matching envelope hashes. Earlier code could
+skip that check for empty key/signature values; retained envelopes must be
+reverified under the corrected implementation. Key fingerprints require separate
+owner governance, and a signer label is not authenticated identity. See the
+[correction and intake boundaries](mission-pack-commons.md#signature-verification-correction-on-main).
+
 Model/provider execution is untrusted. Benchmark-owned environments observe
 functional state. Report verifiers recompute outcomes and statistics. Submission
 bundles content-address the verified report. GitHub/Sigstore attestations can

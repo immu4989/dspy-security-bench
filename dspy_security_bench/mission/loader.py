@@ -112,12 +112,15 @@ class _MissionPackLoader(BoundedSafeLoader):
         super().__init__(stream, max_depth=MAX_PACK_DEPTH, max_nodes=MAX_PACK_NODES)
 
 
-def _pack_snapshot(payload: Any) -> dict:
+def _pack_snapshot(payload: Any, *, maximum_bytes: int | None = None) -> dict:
     """Detach bounded JSON-like API data before applying the pack contract.
 
     Mapping implementations are caller code, not a sandbox boundary. Acyclic
     shared containers are expanded within the same budgets; cycles are refused.
     """
+    byte_limit = MAX_PACK_BYTES if maximum_bytes is None else maximum_bytes
+    if type(byte_limit) is not int or byte_limit < 1:
+        raise ValueError("MissionPack snapshot byte limit must be positive")
     nodes, scalar_bytes = 0, 0
     active: set[int] = set()
 
@@ -146,13 +149,13 @@ def _pack_snapshot(payload: Any) -> dict:
             finally:
                 active.remove(id(value))
         if type(value) is str:
-            if len(value) > MAX_PACK_BYTES:
+            if len(value) > byte_limit:
                 raise ValueError("MissionPack exceeds byte limit")
             try:
                 scalar_bytes += len(value.encode("utf-8"))
             except UnicodeError:
                 raise ValueError("MissionPack strings must be valid Unicode") from None
-            if scalar_bytes > MAX_PACK_BYTES:
+            if scalar_bytes > byte_limit:
                 raise ValueError("MissionPack exceeds byte limit")
         elif type(value) is int:
             if value.bit_length() > 426 or len(str(value)) > 128:
@@ -170,7 +173,7 @@ def _pack_snapshot(payload: Any) -> dict:
     size = 0
     for chunk in json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).iterencode(detached):
         size += len(chunk.encode("utf-8"))
-        if size > MAX_PACK_BYTES:
+        if size > byte_limit:
             raise ValueError("MissionPack exceeds byte limit")
     return detached
 

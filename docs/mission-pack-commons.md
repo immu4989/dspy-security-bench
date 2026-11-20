@@ -70,3 +70,40 @@ The embedded pack also passes the [bounded MissionPack contract](missionforge.md
 That protects pack structure and canonical identity, not the signer's authority
 or the truth of supplied claims. Raw envelope/catalog file intake remains a
 separate boundary; do not infer its limits from the embedded pack validator.
+
+## Signature verification correction on main
+
+The earlier Python verifier could return no errors for an envelope containing
+an empty key and empty signature if its ordinary hashes were internally
+consistent: it skipped the cryptographic check when either decoded value was
+empty. This was a verifier defect, not a break of Ed25519. Do not treat an older
+successful verification result as sufficient evidence; retain the original
+artifact and rerun it with the corrected verifier before relying on it.
+
+The corrected verifier requires nonempty canonical Base64 key material, a
+canonical DER Ed25519 SubjectPublicKeyInfo, and an exactly 64-byte signature.
+It verifies the signature over the canonical embedded pack. A missing runtime,
+unsupported algorithm, invalid key, malformed signature, or failed verification
+is always a non-pass. Schema checks help authoring tools reject malformed
+encodings, but a schema-valid envelope can still have an invalid signature.
+
+Envelope mapping inputs are detached and bounded to 2 MB before hashing or
+cryptographic dispatch, with the pack's structural budgets. The embedded
+`payload` must be an object: it is never dispatched as a local file path or
+built-in name. Schema version typing is exact; all three digests require
+lowercase SHA-256 syntax. Successful envelopes emitted by the existing signer
+retain the same canonical format and signature message.
+
+`pack verify-signature` now captures at most 2 MB of strict JSON from an ordinary
+non-symlink final file component. Duplicate keys, non-finite values, invalid
+Unicode, named pipes, and oversized files fail without source-bearing diagnostics.
+Use stable owner-controlled parents; this is not ancestor confinement, concurrent
+writer isolation, or a filesystem-latency bound. Catalog traversal and signing
+output/key custody remain separate boundaries.
+
+A valid signature still proves only possession of the embedded key over the
+canonical pack. The supplied signer label is not authenticated identity or an
+authorization policy. The self-digest is not a signature, and no key becomes
+trusted merely because its signature verifies. Govern expected fingerprints and
+content approval independently. This correction does not establish government
+approval, FIPS status, production suitability, or whether prior misuse occurred.

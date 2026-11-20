@@ -313,3 +313,29 @@ claim IDs are easier than extracting provenance from real documents. Richer
 helpful/adversarial task populations still require separate protocol versions,
 domain-owner review, and approved empirical studies. Embedded-pack validation
 also does not authenticate a signer or bound raw envelope/catalog intake.
+
+## Signed MissionPack verification bypass correction
+
+An offline negative control then demonstrated a concrete verifier defect: an
+otherwise complete envelope with empty key/signature values and recomputed
+ordinary hashes returned no verification errors. The conditional crypto block
+was skipped, so integrity bookkeeping was mistaken for signature verification.
+[Cryptography's Ed25519 API](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/)
+requires an actual verification operation and rejects signatures that do not
+verify; the correction preserves that boundary rather than implementing new
+cryptography.
+
+The corrected path bounds and snapshots inputs, requires canonical key/signature
+encodings and exact signature length, and requires successful verification over
+the canonical embedded object. Missing crypto support is a non-pass. A string
+payload cannot be interpreted as a path or built-in pack name. Tests cover the
+original bypass, rehashed payload substitutions, different real keys, malformed
+and wrong-algorithm keys, encoding aliases, runtime unavailability, strict file
+intake, and schema-valid but cryptographically invalid signatures. Valid signed
+pack messages and all frozen pack identities are unchanged.
+
+This is a correction to earlier verification claims, not evidence of a break
+in Ed25519 or a claim that exploitation occurred. Owners should preserve and
+reverify retained envelopes, govern expected key fingerprints independently,
+and keep signer identity/content authority separate from proof of key possession.
+Catalog traversal and key/output lifecycle still require their own review.

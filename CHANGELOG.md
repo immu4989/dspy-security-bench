@@ -10,6 +10,14 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **Security correction:** signed MissionPack verification could accept empty
+  key/signature material when ordinary hashes matched, because the cryptographic
+  check was skipped. Verification now requires canonical nonempty Ed25519 key
+  material, a 64-byte signature, and a successful cryptographic check. Bounded
+  snapshots, strict envelope-file intake, exact types, and embedded-object-only
+  payloads close related ambiguity and file-dispatch paths. Retained envelopes
+  should be reverified; valid signature messages are unchanged. No claim of prior
+  exploitation, trusted signer identity, or agency authorization is made.
 - Hardened MissionPack intake with bounded ordinary-file/resource reads, strict
   JSON routing, shared bounded YAML composition, and detached bounded mapping
   snapshots. Ambiguous settings, cycles, unsafe value types, non-integer schema
