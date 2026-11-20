@@ -219,6 +219,70 @@ def verify_federal_pack(path: str | Path) -> FederalPackVerification:
     return _verified_federal_snapshot(path)[0]
 
 
+def review_federal_pack(
+    path: str | Path,
+    *,
+    expected_pack_sha256: str | None = None,
+    expected_profile_sha256: str | None = None,
+    require_objectives: bool = False,
+) -> dict[str, Any]:
+    """Evaluate caller-owned expectations against one verified pack snapshot.
+
+    Digests must come from independently governed expectations, not from the
+    candidate being admitted. This unsigned technical result is not approval,
+    provenance authentication, freshness evidence, or an OSCAL document-set check.
+    """
+    for expected in (expected_pack_sha256, expected_profile_sha256):
+        if expected is not None and (not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)):
+            raise ValueError("expected digest must be 64 lowercase hexadecimal characters")
+    if type(require_objectives) is not bool:
+        raise ValueError("require_objectives must be a boolean")
+
+    verification, manifest = _verified_federal_snapshot(path)
+    actual_profile = manifest["profile_sha256"] if manifest is not None else None
+    pins = {}
+    errors = list(verification.errors)
+    warnings = list(verification.warnings)
+    for name, expected, actual in (
+        ("pack", expected_pack_sha256, verification.pack_sha256),
+        ("profile", expected_profile_sha256, actual_profile),
+    ):
+        if expected is None:
+            status = "not_requested"
+        elif not verification.valid:
+            status = "not_evaluated"
+        else:
+            status = "matched" if expected == actual else "mismatch"
+            if status == "mismatch":
+                errors.append(f"{name} digest does not match the independently supplied expectation")
+        pins[name] = {"expected_sha256": expected, "status": status}
+    if expected_pack_sha256 is None:
+        warnings.append("No independent pack digest supplied; expected artifact identity was not checked.")
+    if expected_profile_sha256 is None:
+        warnings.append("No separate profile digest supplied; objectives use the profile embedded in the pack.")
+    if not verification.valid or any(pin["status"] == "mismatch" for pin in pins.values()):
+        exit_code = 2
+    elif require_objectives and verification.overall_result != "pass":
+        exit_code = 1
+        errors.append("local performance objectives did not pass")
+    else:
+        exit_code = 0
+    return {
+        "review_schema_version": 1,
+        "review_type": "federalproof-technical-review",
+        "integrity_valid": verification.valid,
+        "overall_result": verification.overall_result,
+        "pack_sha256": verification.pack_sha256,
+        "profile_sha256": actual_profile,
+        "pins": pins,
+        "require_objectives": require_objectives,
+        "gate_passed": exit_code == 0,
+        "exit_code": exit_code,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
 def _verified_federal_snapshot(path: str | Path) -> tuple[FederalPackVerification, dict | None]:
     root = Path(path)
     errors: list[str] = []

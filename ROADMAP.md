@@ -27,6 +27,13 @@ is implemented from work needing external domain owners or approved model runs.
   reuses the verified manifest in comparisons and overwrite inventory handling.
   Input hardening does not imply supplier authentication or agency approval.
 
+- FederalProof exports stage and verify replacements before moving prior packs,
+  with bounded output budgets and explicit rollback/recovery behavior. Deployment
+  profiles share bounded, unambiguous YAML parsing with scan configuration.
+  A versioned JSON review separately reports integrity, independently supplied
+  pack/profile pins, and optional local-objective gates for CI. These are local
+  technical checks, not signed provenance, freshness, or authorization.
+
 - LangChain source-schema tools preserve nested constraints and argument
   semantics, with offline validation and real sync/async graph regressions.
   Schema configuration failures cannot be hidden by middleware recovery.

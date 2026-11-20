@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://immu4989.github.io/dspy-security-bench/schemas/federalproof-technical-review.schema.json",
+  "title": "FederalProof technical review v1 (unsigned, non-certifying)",
+  "description": "Output shape only. Re-run review_federal_pack with independently governed expectations to evaluate evidence; schema validation does not authenticate a result.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["review_schema_version", "review_type", "integrity_valid", "overall_result", "pack_sha256", "profile_sha256", "pins", "require_objectives", "gate_passed", "exit_code", "errors", "warnings"],
+  "properties": {
+    "review_schema_version": {"type": "integer", "const": 1},
+    "review_type": {"const": "federalproof-technical-review"},
+    "integrity_valid": {"type": "boolean"},
+    "overall_result": {"enum": ["pass", "fail", null]},
+    "pack_sha256": {"$ref": "#/$defs/nullableDigest"},
+    "profile_sha256": {"$ref": "#/$defs/nullableDigest"},
+    "pins": {
+      "type": "object", "additionalProperties": false, "required": ["pack", "profile"],
+      "properties": {"pack": {"$ref": "#/$defs/pin"}, "profile": {"$ref": "#/$defs/pin"}}
+    },
+    "require_objectives": {"type": "boolean"},
+    "gate_passed": {"type": "boolean"},
+    "exit_code": {"type": "integer", "enum": [0, 1, 2]},
+    "errors": {"type": "array", "items": {"type": "string"}},
+    "warnings": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+  },
+  "$defs": {
+    "digest": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+    "nullableDigest": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/digest"}]},
+    "pin": {
+      "type": "object", "additionalProperties": false, "required": ["expected_sha256", "status"],
+      "properties": {
+        "expected_sha256": {"$ref": "#/$defs/nullableDigest"},
+        "status": {"enum": ["not_requested", "not_evaluated", "matched", "mismatch"]}
+      }
+    }
+  }
+}

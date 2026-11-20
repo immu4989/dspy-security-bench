@@ -63,6 +63,14 @@ retain an independently governed expected digest or provenance record. The
 rejects ambiguous JSON and unsafe file types and keeps comparison tied to the
 verified bytes. It does not authenticate the supplier, inspect unlisted files,
 retrieve linked AP/SSP documents, or establish that two missions are comparable.
+On main, use `federal profile-validate owner-profile.yaml --json` to calculate the
+canonical digest of your independently reviewed requirements. Retain it under
+configuration control, separately from candidate submissions. At handoff, run
+`federal verify` with `--expected-profile-sha256`, an independently retained
+`--expected-pack-sha256`, `--require-objectives`, and `--json`. Preserve both the
+structured result and exit status. This separates intact evidence, matching
+expectations, and local objective performance; it is not supplier authentication
+or an approval. See the [technical-review contract](federalproof.md#independently-pinned-technical-review-on-main).
 
 Author representative scenarios through a versioned, data-only MissionPack.
 Never commit operational details, CUI, personal data, credentials, or live

@@ -996,6 +996,11 @@ dspy-security-bench federal export artifacts/incident-evidence.json \
 dspy-security-bench federal verify artifacts/federalproof
 ```
 
+On main, CI can also [require independently retained pack/profile digests and
+passing local objectives](docs/federalproof.md#independently-pinned-technical-review-on-main),
+with machine-readable output. Internal integrity, expected identity, and local
+performance remain separate checks—not an agency approval.
+
 FederalProof is deliberately non-certifying: it does not decide compliance,
 high-impact status, procurement acceptance, risk acceptance, or authorization
 to operate, and it does not imply government endorsement. Read the

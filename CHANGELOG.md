@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- FederalProof now offers a versioned JSON technical review and optional
+  independently supplied pack/profile digest checks. CI can explicitly require
+  local objectives, distinguishing intact evidence from matching expectations
+  and passing performance. Owner profiles expose a canonical digest through
+  `profile-validate --json`; existing integrity-only verification remains
+  compatible. Pins are not supplier authentication, freshness, or approval.
 - FederalProof deployment-profile intake now shares the bounded scan YAML loader:
   duplicate keys, collection aliases, merge keys, unsafe types, nonfinite values,
   and excessive bytes/depth/nodes are rejected without source excerpts. Profile

@@ -102,6 +102,68 @@ Successful integrity verification remains separate from local objectives:
 and 2 for invalid evidence. Export retains its existing 0/1/2 behavior. No
 historical scores, OSCAL version, or v1 manifest fields are rewritten.
 
+### Independently pinned technical review (on main)
+
+An intact supplier pack can contain different deployment requirements or a
+different internally consistent submission. The optional review gate checks
+independently supplied expectations without changing the v1 pack format:
+
+```bash
+# Run against your independently reviewed owner profile, not the supplier's copy.
+dspy-security-bench federal profile-validate owner-profile.yaml --json
+
+# Retain the returned profile_sha256 under your configuration-control process.
+# Obtain the pack digest through your separately governed evidence handoff.
+dspy-security-bench federal verify artifacts/federalproof \
+  --expected-profile-sha256 "$EXPECTED_PROFILE_SHA256" \
+  --expected-pack-sha256 "$EXPECTED_PACK_SHA256" \
+  --require-objectives --json
+```
+
+`profile-validate --json` emits only `valid`, `profile_sha256`, and `errors`;
+invalid profiles return 2 with a null digest. This does not approve the profile's
+assertions. The profile pin is the canonical JSON digest of the validated profile,
+not a hash of the YAML file's formatting. The pack pin is the canonical manifest
+digest (excluding its `pack_sha256` field), binding its declared artifact hashes.
+Expected digests must be exactly 64 lowercase hexadecimal characters.
+
+The review recomputes integrity and evaluates both expectations against that
+same captured snapshot. It never reopens the manifest to decide pin matches.
+It reports `integrity_valid`, `overall_result`, both actual digests, separate
+`pins.pack`/`pins.profile` statuses, `require_objectives`, `gate_passed`, and
+`exit_code`. Pin statuses are `not_requested`, `not_evaluated` (invalid evidence),
+`matched`, or `mismatch`. Invalid evidence has null actual digests and objective
+result. The JSON shape is versioned by `review_schema_version: 1` and described
+in the packaged `schemas/federalproof-technical-review.schema.json`.
+
+| Condition | Exit | Meaning |
+| --- | ---: | --- |
+| Invalid evidence or any requested pin mismatch | 2 | No technical admission |
+| Intact evidence, matching requested pins, failed objectives, `--require-objectives` | 1 | Local requirements not met |
+| Intact evidence, matching requested pins, objectives pass or not required | 0 | Requested technical checks passed |
+
+Invalid CLI options also return 2, with a usage diagnostic on stderr rather than
+a review JSON object. For valid options, `--json` emits one JSON object on stdout
+for every evidence outcome. With no new flags, the historical integrity-only
+exit behavior remains: an intact pack with failed objectives returns 0.
+Automation must explicitly request `--require-objectives` when that is its policy.
+Warnings identify omitted pins. Do not drop CLI exit statuses when piping output.
+
+Python users can call `review_federal_pack(path, expected_pack_sha256=...,
+expected_profile_sha256=..., require_objectives=True)` from
+`dspy_security_bench.federal`; it returns the same dictionary and validates
+expectation types before file access. The existing `verify_federal_pack` API and
+its integrity-only result remain unchanged.
+
+**Trust boundary:** a pin copied from the candidate during the admission step
+is not an independent expectation. A profile pin detects changed requirements
+but does not identify a particular submission; a pack pin binds that submission
+but does not establish who approved it. Neither authenticates a supplier,
+proves evaluation truth or freshness, validates linked AP/SSP documents, or
+authorizes deployment. The unsigned review JSON can itself be edited; schema
+validation checks shape only. Re-run the gate against retained evidence and
+independently governed pins. Evidence gaps still require accountable review.
+
 ### Safe export replacement (on main)
 
 Exports revalidate a detached profile and check the **encoded output bytes**

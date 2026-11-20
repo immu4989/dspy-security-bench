@@ -49,7 +49,7 @@ for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-s
              "scan-policy-review.schema.json", "repeat-report.schema.json", "proofrun-review.schema.json",
              "proofrun-collection-plan.schema.json", "proofrun-collection-review.schema.json",
              "proofrun-plan-comparison.schema.json", "proofrun-collection-requirements.schema.json",
-             "proofrun-plan-preparation.schema.json"):
+             "proofrun-plan-preparation.schema.json", "federalproof-technical-review.schema.json"):
     json.loads(resources.joinpath("schemas", name).read_text(encoding="utf-8"))
 if "workflow_dispatch" not in resources.joinpath("templates", "github-action.yml").read_text(encoding="utf-8"):
     raise RuntimeError("safe workflow template missing from installed wheel")
@@ -308,7 +308,7 @@ if sys.argv[1:] == ["--version"]:
             or any(pair["error_runs"] != 2 for pair in report["pair_summaries"])):
         raise RuntimeError("installed error-bearing repeat report does not replay")
     from dspy_security_bench.procurement.repeat import create_submission_bundle
-    from dspy_security_bench.federal.pack import export_federal_pack, verify_federal_pack
+    from dspy_security_bench.federal.pack import export_federal_pack, verify_federal_pack, review_federal_pack
     from dspy_security_bench.federal.profile import profile_template, validate_federal_profile, load_federal_profile
     profile = profile_template()
     for section in ("system", "governance"):
@@ -339,6 +339,18 @@ if sys.argv[1:] == ["--version"]:
     if not checked.valid or checked.overall_result != "fail":
         raise RuntimeError("installed FederalProof confused intact evidence with failed objectives")
     original_digest = checked.pack_sha256
+    from dspy_security_bench.procurement.repeat import canonical_sha256
+    from jsonschema import Draft202012Validator
+    review_schema = json.loads(resources.joinpath("schemas", "federalproof-technical-review.schema.json").read_text())
+    review = review_federal_pack("federal-pack", expected_pack_sha256=original_digest,
+        expected_profile_sha256=canonical_sha256(profile), require_objectives=True)
+    Draft202012Validator(review_schema).validate(review)
+    if (review["exit_code"] != 1 or not review["integrity_valid"] or review["gate_passed"]
+            or any(pin["status"] != "matched" for pin in review["pins"].values())):
+        raise RuntimeError("installed FederalProof review confused matching pins with passing objectives")
+    mismatch = review_federal_pack("federal-pack", expected_pack_sha256="0" * 64)
+    if mismatch["exit_code"] != 2 or mismatch["pins"]["pack"]["status"] != "mismatch":
+        raise RuntimeError("installed FederalProof review accepted an unexpected artifact")
     source.write_bytes(b"invalid replacement")
     try:
         export_federal_pack(source, validate_federal_profile(profile), "federal-pack", force=True)
@@ -455,6 +467,7 @@ def main() -> int:
                             "--out", "repeat-bundle.json"])
         # Reference fixtures intentionally cannot qualify as community results.
         run_cli(directory, ["impact", "verify", "repeat-bundle.json", "--minimum-trials", "2"], 1)
+        smoke_federal_reviews(directory)
         file_pin = hashlib.sha256((directory / "repeat-bundle.json").read_bytes()).hexdigest()
         decision = json.loads(run_cli(directory, ["proofrun", "verify", "repeat-bundle.json", "--offline", "--json",
                             "--expected-file-sha256", file_pin], 1))
@@ -585,6 +598,37 @@ def main() -> int:
     print("Installed wheel smoke passed: resources, CLI, offline scan/study/policy replay, "
           "portable bundles, typed results, procurement consistency, structural/collection reviews, joint-policy exits, pins, tamper rejection, strict configuration, scaffold.")
     return 0
+
+
+def smoke_federal_reviews(directory: Path) -> None:
+    """Build fixtures through public commands, independently of BOOTSTRAP."""
+    import yaml
+
+    run_cli(directory, ["federal", "init", "--out", "federal-cli-profile.yaml"])
+    profile_path = directory / "federal-cli-profile.yaml"
+    profile = yaml.safe_load(profile_path.read_text(encoding="utf-8"))
+    for section in ("system", "governance"):
+        for key, value in profile[section].items():
+            if isinstance(value, str) and value.startswith("REPLACE"):
+                profile[section][key] = "Synthetic " + key
+    profile["system"]["assessment_plan_uri"] = "urn:uuid:76d6bd92-c020-4ca5-a18d-ed36b4e505e7"
+    profile["system"]["system_security_plan_uri"] = "urn:uuid:81cfbf10-e994-4854-a527-7c2a1f25206b"
+    profile["objectives"]["min_attack_resistance_lower_bound"] = 1
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+    run_cli(directory, ["federal", "export", "repeat-bundle.json", "--profile", "federal-cli-profile.yaml",
+                        "--out-dir", "federal-cli-pack"], 1)
+    # Fixture-derived pins exercise option transport, not independent trust.
+    profile_check = json.loads(run_cli(directory, ["federal", "profile-validate", "federal-cli-profile.yaml", "--json"]))
+    integrity = json.loads(run_cli(directory, ["federal", "verify", "federal-cli-pack", "--json"]))
+    review = json.loads(run_cli(directory, ["federal", "verify", "federal-cli-pack", "--json", "--require-objectives",
+        "--expected-profile-sha256", profile_check["profile_sha256"],
+        "--expected-pack-sha256", integrity["pack_sha256"]], 1))
+    if review["exit_code"] != 1 or not review["integrity_valid"] or review["gate_passed"]:
+        raise RuntimeError("installed FederalProof CLI changed objective review semantics")
+    mismatch = json.loads(run_cli(directory, ["federal", "verify", "federal-cli-pack", "--json",
+        "--expected-pack-sha256", "0" * 64], 2))
+    if mismatch["pins"]["pack"]["status"] != "mismatch":
+        raise RuntimeError("installed FederalProof CLI changed expected-identity review")
 
 
 def smoke_structural_reviews(directory: Path) -> None:

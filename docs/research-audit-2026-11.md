@@ -153,3 +153,15 @@ resource-limit violations, and source-bearing diagnostics have regression tests.
 Exact schema-version typing and controlled enum/URI validation prevent malformed
 profiles from becoming accepted requirements or uncontrolled parser failures.
 This is input robustness, not validation of the truth of an owner's assertions.
+
+The next completed step is an independently pinned technical review. [SLSA's
+verification guidance](https://slsa.dev/spec/v1.2/verifying-artifacts) separates
+configured trust/expectations from supplied artifact claims. Applied here as a
+design principle—not as SLSA verification or conformance—FederalProof can require
+owner-retained profile and pack digests while reporting internal integrity and
+local objectives independently. Tests include a fully consistent re-export with
+weaker thresholds, a different valid submission under the same profile, malformed
+expectations rejected before IO, and manifest replacement after capture.
+The machine-readable result is unsigned and non-certifying; independent pin
+governance, supplier provenance, evaluation truth, freshness, and AP/SSP document
+validation remain separate responsibilities.

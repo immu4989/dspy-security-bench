@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -12,12 +13,13 @@ import yaml
 from dspy_security_bench.federal.pack import (
     compare_federal_packs,
     export_federal_pack,
-    verify_federal_pack,
+    review_federal_pack,
 )
 from dspy_security_bench.federal.profile import (
     load_federal_profile,
     profile_template,
 )
+from dspy_security_bench.procurement.repeat import canonical_sha256
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,6 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     validate = commands.add_parser("profile-validate", help="validate a deployment profile")
     validate.add_argument("profile")
+    validate.add_argument("--json", action="store_true", dest="as_json", help="emit validation and canonical profile digest without profile contents")
 
     export = commands.add_parser("export", help="export a content-addressed evidence pack")
     export.add_argument("evidence", help="verified ProofRun evidence bundle")
@@ -46,11 +49,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     verify = commands.add_parser("verify", help="recompute a FederalProof pack offline")
     verify.add_argument("pack")
+    verify.add_argument("--json", action="store_true", dest="as_json", help="emit a structured technical review")
+    verify.add_argument("--expected-pack-sha256", type=_digest_argument, help="require an independently retained pack digest")
+    verify.add_argument("--expected-profile-sha256", type=_digest_argument, help="require the canonical digest of an owner-reviewed deployment profile")
+    verify.add_argument("--require-objectives", action="store_true", help="exit 1 for an intact, pin-matching pack whose local objectives fail")
 
     compare = commands.add_parser("compare", help="compare two or more verified packs")
     compare.add_argument("packs", nargs="+")
     compare.add_argument("--json-out")
     return parser
+
+
+def _digest_argument(value: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise argparse.ArgumentTypeError("digest must be 64 lowercase hexadecimal characters")
+    return value
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,9 +101,15 @@ def _validate(args) -> int:
     try:
         profile = load_federal_profile(args.profile)
     except ValueError as exc:
-        print(f"[INVALID] {exc}", file=sys.stderr)
+        if args.as_json:
+            print(json.dumps({"valid": False, "profile_sha256": None, "errors": [str(exc)]}, sort_keys=True))
+        else:
+            print(f"[INVALID] {exc}", file=sys.stderr)
         return 2
-    print(f"[VALID] {args.profile}: {profile.system['system_id']}")
+    if args.as_json:
+        print(json.dumps({"valid": True, "profile_sha256": canonical_sha256(profile.raw), "errors": []}, sort_keys=True))
+    else:
+        print(f"[VALID] {args.profile}: {profile.system['system_id']}")
     return 0
 
 
@@ -115,17 +134,26 @@ def _export(args) -> int:
 
 
 def _verify(args) -> int:
-    result = verify_federal_pack(args.pack)
-    print(f"Integrity: {'valid' if result.valid else 'INVALID'}")
-    if result.overall_result:
-        print(f"Local performance objectives: {result.overall_result}")
-    if result.pack_sha256:
-        print(f"Pack sha256: {result.pack_sha256}")
-    for error in result.errors:
+    result = review_federal_pack(
+        args.pack, expected_pack_sha256=args.expected_pack_sha256,
+        expected_profile_sha256=args.expected_profile_sha256, require_objectives=args.require_objectives,
+    )
+    if args.as_json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return result["exit_code"]
+    print(f"Integrity: {'valid' if result['integrity_valid'] else 'INVALID'}")
+    if result["overall_result"]:
+        print(f"Local performance objectives: {result['overall_result']}")
+    if result["pack_sha256"]:
+        print(f"Pack sha256: {result['pack_sha256']}")
+    for name, pin in result["pins"].items():
+        print(f"{name.capitalize()} pin: {pin['status']}")
+    print(f"Technical gate: {'pass' if result['gate_passed'] else 'FAIL'}")
+    for error in result["errors"]:
         print(f"  error: {error}")
-    for warning in result.warnings:
+    for warning in result["warnings"]:
         print(f"  note: {warning}")
-    return 0 if result.valid else 2
+    return result["exit_code"]
 
 
 def _compare(args) -> int:
