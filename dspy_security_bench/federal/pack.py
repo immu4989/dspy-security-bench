@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,7 @@ from dspy_security_bench.authority.repeat import verify_authority_submission_bun
 from dspy_security_bench.federal.profile import FederalProfile, validate_federal_profile
 from dspy_security_bench.incident.repeat import BUNDLE_TYPE as INCIDENT_BUNDLE_TYPE
 from dspy_security_bench.incident.repeat import verify_incident_submission_bundle
+from dspy_security_bench.jsonio import decode_json_object, read_json_object, read_regular_bytes
 from dspy_security_bench.mission.repeat import BUNDLE_TYPE as SOURCE_BUNDLE_TYPE
 from dspy_security_bench.mission.repeat import verify_source_submission_bundle
 from dspy_security_bench.procurement.control_registry import (
@@ -38,6 +40,17 @@ DISCLAIMER = (
     "FederalProof exports are technical assessment inputs, not a compliance determination, "
     "authorization to operate, legal opinion, procurement decision, or government endorsement."
 )
+MAX_MANIFEST_BYTES = 1_000_000
+MAX_PACK_BYTES = 64_000_000
+PACK_FILE_LIMITS = {
+    "source-evidence.json": 50_000_000,
+    "federal-profile.json": 1_000_000,
+    "control-crosswalk.json": 1_000_000,
+    "assessment-results.json": 10_000_000,
+    "impact-assessment-annex.md": 2_000_000,
+    "qasp-scorecard.md": 2_000_000,
+    "poam.json": 10_000_000,
+}
 
 
 @dataclass(frozen=True)
@@ -70,9 +83,9 @@ def export_federal_pack(
     """Verify ProofRun evidence and export a content-addressed federal assessment pack."""
     source_path = Path(evidence_path)
     try:
-        bundle = json.loads(source_path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError(f"could not read evidence bundle: {exc}") from exc
+        bundle = read_json_object(source_path, PACK_FILE_LIMITS["source-evidence.json"])
+    except ValueError:
+        raise ValueError("could not read bounded strict source evidence") from None
     view = _evidence_view(bundle, profile)
     destination = Path(out_dir)
     if destination.exists() and any(destination.iterdir()) and not force:
@@ -92,8 +105,8 @@ def export_federal_pack(
     _write_json(profile_file, profile.raw)
     _write_json(crosswalk_file, catalog)
     _write_json(ar_file, _assessment_results(view, profile, catalog))
-    impact_file.write_text(_impact_annex(view, profile, catalog))
-    qasp_file.write_text(_qasp_scorecard(view, profile))
+    impact_file.write_text(_impact_annex(view, profile, catalog), encoding="utf-8", newline="\n")
+    qasp_file.write_text(_qasp_scorecard(view, profile), encoding="utf-8", newline="\n")
 
     failed = [objective for objective in view.objectives if objective["status"] == "fail"]
     if failed:
@@ -138,15 +151,18 @@ def export_federal_pack(
 
 
 def verify_federal_pack(path: str | Path) -> FederalPackVerification:
+    """Verify one bounded byte snapshot; no remote references are retrieved."""
+    return _verified_federal_snapshot(path)[0]
+
+
+def _verified_federal_snapshot(path: str | Path) -> tuple[FederalPackVerification, dict | None]:
     root = Path(path)
     errors: list[str] = []
     warnings: list[str] = []
     try:
-        manifest = json.loads((root / "manifest.json").read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        return FederalPackVerification(False, None, (f"could not read manifest: {exc}",), (), None)
-    if not isinstance(manifest, Mapping):
-        return FederalPackVerification(False, None, ("manifest must be an object",), (), None)
+        manifest, contents = _read_federal_snapshot(root)
+    except ValueError as exc:
+        return FederalPackVerification(False, None, (str(exc),), (DISCLAIMER,), None), None
 
     allowed = {
         "pack_schema_version",
@@ -169,10 +185,9 @@ def verify_federal_pack(path: str | Path) -> FederalPackVerification:
         "disclaimer",
         "pack_sha256",
     }
-    unexpected = sorted(set(manifest) - allowed)
-    if unexpected:
-        errors.append("unsupported manifest fields: " + ", ".join(unexpected))
-    if manifest.get("pack_schema_version") != PACK_SCHEMA_VERSION:
+    if set(manifest) != allowed:
+        errors.append("manifest contains missing or unsupported fields")
+    if type(manifest.get("pack_schema_version")) is not int or manifest.get("pack_schema_version") != PACK_SCHEMA_VERSION:
         errors.append("unsupported pack_schema_version")
     if manifest.get("pack_type") != PACK_TYPE:
         errors.append("unsupported pack_type")
@@ -185,64 +200,37 @@ def verify_federal_pack(path: str | Path) -> FederalPackVerification:
     if claimed_pack_digest != actual_pack_digest:
         errors.append("pack_sha256 does not match canonical manifest content")
 
-    file_hashes = manifest.get("files")
-    if not isinstance(file_hashes, Mapping):
-        errors.append("manifest.files must be an object")
-    else:
-        for name, digest in file_hashes.items():
-            if not isinstance(name, str) or Path(name).name != name:
-                errors.append("manifest contains an unsafe file name")
-                continue
-            target = root / name
-            if not target.is_file():
-                errors.append(f"missing pack file: {name}")
-            elif digest != _file_sha256(target):
-                errors.append(f"file digest mismatch: {name}")
-        expected_files = {
-            "source-evidence.json",
-            "federal-profile.json",
-            "control-crosswalk.json",
-            "assessment-results.json",
-            "impact-assessment-annex.md",
-            "qasp-scorecard.md",
-        }
-        if manifest.get("poam_status") == "open_items":
-            expected_files.add("poam.json")
-        missing_manifest_entries = sorted(expected_files - set(file_hashes))
-        if missing_manifest_entries:
-            errors.append("manifest omits required files: " + ", ".join(missing_manifest_entries))
-
     profile: FederalProfile | None = None
     bundle: dict[str, Any] | None = None
     try:
-        profile_payload = json.loads((root / "federal-profile.json").read_text())
+        profile_payload = decode_json_object(contents["federal-profile.json"], PACK_FILE_LIMITS["federal-profile.json"])
         profile = validate_federal_profile(profile_payload)
         if manifest.get("profile_sha256") != canonical_sha256(profile.raw):
             errors.append("profile_sha256 does not match federal-profile.json")
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
-        errors.append(f"invalid federal profile: {exc}")
+    except (TypeError, ValueError):
+        errors.append("invalid federal profile; source details withheld")
     try:
-        bundle_payload = json.loads((root / "source-evidence.json").read_text())
+        bundle_payload = decode_json_object(contents["source-evidence.json"], PACK_FILE_LIMITS["source-evidence.json"])
         if not isinstance(bundle_payload, dict):
             raise ValueError("source evidence must be an object")
         bundle = bundle_payload
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
-        errors.append(f"invalid source evidence: {exc}")
+    except ValueError:
+        errors.append("invalid source evidence; source details withheld")
 
     catalog: dict[str, Any] | None = None
     try:
-        catalog_payload = json.loads((root / "control-crosswalk.json").read_text())
+        catalog_payload = decode_json_object(contents["control-crosswalk.json"], PACK_FILE_LIMITS["control-crosswalk.json"])
         if not isinstance(catalog_payload, dict):
             raise ValueError("control crosswalk must be an object")
         catalog = catalog_payload
-        if catalog != _crosswalk():
+        if canonical_sha256(catalog) != canonical_sha256(_crosswalk()):
             errors.append("control-crosswalk.json does not match the packaged crosswalk")
         if catalog.get("catalog_id") != manifest.get("crosswalk_id"):
             errors.append("crosswalk_id does not match control-crosswalk.json")
         if manifest.get("crosswalk_sha256") != canonical_sha256(catalog):
             errors.append("crosswalk_sha256 does not match control-crosswalk.json")
-    except (OSError, json.JSONDecodeError, AttributeError, TypeError, ValueError) as exc:
-        errors.append(f"invalid control crosswalk: {exc}")
+    except (AttributeError, TypeError, ValueError):
+        errors.append("invalid control crosswalk; source details withheld")
 
     if profile is not None and bundle is not None and catalog is not None:
         try:
@@ -255,9 +243,11 @@ def verify_federal_pack(path: str | Path) -> FederalPackVerification:
                 "agent": view.agent,
                 "evidence_kind": view.evidence_kind,
                 "objectives": list(view.objectives),
+                "created_at": view.collected,
+                "disclaimer": DISCLAIMER,
             }
             for field, expected in comparisons.items():
-                if manifest.get(field) != expected:
+                if canonical_sha256(manifest.get(field)) != canonical_sha256(expected):
                     errors.append(f"manifest.{field} does not recompute from source evidence")
             failed = [item for item in view.objectives if item["status"] == "fail"]
             expected_result = "fail" if failed else "pass"
@@ -267,57 +257,42 @@ def verify_federal_pack(path: str | Path) -> FederalPackVerification:
             if manifest.get("poam_status") != expected_poam:
                 errors.append("manifest.poam_status does not recompute")
             _compare_json_artifact(
-                root / "assessment-results.json",
+                "assessment-results.json", contents["assessment-results.json"],
                 _assessment_results(view, profile, catalog),
                 errors,
             )
             _compare_text_artifact(
-                root / "impact-assessment-annex.md",
+                "impact-assessment-annex.md", contents["impact-assessment-annex.md"],
                 _impact_annex(view, profile, catalog),
                 errors,
             )
             _compare_text_artifact(
-                root / "qasp-scorecard.md",
+                "qasp-scorecard.md", contents["qasp-scorecard.md"],
                 _qasp_scorecard(view, profile),
                 errors,
             )
-            poam_path = root / "poam.json"
             if failed:
+                if "poam.json" not in contents:
+                    raise ValueError("missing required POA&M")
                 _compare_json_artifact(
-                    poam_path,
+                    "poam.json", contents["poam.json"],
                     _poam(view, profile, catalog, failed),
                     errors,
                 )
-            elif poam_path.exists():
+            elif "poam.json" in contents:
                 errors.append("poam.json must not exist when the pack has no open items")
-
-            expected_files = {
-                "source-evidence.json",
-                "federal-profile.json",
-                "control-crosswalk.json",
-                "assessment-results.json",
-                "impact-assessment-annex.md",
-                "qasp-scorecard.md",
-            }
-            if failed:
-                expected_files.add("poam.json")
-            if isinstance(file_hashes, Mapping):
-                extra_entries = sorted(set(file_hashes) - expected_files)
-                if extra_entries:
-                    errors.append(
-                        "manifest includes unsupported files: " + ", ".join(extra_entries)
-                    )
-        except (KeyError, TypeError, ValueError) as exc:
-            errors.append(f"could not recompute FederalProof objectives: {exc}")
+        except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
+            errors.append("could not recompute FederalProof objectives; source details withheld")
 
     warnings.append(DISCLAIMER)
-    return FederalPackVerification(
+    verification = FederalPackVerification(
         valid=not errors,
         overall_result=str(manifest.get("overall_result")) if not errors else None,
         errors=tuple(dict.fromkeys(errors)),
         warnings=tuple(dict.fromkeys(warnings)),
         pack_sha256=actual_pack_digest if not errors else None,
     )
+    return verification, manifest if verification.valid else None
 
 
 def compare_federal_packs(paths: list[str | Path]) -> dict[str, Any]:
@@ -325,10 +300,10 @@ def compare_federal_packs(paths: list[str | Path]) -> dict[str, Any]:
         raise ValueError("compare requires at least two FederalProof packs")
     candidates = []
     for path in paths:
-        verification = verify_federal_pack(path)
+        verification, manifest = _verified_federal_snapshot(path)
         if not verification.valid:
             raise ValueError(f"invalid FederalProof pack {path}: {'; '.join(verification.errors)}")
-        manifest = json.loads((Path(path) / "manifest.json").read_text())
+        assert manifest is not None
         candidates.append(
             {
                 "path": str(path),
@@ -974,27 +949,80 @@ def _md(value: Any) -> str:
 
 
 def _write_json(path: Path, payload: Any) -> None:
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+                    encoding="utf-8", newline="\n")
 
 
-def _compare_json_artifact(path: Path, expected: Any, errors: list[str]) -> None:
+def _read_federal_snapshot(root: Path) -> tuple[dict, dict[str, bytes]]:
+    """Capture only protocol-owned final-component regular files, once each.
+
+    This is a per-file byte snapshot, not an atomic directory snapshot. Ancestors
+    and concurrent filesystem writers must remain under the reviewer's control.
+    """
     try:
-        actual = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        errors.append(f"invalid {path.name}: {exc}")
+        raw = read_regular_bytes(root / "manifest.json", MAX_MANIFEST_BYTES)
+        manifest = decode_json_object(raw, MAX_MANIFEST_BYTES)
+    except ValueError:
+        raise ValueError("invalid manifest.json: expected bounded strict JSON in an ordinary local file") from None
+    entries = manifest.get("files")
+    status = manifest.get("poam_status")
+    if not isinstance(entries, dict) or not isinstance(status, str) or status not in {"open_items", "no_open_items"}:
+        raise ValueError("invalid manifest file inventory or POA&M status")
+    expected = set(PACK_FILE_LIMITS)
+    if status == "no_open_items":
+        expected.remove("poam.json")
+    # Reject all unsupported names before opening any manifest-selected member.
+    if set(entries) != expected:
+        raise ValueError("manifest file inventory must contain exactly the required protocol files")
+    if any(not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+           for digest in entries.values()):
+        raise ValueError("manifest file digests must be lowercase SHA-256 values")
+    if status == "no_open_items":
+        try:
+            (root / "poam.json").lstat()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            raise ValueError("could not inspect optional poam.json") from None
+        else:
+            raise ValueError("poam.json must not exist when the pack has no open items")
+    total = len(raw)
+    contents = {}
+    for name in sorted(expected):
+        maximum = min(PACK_FILE_LIMITS[name], MAX_PACK_BYTES - total)
+        if maximum < 1:
+            raise ValueError("FederalProof pack exceeds the aggregate input limit")
+        try:
+            content = read_regular_bytes(root / name, maximum)
+        except ValueError:
+            raise ValueError(f"invalid pack file: {name}; expected an ordinary local file") from None
+        if len(content) > maximum:
+            raise ValueError(f"pack input size limit exceeded: {name}")
+        total += len(content)
+        if hashlib.sha256(content).hexdigest() != entries[name]:
+            raise ValueError(f"file digest mismatch: {name}")
+        contents[name] = content
+    return manifest, contents
+
+
+def _compare_json_artifact(name: str, raw: bytes, expected: Any, errors: list[str]) -> None:
+    try:
+        actual = decode_json_object(raw, PACK_FILE_LIMITS[name])
+    except ValueError:
+        errors.append(f"invalid {name}: expected bounded strict JSON")
+        return
+    if canonical_sha256(actual) != canonical_sha256(expected):
+        errors.append(f"{name} does not recompute from source evidence and profile")
+
+
+def _compare_text_artifact(name: str, raw: bytes, expected: str, errors: list[str]) -> None:
+    try:
+        actual = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError:
+        errors.append(f"invalid {name}: expected UTF-8 text")
         return
     if actual != expected:
-        errors.append(f"{path.name} does not recompute from source evidence and profile")
-
-
-def _compare_text_artifact(path: Path, expected: str, errors: list[str]) -> None:
-    try:
-        actual = path.read_text()
-    except OSError as exc:
-        errors.append(f"invalid {path.name}: {exc}")
-        return
-    if actual != expected:
-        errors.append(f"{path.name} does not recompute from source evidence and profile")
+        errors.append(f"{name} does not recompute from source evidence and profile")
 
 
 def _file_sha256(path: Path) -> str:
@@ -1020,10 +1048,10 @@ def remove_generated_pack(path: str | Path) -> None:
     general directory cleanup primitive.
     """
     root = Path(path)
-    verification = verify_federal_pack(root)
+    verification, manifest = _verified_federal_snapshot(root)
     if not verification.valid:
         raise ValueError("refusing to overwrite a directory that is not a valid FederalProof pack")
-    manifest = json.loads((root / "manifest.json").read_text())
+    assert manifest is not None
     for name in [*manifest["files"], "manifest.json"]:
         target = root / name
         if target.is_file():

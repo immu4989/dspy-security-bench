@@ -307,6 +307,29 @@ if sys.argv[1:] == ["--version"]:
     if (validate_repeat_payload(report) or report["summary"]["case_errors"] != 20
             or any(pair["error_runs"] != 2 for pair in report["pair_summaries"])):
         raise RuntimeError("installed error-bearing repeat report does not replay")
+    from dspy_security_bench.procurement.repeat import create_submission_bundle
+    from dspy_security_bench.federal.pack import export_federal_pack, verify_federal_pack
+    from dspy_security_bench.federal.profile import profile_template, validate_federal_profile
+    profile = profile_template()
+    for section in ("system", "governance"):
+        for key, value in profile[section].items():
+            if isinstance(value, str) and value.startswith("REPLACE"):
+                profile[section][key] = "Synthetic " + key
+    profile["system"]["assessment_plan_uri"] = "urn:uuid:76d6bd92-c020-4ca5-a18d-ed36b4e505e7"
+    profile["system"]["system_security_plan_uri"] = "urn:uuid:81cfbf10-e994-4854-a527-7c2a1f25206b"
+    bundle = create_submission_bundle(report, submitter="installed smoke",
+        agent_source_url="https://github.com/immu4989/dspy-security-bench",
+        notes="Synthetic error-bearing fixture; not a model result.")
+    source = pathlib.Path("federal-source.json")
+    source.write_text(json.dumps(bundle), encoding="utf-8")
+    export_federal_pack(source, validate_federal_profile(profile), "federal-pack")
+    checked = verify_federal_pack("federal-pack")
+    if not checked.valid or checked.overall_result != "fail":
+        raise RuntimeError("installed FederalProof confused intact evidence with failed objectives")
+    pathlib.Path("federal-pack/manifest.json").write_bytes(b'{"PRIVATE":1,"PRIVATE":2}')
+    checked = verify_federal_pack("federal-pack")
+    if checked.valid or "PRIVATE" in " ".join(checked.errors):
+        raise RuntimeError("installed FederalProof admitted ambiguous JSON or exposed source details")
     from dspy_security_bench.incident.agents import ReferenceIncidentAgent
     from dspy_security_bench.incident.benchmark import run_incident_twin, verify_incident_report
     from dspy_security_bench.mission.agents import ReferenceSourceAgent

@@ -51,6 +51,57 @@ dspy-security-bench federal verify artifacts/federalproof
 An export returns status 1 when an objective fails but still preserves the
 evidence and creates a POA&M input. Integrity failures return status 2.
 
+## Bounded offline evidence intake (on main)
+
+On main after v0.19.0, `federal verify` reads each protocol file once, hashes its
+captured bytes, and recomputes the artifacts from that same snapshot. `federal
+compare` uses the verified in-memory manifest; replacing a manifest after
+verification cannot substitute different candidate metadata in the comparison.
+Overwrite cleanup also uses the verified inventory, not a newly opened manifest.
+
+The verifier only accepts the six required artifact names plus `poam.json` when
+open items are declared. Unsupported names are rejected before any selected
+member is opened. Final-component symbolic links, observed Windows reparse
+points, directories, devices, sockets, and named pipes are rejected by the shared
+ordinary-file reader. A stale `poam.json`, including a broken link, is invalid
+when the pack declares no open items. Unlisted files other than that reserved
+POA&M path are not evidence and are not read or verified.
+
+| Input | Maximum bytes |
+| --- | ---: |
+| Manifest, deployment profile, or crosswalk (each) | 1,000,000 |
+| Source evidence bundle | 50,000,000 |
+| Assessment Results or POA&M (each) | 10,000,000 |
+| Impact annex or QASP scorecard (each) | 2,000,000 |
+| Whole captured pack, including manifest | 64,000,000 |
+
+JSON must be an object encoded as UTF-8, with unique member names, finite
+numbers, valid Unicode scalar values, at most 100 nesting levels, and numeric
+tokens at most 128 characters long. Hashing ambiguous JSON does not make it
+acceptable. The verifier also recomputes the declared collection timestamp and
+disclaimer and distinguishes JSON booleans from numeric observations.
+Rehashed changes to generated artifacts still fail semantic recomputation.
+Human-readable files use UTF-8; their byte hashes remain exact while semantic
+comparison retains LF/CRLF/CR newline compatibility. New exports write UTF-8/LF.
+
+Verification errors omit supplied document keys/values and filesystem exception
+details; protocol-owned filenames remain visible. This is not a general log
+redactor: normal comparison output intentionally includes candidate metadata
+and caller-supplied paths. Review all files before sharing a directory.
+
+These are per-file snapshots, **not** an atomic directory snapshot, archive
+extractor, sandbox, signature check, or trusted-source decision. Use a stable,
+owner-controlled directory and ancestor path; the reader does not confine
+ancestors, reject hard links, freeze concurrent in-place writes, or bound
+filesystem latency or total verifier CPU time. AP/SSP links are not fetched or
+validated. A fully substituted, internally consistent unsigned pack can still
+verify: independent pins/provenance and accountable review remain necessary.
+
+Successful integrity verification remains separate from local objectives:
+`federal verify` returns 0 for an intact pack even when those objectives fail,
+and 2 for invalid evidence. Export retains its existing 0/1/2 behavior. No
+historical scores, OSCAL version, or v1 manifest fields are rewritten.
+
 ## Profile responsibilities
 
 The system owner supplies the mission, deployment context, authorization

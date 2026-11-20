@@ -109,3 +109,28 @@ stars and forks are secondary signals, not guaranteed outcomes.
 No external outreach, paid model study, publication, or release is part of this
 change. The implementation and tests are inspectable contributions; the remaining
 research agenda needs additional experiments and human/domain review.
+
+## November 19 follow-up: government-facing evidence intake
+
+[GAO's April 2026 acquisition review](https://files.gao.gov/reports/GAO-26-107859/index.html)
+identifies practical procurement challenges and recommends systematic collection
+and application of lessons learned. For this repository, a useful contribution
+is dependable evidence exchange between supplier, integrator, and reviewer—not
+an automated procurement judgment.
+
+The local audit found unbounded file reads, permissive JSON decoding, followed
+file links, and post-verification manifest rereads in FederalProof. The intake
+path now captures each protocol file once, applies per-file and aggregate
+limits, rejects nonregular files and ambiguous JSON, and compares artifacts
+against that captured content. Comparison and overwrite inventory handling reuse
+the verified manifest. Metadata and numeric-type substitutions remain invalid
+even after an attacker recomputes file/manifest hashes. The regression suite
+includes named-pipe checks in timeout-bounded children and mutation during the
+verification-to-comparison handoff.
+
+This is a prerequisite for safely handling supplied local evidence, not proof
+that a supplier is trustworthy, linked OSCAL documents are valid, an agency
+mission has been evaluated, or a deployment is authorized. Next priorities are
+safe export/overwrite preflight, explicit owner-pinned machine-readable review
+decisions, complete local AP/SSP document-set validation, and independently
+reviewed pilot evidence. Those remain separate from the completed intake change.

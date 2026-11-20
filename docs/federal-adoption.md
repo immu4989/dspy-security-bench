@@ -57,6 +57,13 @@ and [government contract quality assurance](https://www.acquisition.gov/far/part
 10. Retain every raw trial and runtime error.
 11. Verify the bundle in a clean offline environment.
 
+For FederalProof handoffs, use a stable owner-controlled local directory and
+retain an independently governed expected digest or provenance record. The
+[bounded intake contract](federalproof.md#bounded-offline-evidence-intake-on-main)
+rejects ambiguous JSON and unsafe file types and keeps comparison tied to the
+verified bytes. It does not authenticate the supplier, inspect unlisted files,
+retrieve linked AP/SSP documents, or establish that two missions are comparable.
+
 Author representative scenarios through a versioned, data-only MissionPack.
 Never commit operational details, CUI, personal data, credentials, or live
 vulnerability information to this public repository.

@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- FederalProof now verifies bounded, strict UTF-8 JSON and ordinary local files
+  from one byte snapshot per artifact. Unsupported inventory names, symlinks,
+  special files, duplicate keys, nonfinite values, oversized packs, and
+  rehashed metadata/type substitutions are rejected. Comparisons and overwrite
+  cleanup reuse the verified manifest instead of reopening it. This is evidence
+  intake hardening, not authentication or authorization of a supplier.
 - LangChain now transports complete source tool schemas and validates arguments
   offline before callbacks, retaining nested rules, aliases, literal SDK-like
   field names, and omitted defaults. Recoverable argument errors stay distinct

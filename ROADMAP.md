@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- FederalProof supplier-pack intake now bounds per-file and aggregate bytes,
+  rejects ambiguous JSON and nonregular files, verifies exact snapshots, and
+  reuses the verified manifest in comparisons and overwrite inventory handling.
+  Input hardening does not imply supplier authentication or agency approval.
+
 - LangChain source-schema tools preserve nested constraints and argument
   semantics, with offline validation and real sync/async graph regressions.
   Schema configuration failures cannot be hidden by middleware recovery.
