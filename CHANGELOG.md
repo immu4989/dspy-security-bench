@@ -10,6 +10,15 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Added a separate offline OSCAL import-binding review for Assessment Results,
+  Assessment Plans, SSPs, and optional POA&Ms. An independently supplied manifest
+  digest pins exact local document bytes and logical URIs; all supplied models
+  pass the unchanged pinned schemas before direct/relative HTTPS imports are
+  checked. Unsupported references and unavailable checks fail closed. Synthetic
+  linked fixtures and negative controls exercise the full engine in CI. This
+  does not check native objective outcomes, imported control profiles, full
+  cross-document semantics, identity, or authorization; those limits are in the
+  machine-readable report. Normal package runtime requirements are unchanged.
 - Corrected OSCAL schema CI coverage: the old compatibility helper dropped all
   regex assertions and did not enforce formats. A locked development-only Ajv
   engine now validates unmodified, digest-pinned NIST 1.2.2 schemas, with positive

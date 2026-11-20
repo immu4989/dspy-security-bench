@@ -25,7 +25,13 @@ is implemented from work needing external domain owners or approved model runs.
 - OSCAL schema CI now retains the official pinned model's regex and format
   assertions, with mandatory positive/negative controls and a bounded offline
   wrapper around a locked development-only engine. Earlier green structural
-  checks did not cover these assertions; linked-document validation remains open.
+  checks did not cover these assertions.
+
+- An offline import-binding review pins complete local AR/AP/SSP document sets
+  (optionally POA&M), validates their schemas, and checks supported HTTPS import
+  chains without fetching resources. Synthetic positive/negative fixtures are
+  required in CI. Full semantic, profile, control-reference, and agency-specific
+  validation remain open; a matching link is not an authorization decision.
 
 - FederalProof supplier-pack intake now bounds per-file and aggregate bytes,
   rejects ambiguous JSON and nonregular files, verifies exact snapshots, and
@@ -349,8 +355,10 @@ is implemented from work needing external domain owners or approved model runs.
 - Independent reproduction studies for the public IncidentTwin evidence ledger,
   SourceTwin ledger, and AuthorityTwin adapter registry, including
   cross-provider and cross-version drift analysis.
-- FederalProof validation fixtures for linked Assessment Plan and SSP examples,
-  plus optional agency-tailored OSCAL extension hooks.
+- Extend the delivered synthetic AP/SSP import-binding fixtures to reviewed
+  control/objective reference resolution and full semantic constraints, plus
+  optional agency-tailored OSCAL extension hooks. Back-matter imports and
+  profiles/catalogs remain unsupported by the bounded import-binding reviewer.
 - Automated axe-core and manual assistive-technology release evidence for the
   dashboard.
 - Add external signature envelopes and trusted timestamps to ContinuousProof

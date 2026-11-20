@@ -187,3 +187,22 @@ retains the original subject/rule as properties. Its mapping/version metadata
 changes, while native reports and verdicts remain untouched. All five sector
 fixtures have target-identity regression coverage; the CI disruptive artifact
 passes the unmodified official schema after the correction.
+
+The next contribution addresses a narrower, testable part of document-set review:
+are the supplied assessment results, plan, and SSP actually linked to one another?
+NIST's [URI guidance](https://pages.nist.gov/OSCAL/learn/concepts/uri-use/) resolves
+relative references against document URIs and distinguishes back-matter object
+references. The [Assessment Plan model](https://pages.nist.gov/OSCAL-Reference/models/v1.2.2/assessment-plan/json-reference/)
+defines the SSP import. The offline reviewer now pins local document bytes and
+logical URI bindings through an independently retained manifest digest, checks
+all supplied schemas unchanged, and checks supported direct/relative HTTPS
+imports. Unsupported reference forms remain explicit non-passes. Real-schema
+synthetic fixtures and wrong-import, date, UUID, digest, ambiguity, and runtime
+failure controls exercise this behavior without provider calls or network fetches.
+
+This is **not complete document-set conformance**. Imported profiles/catalogs,
+control/objective references, the full Metaschema constraints, identity, native
+evidence outcomes, and agency authorization remain outside this review and are
+listed in its output. In particular, the synthetic pack deliberately has failing
+objectives while its binding review passes. That distinction is essential for
+reviewers composing technical checks into an accountable assessment process.

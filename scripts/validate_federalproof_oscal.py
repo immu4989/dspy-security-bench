@@ -22,6 +22,8 @@ from dspy_security_bench.processio import BoundedProcessError, run_bounded
 
 SCHEMA_SHA256 = {
     "assessment-results": "d4e1e7e17c6662814882810ad64075266964ee1a575759ce3955302fd74edcd9",
+    "assessment-plan": "ba265f05982969142cbc3c6ed6bb99e0880081ceb366c152e44fe7e2b08aa125",
+    "system-security-plan": "d7f9bf67101829083472a8f058a5b5ef078e09b3f699ac0c4dbe33a5b0671b6a",
     "poam": "c8f2ce52b3c71299bb0c9e1cd950d48dc79d9f52920c543ac30b3c3f08c2e152",
 }
 MAX_SCHEMA_BYTES = 2_000_000

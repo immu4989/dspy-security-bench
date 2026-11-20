@@ -318,6 +318,108 @@ constraints, establish the truth or freshness of findings, perform agency/FedRAM
 authorization review, or imply NIST endorsement. OSCAL 1.2.2 remains intentionally
 pinned; this change is not a claim to support every later model version.
 
+### Offline import-binding review (on main)
+
+Schema-valid files can still refer to the wrong assessment plan or SSP. The
+separate source-checkout tool `scripts/validate_oscal_document_set.py` checks a
+bounded, explicitly pinned local set. It follows the [NIST import reference
+semantics](https://pages.nist.gov/OSCAL-Reference/models/v1.2.2/assessment-plan/json-reference/)
+for its **supported subset**, not all OSCAL linking mechanisms. No resources are
+fetched during review. Node/development setup is the same as the schema checker.
+
+The reviewer accepts a JSON manifest with exactly these fields:
+
+```json
+{
+  "document_set_version": 1,
+  "oscal_version": "1.2.2",
+  "documents": {
+    "assessment-results": {"file": "assessment-results.json", "sha256": "<64 lowercase hex characters>", "uri": "https://owner.example.test/oscal/results.json"},
+    "assessment-plan": {"file": "assessment-plan.json", "sha256": "<64 lowercase hex characters>", "uri": "https://owner.example.test/oscal/plan.json"},
+    "system-security-plan": {"file": "ssp.json", "sha256": "<64 lowercase hex characters>", "uri": "https://owner.example.test/oscal/ssp.json"}
+  }
+}
+```
+
+Replace placeholders with actual exact-file SHA-256 values. Add `poam` with the
+same three fields when reviewing a POA&M. All documents must be ordinary files
+beside the manifest. Filenames use lowercase ASCII letters/digits, `_` or `-`,
+start with a letter, have at most 63 characters before `.json`, and exclude
+reserved Windows device names. Files, logical URIs, and document root UUIDs must
+be distinct. The manifest cannot name itself as a document. Unlisted files are
+not read or assessed.
+
+The owner must approve the URI-to-file bindings and retain the manifest's
+**exact-byte SHA-256 through an independent trusted channel**. Do not derive the
+expected pin from an unreviewed supplier manifest immediately before checking it:
+that would check self-consistency, not your expectations. URLs in this manifest
+are owner assertions, not verified remote identity or domain ownership. This
+raw-file digest is different from FederalProof's canonical pack/profile digests.
+
+```bash
+# Supply all four official 1.2.2 schema files when including POA&M; omit that
+# schema when not including POA&M. The checker verifies their built-in pins.
+# Additional files, alongside the AR/POA&M schemas shown above:
+# https://github.com/usnistgov/OSCAL/releases/download/v1.2.2/oscal_assessment-plan_schema.json
+# https://github.com/usnistgov/OSCAL/releases/download/v1.2.2/oscal_ssp_schema.json
+uv run --locked --no-sync python scripts/validate_oscal_document_set.py \
+  --manifest reviewed-set/manifest.json \
+  --expected-manifest-sha256 "$OWNER_APPROVED_MANIFEST_SHA256" \
+  --schema-dir schemas
+```
+
+The schema directory uses the original release filenames. The JSON report
+identifies each schema check, exact model-version agreement, distinct root UUIDs,
+AR→AP, AP→SSP, and (when present) POA&M→the same SSP. Relative imports resolve
+against the source document's **logical URI**, not its local filename. Supported
+logical URIs are ASCII `https://host[:port]/path` with ordinary path characters;
+supported imports are those absolute URIs or ordinary relative paths. Query
+strings, fragments/back-matter, URNs, `file:` URLs, authority-relative references,
+percent encoding, and other URI forms return non-passing status. These may be
+valid OSCAL forms: **unsupported here does not mean invalid OSCAL**. No broad URI
+equivalence normalization is attempted; resolved strings must match exactly.
+
+Exit 0 means these technical checks passed, 1 means a checked schema/version/
+UUID/import binding failed, and 2 means bad intake, digest mismatch, unsupported
+binding, unavailable engine/schema, or another execution failure. An unavailable
+check takes precedence over a failed check. If any schema fails, import bindings
+are `not_evaluated`; they cannot silently become passes. Schema failures identify
+the assertion keyword and its path in the pinned schema. Reports omit document
+contents, input/instance paths, URI values, and raw exception text. Reports are unsigned and
+editable; keep them with the independently pinned inputs and trusted tool version.
+
+Each input is captured once before checks. The manifest is at most 32,000 bytes,
+with three or four documents of at most 10,000,000 bytes each. Strict JSON,
+private copies, and schema-engine limits described above apply. Observed linked
+input directories and final files are rejected. Own stable directories; this is
+not race-proof containment, hard-link isolation, or an atomic multi-file snapshot.
+
+The report explicitly lists what is **not checked**: supplier identity, finding
+truth/freshness, native evidence integrity/objective outcomes, the SSP's imported
+profile/catalog, control and objective reference resolution, full Metaschema and
+UUID-lifecycle constraints, and agency/FedRAMP authorization. Run the separate
+FederalProof technical review with owner pack/profile pins and objective policy
+as appropriate. A document-set pass does not override failing native objectives.
+
+For a credential-free, synthetic example:
+
+```bash
+# Choose a new output directory for these fixtures.
+uv run --locked --no-sync python scripts/build_federalproof_fixture.py artifacts/oscal-review-demo
+uv run --locked --no-sync python scripts/build_oscal_document_set_fixture.py \
+  --pack artifacts/oscal-review-demo/failed-pack --out artifacts/oscal-review-demo/document-set
+# The builder prints the synthetic manifest digest for use in the review command.
+```
+
+The builder changes imports on **copies**, leaving the original evidence pack
+untouched, and refuses to overwrite a document-set destination. Its minimal
+AP/SSP are test data, not acquisition or authorization templates. Their imported
+profile remains unresolved deliberately, and the native evidence has failing
+objectives: a passing binding review must not be mistaken for either control
+sufficiency or passing benchmark results. CI requires the official-schema
+integration test and deliberate broken-link, invalid-date, and invalid-UUID
+controls; missing integration inputs fail CI rather than skipping.
+
 ## Policy basis and limits
 
 The crosswalk references current primary material including OMB M-25-21,

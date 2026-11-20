@@ -9,8 +9,11 @@ on:
       - "dspy_security_bench/defend/**"
       - "scripts/build_federalproof_fixture.py"
       - "scripts/validate_federalproof_oscal.py"
+      - "scripts/validate_oscal_document_set.py"
+      - "scripts/build_oscal_document_set_fixture.py"
       - "scripts/oscal-validator/**"
       - "tests/test_oscal_validator.py"
+      - "tests/test_oscal_document_set.py"
       - "dspy_security_bench/jsonio.py"
       - "dspy_security_bench/outputio.py"
       - "dspy_security_bench/processio.py"
@@ -25,8 +28,11 @@ on:
       - "dspy_security_bench/defend/**"
       - "scripts/build_federalproof_fixture.py"
       - "scripts/validate_federalproof_oscal.py"
+      - "scripts/validate_oscal_document_set.py"
+      - "scripts/build_oscal_document_set_fixture.py"
       - "scripts/oscal-validator/**"
       - "tests/test_oscal_validator.py"
+      - "tests/test_oscal_document_set.py"
       - "dspy_security_bench/jsonio.py"
       - "dspy_security_bench/outputio.py"
       - "dspy_security_bench/processio.py"
@@ -69,10 +75,24 @@ jobs:
           curl --fail --silent --show-error --location \
             https://github.com/usnistgov/OSCAL/releases/download/v1.2.2/oscal_poam_schema.json \
             --output "$RUNNER_TEMP/oscal/oscal_poam_schema.json"
+          curl --fail --silent --show-error --location \
+            https://github.com/usnistgov/OSCAL/releases/download/v1.2.2/oscal_assessment-plan_schema.json \
+            --output "$RUNNER_TEMP/oscal/oscal_assessment-plan_schema.json"
+          curl --fail --silent --show-error --location \
+            https://github.com/usnistgov/OSCAL/releases/download/v1.2.2/oscal_ssp_schema.json \
+            --output "$RUNNER_TEMP/oscal/oscal_ssp_schema.json"
           echo "d4e1e7e17c6662814882810ad64075266964ee1a575759ce3955302fd74edcd9  $RUNNER_TEMP/oscal/oscal_assessment-results_schema.json" | sha256sum --check
           echo "c8f2ce52b3c71299bb0c9e1cd950d48dc79d9f52920c543ac30b3c3f08c2e152  $RUNNER_TEMP/oscal/oscal_poam_schema.json" | sha256sum --check
+          echo "ba265f05982969142cbc3c6ed6bb99e0880081ceb366c152e44fe7e2b08aa125  $RUNNER_TEMP/oscal/oscal_assessment-plan_schema.json" | sha256sum --check
+          echo "d7f9bf67101829083472a8f058a5b5ef078e09b3f699ac0c4dbe33a5b0671b6a  $RUNNER_TEMP/oscal/oscal_ssp_schema.json" | sha256sum --check
       - name: Build deterministic failing pack
         run: uv run --locked --no-sync python scripts/build_federalproof_fixture.py "$RUNNER_TEMP/fixture"
+      - name: Require offline linked-document positive and negative controls
+        run: uv run --locked --no-sync pytest -q tests/test_oscal_document_set.py
+        env:
+          DSB_REQUIRE_OSCAL_SCHEMAS: "1"
+          DSB_OSCAL_SCHEMA_DIR: "${{ runner.temp }}/oscal"
+          DSB_OSCAL_FIXTURE_DIR: "${{ runner.temp }}/fixture/failed-pack"
       - name: Require official-schema positive and negative controls
         run: npm test --prefix scripts/oscal-validator
         env:
