@@ -289,3 +289,27 @@ run. Platform coverage, trusted compiler/runtime inputs, upstream provenance,
 malicious source, independent organizational reproduction, and field adoption
 are still distinct questions. The comparator uses stable owner-controlled
 directories rather than promising race-free snapshots of hostile filesystems.
+
+## Community MissionPack intake before expanding the corpus
+
+Reviewing the community pack path found a remaining permissive YAML parser,
+stat-then-unbounded reads, source-bearing errors, and unchecked in-memory input
+size. Direct reproductions showed that `true` and `1.0` were accepted as schema
+version `1`, while a list-valued authority produced `TypeError`. [PyYAML's
+documentation](https://pyyaml.org/wiki/PyYAMLDocumentation) distinguishes safe
+object construction from aliases and recursive structures; `safe_load` alone
+does not implement this repository's bounded, unambiguous configuration policy.
+
+The pack reader now uses the shared ordinary-file and bounded YAML mechanisms,
+strict JSON for `.json` paths, and a bounded detached mapping snapshot before
+contract validation. Tests cover otherwise-valid duplicate/merged/aliased
+documents, malformed scalar types, named pipes in timeout-bounded children,
+captured-file replacement, structure/encoding limits, and source-omitting errors.
+All six built-in canonical identities are explicitly pinned in regression tests.
+
+This change intentionally leaves the frozen task population and scores intact.
+It does not resolve the separate research limitation that structured attested
+claim IDs are easier than extracting provenance from real documents. Richer
+helpful/adversarial task populations still require separate protocol versions,
+domain-owner review, and approved empirical studies. Embedded-pack validation
+also does not authenticate a signer or bound raw envelope/catalog intake.

@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- MissionPack intake now bounds bytes/structure, rejects ambiguous YAML/JSON and
+  nonregular files, enforces exact scalar types, and omits supplied content from
+  diagnostics. All six frozen pack identities remain unchanged. This improves
+  community protocol intake, not protocol representativeness or signer trust.
+
 - Release tooling now has a complete hashed dependency closure in a separate
   environment. A fresh-runner rebuild must match audited wheel/source bytes before
   attestation and publishing. Local real-build and wrong-hash controls cover the

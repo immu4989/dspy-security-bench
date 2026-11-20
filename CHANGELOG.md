@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Hardened MissionPack intake with bounded ordinary-file/resource reads, strict
+  JSON routing, shared bounded YAML composition, and detached bounded mapping
+  snapshots. Ambiguous settings, cycles, unsafe value types, non-integer schema
+  versions, and malformed enum fields fail with content-omitting diagnostics.
+  Frozen built-in digests and scoring are unchanged; signed-envelope/catalog
+  intake, supplier trust, and operational validity remain separate boundaries.
 - Added a hash-locked, release-only tool environment and a mandatory fresh-runner
   rebuild gate before attestation/publication. Both archives must pass the source
   audit and match byte-for-byte, including container metadata. Real two-tree

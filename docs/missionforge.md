@@ -136,10 +136,10 @@ cases:
 
 The loader is intentionally restrictive:
 
-- YAML uses `safe_load`; the normalized value must be canonical JSON data;
+- YAML uses a bounded `SafeLoader` subset; `.json` files use strict JSON parsing;
 - unknown fields, Python hooks, expressions, fetch URLs, and template execution
   are unsupported;
-- files are capped at 1 MB and 100 cases;
+- source and normalized JSON are each capped at 1 MB, with 100 cases;
 - IDs and references must resolve; duplicates are rejected;
 - an untrusted source cannot declare attested claim support;
 - a `require_current_primary` expectation must have such a source; and
@@ -148,6 +148,38 @@ The loader is intentionally restrictive:
 
 The JSON Schema catches structural errors in editors. The Python validator also
 checks cross-object references and semantic invariants the schema cannot express.
+
+### Bounded pack intake on main
+
+Local pack files are read once, with a one-byte overflow probe. Final-component
+symlinks, directories, devices, and named pipes are refused. Packaged resources
+also use bounded reads. JSON files must actually contain JSON; they cannot fall
+back to YAML interpretation. Other local pack files use the documented YAML
+subset, which accepts ordinary JSON objects as well.
+
+Duplicate keys, non-string keys, YAML merges, collection aliases/cycles,
+non-JSON value tags, non-finite numbers, invalid Unicode, and excessive structure
+are rejected. Scalar YAML aliases remain supported. Limits include 50 nesting
+levels, 100,000 visited nodes, and 128-character numeric literals. Mapping API
+inputs are detached into bounded plain data before validation; acyclic shared
+containers are copied within the same budgets. Custom Python Mapping code is
+still caller code, not an untrusted-code sandbox. Returned pack data must still
+be treated as immutable by callers.
+
+`schema_version` must be integer `1`, not `true`, `1.0`, or a string. Malformed
+enum fields return validation errors rather than uncontrolled type exceptions.
+Failure diagnostics identify known fields and collection indices but omit
+supplied identifiers, unknown field names, values, source excerpts, and paths.
+Successful descriptions/reports intentionally contain pack data; these are not
+redacted sharing formats.
+
+These are intake limits, not supplier authentication, content approval, or
+representative coverage. Keep parent directories stable and owner-controlled:
+the reader does not prevent ancestor substitution, hard links, concurrent
+in-place writes, or filesystem latency. Signed-envelope/catalog file intake and
+output publication have separate contracts. The six built-in canonical pack
+digests and their scoring rules are unchanged; stricter admission does not
+retroactively certify earlier evidence.
 
 ## Pack design review
 

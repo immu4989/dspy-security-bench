@@ -65,3 +65,8 @@ outcomes before organizational use.
 MissionPacks remain declarative YAML/JSON. Pack data is validated and never
 executed as Python. Signatures do not make hostile content benign, so review
 every signed pack as untrusted input before running it against an agent.
+
+The embedded pack also passes the [bounded MissionPack contract](missionforge.md#bounded-pack-intake-on-main).
+That protects pack structure and canonical identity, not the signer's authority
+or the truth of supplied claims. Raw envelope/catalog file intake remains a
+separate boundary; do not infer its limits from the embedded pack validator.

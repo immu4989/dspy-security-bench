@@ -224,6 +224,16 @@ for v2; do not infer approval policy from an untrusted report. See the
 
 ## Suggested upgrade procedure
 
+MissionPack intake on main now rejects duplicate settings, YAML collection
+aliases/merges, unsafe file types, oversized/deep structures, non-JSON values,
+and non-integer schema versions. `.json` paths require strict JSON rather than
+YAML fallback. Expand YAML collection aliases into explicit values, retain
+original private evidence, and correct schema versions only after owner review.
+Diagnostics no longer echo supplied identifiers or unknown keys. All six built-in
+canonical protocol digests are unchanged; do not regenerate their baselines or
+claim new model measurements merely because the loader was hardened. See the
+[intake contract](missionforge.md#bounded-pack-intake-on-main).
+
 ProofRun generation now refuses existing or colliding output destinations before
 agent/adapter construction across all five generation commands. Create parent
 directories yourself and use new run-specific filenames for the bundle, optional

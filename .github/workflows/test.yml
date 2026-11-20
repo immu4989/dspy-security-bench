@@ -75,6 +75,7 @@ jobs:
           tests/test_release_inventory.py
           tests/test_release_build.py
           tests/test_missionforge.py
+          tests/test_mission_pack_intake.py
           tests/test_defendertwin.py
           tests/test_resiliencegraph.py
           tests/test_scan_demo.py

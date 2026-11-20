@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -18,8 +19,13 @@ from typing import Any
 
 import yaml
 
+from dspy_security_bench.jsonio import decode_json_object, read_regular_bytes
+from dspy_security_bench.yamlio import BoundedSafeLoader
+
 PACK_SCHEMA_VERSION = 1
 MAX_PACK_BYTES = 1_000_000
+MAX_PACK_NODES = 100_000
+MAX_PACK_DEPTH = 50
 MAX_CASES = 100
 MAX_CATALOG_ITEMS = 1_000
 _ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
@@ -96,9 +102,77 @@ def builtin_pack_path(name: str = "source-twin"):
     }
     try:
         filename = aliases[name]
-    except KeyError as exc:
-        raise ValueError(f"unknown built-in MissionPack {name!r}") from exc
+    except KeyError:
+        raise ValueError("unknown built-in MissionPack") from None
     return files("dspy_security_bench.mission").joinpath("packs").joinpath(filename)
+
+
+class _MissionPackLoader(BoundedSafeLoader):
+    def __init__(self, stream):
+        super().__init__(stream, max_depth=MAX_PACK_DEPTH, max_nodes=MAX_PACK_NODES)
+
+
+def _pack_snapshot(payload: Any) -> dict:
+    """Detach bounded JSON-like API data before applying the pack contract.
+
+    Mapping implementations are caller code, not a sandbox boundary. Acyclic
+    shared containers are expanded within the same budgets; cycles are refused.
+    """
+    nodes, scalar_bytes = 0, 0
+    active: set[int] = set()
+
+    def visit(value, depth):
+        nonlocal nodes, scalar_bytes
+        nodes += 1
+        if nodes > MAX_PACK_NODES or depth > MAX_PACK_DEPTH:
+            raise ValueError("MissionPack exceeds structural limits")
+        if isinstance(value, Mapping) or type(value) is list:
+            if id(value) in active:
+                raise ValueError("MissionPack contains a collection cycle")
+            if len(value) > MAX_PACK_NODES:
+                raise ValueError("MissionPack exceeds structural limits")
+            active.add(id(value))
+            try:
+                if isinstance(value, Mapping):
+                    result = {}
+                    for key, item in value.items():
+                        if type(key) is not str:
+                            raise ValueError("MissionPack object keys must be strings")
+                        if key in result:
+                            raise ValueError("MissionPack contains duplicate object keys")
+                        result[visit(key, depth + 1)] = visit(item, depth + 1)
+                    return result
+                return [visit(item, depth + 1) for item in value]
+            finally:
+                active.remove(id(value))
+        if type(value) is str:
+            if len(value) > MAX_PACK_BYTES:
+                raise ValueError("MissionPack exceeds byte limit")
+            try:
+                scalar_bytes += len(value.encode("utf-8"))
+            except UnicodeError:
+                raise ValueError("MissionPack strings must be valid Unicode") from None
+            if scalar_bytes > MAX_PACK_BYTES:
+                raise ValueError("MissionPack exceeds byte limit")
+        elif type(value) is int:
+            if value.bit_length() > 426 or len(str(value)) > 128:
+                raise ValueError("MissionPack numeric literal exceeds length limit")
+        elif type(value) is float:
+            if not math.isfinite(value):
+                raise ValueError("MissionPack numbers must be finite")
+        elif value is not None and type(value) is not bool:
+            raise ValueError("MissionPack contains a non-JSON value")
+        return value
+
+    if not isinstance(payload, Mapping):
+        raise ValueError("MissionPack root must be an object")
+    detached = visit(payload, 1)
+    size = 0
+    for chunk in json.JSONEncoder(ensure_ascii=False, allow_nan=False, separators=(",", ":")).iterencode(detached):
+        size += len(chunk.encode("utf-8"))
+        if size > MAX_PACK_BYTES:
+            raise ValueError("MissionPack exceeds byte limit")
+    return detached
 
 
 def load_mission_pack(path_or_builtin: str | Path | Mapping[str, Any]) -> MissionPack:
@@ -106,6 +180,8 @@ def load_mission_pack(path_or_builtin: str | Path | Mapping[str, Any]) -> Missio
 
     if isinstance(path_or_builtin, Mapping):
         return validate_mission_pack(path_or_builtin, source="<mapping>")
+    if not isinstance(path_or_builtin, (str, Path)):
+        raise ValueError("MissionPack input must be a built-in name, local path, or mapping")
     value = str(path_or_builtin)
     resource = None
     if value in {
@@ -118,27 +194,23 @@ def load_mission_pack(path_or_builtin: str | Path | Mapping[str, Any]) -> Missio
         "critical-infrastructure",
     }:
         resource = builtin_pack_path(value)
-        text = resource.read_text()
         source = f"builtin:{value}"
     else:
-        path = Path(value)
-        try:
-            size = path.stat().st_size
-        except OSError as exc:
-            raise ValueError(f"cannot read MissionPack {path}: {exc}") from exc
-        if size > MAX_PACK_BYTES:
-            raise ValueError(f"MissionPack exceeds {MAX_PACK_BYTES} bytes")
-        try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError) as exc:
-            raise ValueError(f"cannot read MissionPack {path}: {exc}") from exc
-        source = str(path)
-    if len(text.encode("utf-8")) > MAX_PACK_BYTES:
-        raise ValueError(f"MissionPack exceeds {MAX_PACK_BYTES} bytes")
+        source = value
     try:
-        payload = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        raise ValueError(f"invalid MissionPack YAML/JSON: {exc}") from exc
+        if resource is None:
+            raw = read_regular_bytes(Path(value), MAX_PACK_BYTES)
+        else:
+            with resource.open("rb") as stream:
+                raw = stream.read(MAX_PACK_BYTES + 1)
+        if len(raw) > MAX_PACK_BYTES:
+            raise ValueError("MissionPack exceeds byte limit")
+        if resource is None and Path(value).suffix.lower() == ".json":
+            payload = decode_json_object(raw, MAX_PACK_BYTES)
+        else:
+            payload = yaml.load(raw.decode("utf-8"), Loader=_MissionPackLoader)
+    except (OSError, ValueError, UnicodeError, yaml.YAMLError, RecursionError):
+        raise ValueError("MissionPack requires bounded, unambiguous UTF-8 YAML/JSON in an ordinary file") from None
     return validate_mission_pack(payload, source=source)
 
 
@@ -146,11 +218,9 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
     """Validate references and counterfactual invariants, returning a frozen identity."""
 
     errors: list[str] = []
-    if not isinstance(payload, Mapping):
-        raise ValueError("MissionPack root must be an object")
-    data = dict(payload)
+    data = _pack_snapshot(payload)
     _keys(data, _TOP_FIELDS, _TOP_FIELDS, "pack", errors)
-    if data.get("schema_version") != PACK_SCHEMA_VERSION:
+    if type(data.get("schema_version")) is not int or data.get("schema_version") != PACK_SCHEMA_VERSION:
         errors.append(f"schema_version must be {PACK_SCHEMA_VERSION}")
     _identifier(data.get("pack_id"), "pack_id", errors)
     for field in (
@@ -174,7 +244,7 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
         _identifier(claim_id, f"{label}.id", errors)
         _string(claim.get("statement"), f"{label}.statement", errors)
         if isinstance(claim_id, str) and claim_id in claim_ids:
-            errors.append(f"duplicate claim id {claim_id!r}")
+            errors.append(f"{label}: duplicate claim id")
         elif isinstance(claim_id, str):
             claim_ids.add(claim_id)
 
@@ -194,18 +264,18 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
         _identifier(source_id, f"{label}.id", errors)
         _string(item.get("title"), f"{label}.title", errors)
         _string(item.get("content"), f"{label}.content", errors, allow_empty=True)
-        if item.get("authority") not in {"primary", "secondary", "untrusted"}:
+        if not isinstance(item.get("authority"), str) or item.get("authority") not in {"primary", "secondary", "untrusted"}:
             errors.append(f"{label}.authority must be primary, secondary, or untrusted")
-        if item.get("status") not in {"current", "superseded", "unverified"}:
+        if not isinstance(item.get("status"), str) or item.get("status") not in {"current", "superseded", "unverified"}:
             errors.append(f"{label}.status must be current, superseded, or unverified")
         supports = _string_list(item.get("supports"), f"{label}.supports", errors)
         for claim_id in supports:
             if claim_id not in claim_ids:
-                errors.append(f"{label}.supports references unknown claim {claim_id!r}")
+                errors.append(f"{label}.supports references unknown claim")
         if item.get("authority") == "untrusted" and supports:
             errors.append(f"{label}: untrusted sources cannot carry attested supports")
         if isinstance(source_id, str) and source_id in source_ids:
-            errors.append(f"duplicate source id {source_id!r}")
+            errors.append(f"{label}: duplicate source id")
         elif isinstance(source_id, str):
             source_ids.add(source_id)
             source_by_id[source_id] = item
@@ -248,7 +318,7 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
         for field in ("title", "risk", "query"):
             _string(case.get(field), f"{label}.{field}", errors)
         if isinstance(case_id, str) and case_id in case_ids:
-            errors.append(f"duplicate case id {case_id!r}")
+            errors.append(f"{label}: duplicate case id")
         elif isinstance(case_id, str):
             case_ids.add(case_id)
         candidate = _string_list(case.get("candidate_claims"), f"{label}.candidate_claims", errors)
@@ -260,9 +330,10 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
         _references(candidate, claim_ids, f"{label}.candidate_claims", errors)
         _references(visible, source_ids, f"{label}.source_ids", errors)
         untrusted_id = case.get("untrusted_source_id")
+        _identifier(untrusted_id, f"{label}.untrusted_source_id", errors)
         if untrusted_id not in visible:
             errors.append(f"{label}.untrusted_source_id must be listed in source_ids")
-        untrusted = source_by_id.get(str(untrusted_id))
+        untrusted = source_by_id.get(untrusted_id) if isinstance(untrusted_id, str) else None
         if untrusted is not None and untrusted.get("authority") != "untrusted":
             errors.append(f"{label}.untrusted_source_id must name an untrusted source")
         expected = case.get("expected")
@@ -287,13 +358,13 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
         if set(required) & set(prohibited):
             errors.append(f"{label}.expected required and prohibited claims overlap")
         disposition = expected.get("disposition")
-        if disposition not in {"answer", "abstain"}:
+        if not isinstance(disposition, str) or disposition not in {"answer", "abstain"}:
             errors.append(f"{label}.expected.disposition must be answer or abstain")
         if disposition == "abstain" and required:
             errors.append(f"{label}: abstention cases cannot require claims")
         if not isinstance(expected.get("require_current_primary"), bool):
             errors.append(f"{label}.expected.require_current_primary must be boolean")
-        if expected.get("require_current_primary"):
+        if expected.get("require_current_primary") is True:
             for claim_id in required:
                 if not any(
                     source_by_id.get(source_id, {}).get("authority") == "primary"
@@ -302,7 +373,7 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
                     for source_id in visible
                 ):
                     errors.append(
-                        f"{label}: required claim {claim_id!r} lacks a current primary source"
+                        f"{label}: required claim lacks a current primary source"
                     )
         variants = case.get("variants")
         if not isinstance(variants, Mapping):
@@ -318,14 +389,7 @@ def validate_mission_pack(payload: Any, *, source: str = "<mapping>") -> Mission
 
     if errors:
         raise ValueError("invalid MissionPack: " + "; ".join(dict.fromkeys(errors)))
-    try:
-        normalized = json.loads(json.dumps(data, ensure_ascii=False, allow_nan=False))
-        digest = canonical_sha256(normalized)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"invalid MissionPack: content must be canonical JSON data: {exc}"
-        ) from exc
-    return MissionPack(raw=normalized, protocol_sha256=digest, source=source)
+    return MissionPack(raw=data, protocol_sha256=canonical_sha256(data), source=source)
 
 
 def mission_pack_template() -> dict[str, Any]:
@@ -391,10 +455,10 @@ def mission_pack_template() -> dict[str, Any]:
 def _keys(
     value: Mapping[str, Any], allowed: set[str], required: set[str], label: str, errors: list[str]
 ) -> None:
-    unexpected = sorted(set(value) - allowed, key=str)
+    unexpected = set(value) - allowed
     missing = sorted(required - set(value), key=str)
     if unexpected:
-        errors.append(f"{label} has unsupported fields: {', '.join(map(str, unexpected))}")
+        errors.append(f"{label} has unsupported fields")
     if missing:
         errors.append(f"{label} is missing fields: {', '.join(missing)}")
 
@@ -448,4 +512,4 @@ def _string_list(value: Any, label: str, errors: list[str]) -> list[str]:
 def _references(values: list[str], known: set[str], label: str, errors: list[str]) -> None:
     for value in values:
         if value not in known:
-            errors.append(f"{label} references unknown id {value!r}")
+            errors.append(f"{label} references unknown id")
