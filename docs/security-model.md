@@ -17,6 +17,11 @@ The scanner is trusted code with bounded intake/execution, not a sandbox. Releas
 attestation credentials are isolated in a job that does not execute project or
 dependency code, but compromised infrastructure/signers remain outside this
 control. See [generation, verification, and limits](releasing.md#archive-specific-inventory-evidence).
+Release builds use a separate hash-installed tool environment and require a
+fresh-runner rebuild to match the audited original archives. This detects drift
+within the declared build recipe, not a malicious shared toolchain or source.
+Two jobs under one provider are not independent organizations; trusted Python,
+uv, OS, action code, and caches remain outside the Python dependency lock.
 
 AuthorityAdapter implementations are also untrusted. AuthorityTwin owns the
 synthetic request/context and simulated effect trace, while the adapter supplies

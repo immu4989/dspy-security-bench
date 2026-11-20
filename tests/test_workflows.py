@@ -189,7 +189,7 @@ def test_release_rechecks_tagged_source_and_archive_inventory_before_attesting()
     runs = [step.get("run", "") for step in steps]
     sync = next(i for i, run in enumerate(runs) if "uv sync --locked --extra dev" in run)
     tests = next(i for i, run in enumerate(runs) if "uv run --locked --no-sync pytest tests/" in run)
-    build = next(i for i, run in enumerate(runs) if run == "python -m build")
+    build = next(i for i, step in enumerate(steps) if step.get("uses") == "./.github/actions/build-release")
     inventory = next(i for i, run in enumerate(runs) if "check_distribution_contents.py dist" in run)
     installed = next(i for i, run in enumerate(runs) if ".venv/bin/python scripts/smoke_installed_package.py" in run)
     sbom = next(i for i, run in enumerate(runs) if "generate_inventory(*args" in run)
@@ -199,7 +199,7 @@ def test_release_rechecks_tagged_source_and_archive_inventory_before_attesting()
     assert "verify_manifest(*args, expected=pin)" in runs[sbom]
     assert steps[regressions]["env"]["DSB_REQUIRE_RELEASE_INVENTORY"] == "1"
     assert not any(step.get("uses", "").startswith("actions/attest@") for step in steps)
-    assert workflow["jobs"]["attest"]["needs"] == "build-and-verify"
+    assert workflow["jobs"]["attest"]["needs"] == ["build-and-verify", "rebuild"]
     assert "--no-deps --reinstall dist/*.whl" in runs[installed]
     assert "uv run --locked --no-sync ruff check" in runs[tests]
     assert not any(step.get("continue-on-error") for step in steps)

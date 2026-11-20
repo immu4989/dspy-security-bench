@@ -1,8 +1,10 @@
 # Releasing to PyPI
 
-The release workflow builds the sdist and wheel once, validates them, creates
-GitHub/Sigstore provenance attestations, and then publishes the same artifacts
-with PyPI Trusted Publishing. No long-lived PyPI token is stored in GitHub.
+The release workflow builds and validates the sdist and wheel, requires a fresh
+runner to reproduce their exact bytes, creates GitHub/Sigstore provenance
+attestations, and publishes the original checked artifacts with PyPI Trusted
+Publishing. No long-lived PyPI token is stored in GitHub. Two runners under the
+same GitHub trust domain are not independent organizational reproduction.
 
 ## One-time repository setup
 
@@ -17,7 +19,7 @@ with PyPI Trusted Publishing. No long-lived PyPI token is stored in GitHub.
 1. Move the release notes out of `Unreleased` in `CHANGELOG.md`.
 2. Set `project.version` in `pyproject.toml` and run `uv lock`.
 3. Run `pytest` and `ruff check dspy_security_bench/ tests/`.
-4. Build locally with `uv build`, then run
+4. Build locally with the [locked release tool environment](#locked-build-tools-and-rebuild-gate), then run
    `python scripts/check_distribution_contents.py dist`. The guard checks paths,
    links, duplicates, missing package resources, and exact source-file SHA-256
    identity against the local checkout without extracting archive members.
@@ -48,6 +50,78 @@ but is not compared to a source file. This is a local build consistency check,
 not independent source authentication, a secret scanner, or a reproducible-build
 claim. Use a reviewed, clean release checkout; attestations establish the
 separate workflow/source association.
+
+## Locked build tools and rebuild gate
+
+Release builds use Python **3.12.13**, uv **0.12.3**, and a fresh environment
+containing the exact frontend, backend, metadata checker, and transitive
+dependencies in `scripts/release-tools.lock`. Installation uses required SHA-256
+hashes and wheels only. A different downloaded distribution or missing compatible
+wheel fails the build; it does not fall back to executing an unpinned source
+build. These are release-only tools, not new runtime or development extras.
+Ordinary source installation still uses the package's declared build system.
+
+From a reviewed checkout, with the pinned uv executable available:
+
+```bash
+# Unix example: choose a new tool environment outside the release source tree.
+RELEASE_TOOLS="$(mktemp -d)/tools"
+uv venv --python 3.12.13 "$RELEASE_TOOLS"
+uv pip sync --python "$RELEASE_TOOLS/bin/python" --require-hashes \
+  --only-binary :all: scripts/release-tools.lock
+SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+export SOURCE_DATE_EPOCH TZ=UTC PYTHONHASHSEED=0
+# Use a new output directory; preserve prior artifacts instead of mixing builds.
+"$RELEASE_TOOLS/bin/python" -I -m build --no-isolation --outdir release-dist
+"$RELEASE_TOOLS/bin/python" -I -m twine check --strict release-dist/*
+"$RELEASE_TOOLS/bin/python" scripts/check_distribution_contents.py release-dist
+```
+
+`--no-isolation` is deliberate: the frontend uses this separately created,
+hash-installed tool environment instead of creating another environment that
+resolves floating backend dependencies. Dependency checking remains enabled.
+`-I` ignores Python environment/path injection for the frontend; the build still
+executes reviewed backend/project code and is not an OS sandbox. Do not run it
+with model, signing, publishing, or production credentials.
+
+The `rebuild` release job checks out the same commit on a fresh Ubuntu runner,
+disables the shared setup-uv cache, repeats the locked build, and downloads the
+original candidate. Both builds use the commit timestamp and declared timezone
+and hash seed. The guard audits both against the checkout before comparing the
+entire compressed archive bytes:
+
+```bash
+python scripts/check_distribution_contents.py original-dist --compare-to rebuilt-dist
+```
+
+Success prints both SHA-256 values and exits 0; invalid contents, differing bytes,
+missing/extra artifacts, or comparing a directory with itself exit 1 without
+printing unexpected input names. A differing gzip timestamp or ZIP comment
+fails even if extracted files are equal. Identical invalid archives also fail.
+Keep source and output directories stable and owner-controlled: audit and hash
+reads are separate, not a filesystem snapshot or concurrent-writer defense.
+
+Attestation and both publication paths require the rebuild job to succeed. The
+release-inventory CI also requires real two-source-tree rebuild tests and
+installer rejection tests with wrong hashes for both a direct tool and a
+transitive dependency. A local two-tree pass establishes only the tested host,
+runtime, inputs, and build recipe; the fresh-runner GitHub gate is not exercised
+until the workflow runs. Neither proves compiler correctness, a trustworthy
+supplier, cross-platform reproducibility, or absence of malicious source.
+
+To update the toolchain, review the versions in `scripts/release-tools.in`, then
+regenerate the closure using uv 0.12.3:
+
+```bash
+uv pip compile scripts/release-tools.in --universal --python-version 3.12 \
+  --generate-hashes --only-binary :all: --output-file scripts/release-tools.lock
+```
+
+Review all transitive changes and rerun the required integration tests. The lock
+contains upstream wheel/source hashes as emitted by this uv version; the install
+command still permits wheels only. Hash pinning does not independently verify
+upstream signatures, PyPI provenance, or vulnerability status. Python, uv, the
+OS, GitHub Actions, and trusted caches remain additional toolchain assumptions.
 
 ## Archive-specific inventory evidence
 
@@ -132,5 +206,6 @@ The build job has only read permissions. A separate attestation job downloads
 the completed artifacts and attests them without checking out or executing the
 project or installing its dependencies. PyPI publication is gated on that job.
 This reduces credential exposure to build code; it does not establish a SLSA
-level, reproducible builds, uncompromised infrastructure, or supplier trust.
-Build tooling and the trusted GitHub/action/runtime chain still require review.
+level, universal reproducibility, uncompromised infrastructure, or supplier trust.
+The locked build/rebuild gate above is a separate, bounded check; the trusted
+GitHub/action/runtime chain still requires review.

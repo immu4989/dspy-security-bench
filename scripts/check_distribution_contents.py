@@ -42,12 +42,14 @@ def _safe_name(name: str) -> bool:
     )
 
 
-def _digest(stream) -> str:
+def _digest(stream, maximum: int | None = None) -> str:
+    if maximum is None:
+        maximum = MAX_EXPANDED_BYTES
     digest = hashlib.sha256()
     consumed = 0
     while chunk := stream.read(1024 * 1024):
         consumed += len(chunk)
-        if consumed > MAX_EXPANDED_BYTES:
+        if consumed > maximum:
             raise ValueError("source file exceeds the supported content budget")
         digest.update(chunk)
     return digest.hexdigest()
@@ -202,9 +204,40 @@ def check_archive(path: Path, tracked: set[str], version: str, expected_digests:
     return len(files)
 
 
+def distribution_paths(directory: Path) -> list[Path]:
+    """Accept exactly the two distributions, plus uv's optional fixed marker."""
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("distribution directory must be an ordinary directory")
+    distributions = []
+    for path in directory.iterdir():
+        if path.name == ".gitignore":
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 2:
+                raise ValueError("invalid build-directory marker")
+            if path.read_bytes() not in {b"*", b"*\n"}:
+                raise ValueError("invalid build-directory marker")
+        else:
+            distributions.append(path)
+            if len(distributions) > 2:
+                raise ValueError("expected exactly one wheel and one source archive")
+    if len(distributions) != 2 or {path.suffix for path in distributions} != {".whl", ".gz"}:
+        raise ValueError("expected exactly one wheel and one source archive")
+    return sorted(distributions)
+
+
+def audited_digests(directory: Path, tracked: set[str], version: str, expected: dict[str, str]) -> dict[str, str]:
+    """Audit then hash stable, owner-controlled build outputs (not a snapshot)."""
+    result = {}
+    for path in distribution_paths(directory):
+        check_archive(path, tracked, version, expected)
+        with path.open("rb") as stream:
+            result[path.name] = _digest(stream, MAX_ARCHIVE_BYTES)
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--compare-to", type=Path, help="audit a second build and require byte-identical archives")
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
     try:
@@ -216,27 +249,22 @@ def main(argv: list[str] | None = None) -> int:
             ["git", "ls-files", "-z"], cwd=root
         ).decode("utf-8").rstrip("\x00").split("\x00"))
         expected_digests = source_digests(root, tracked)
-        distributions = sorted(args.directory.iterdir())
-        # uv creates this exact one-byte marker in its output directory. It is
-        # not a distribution; allow no other sidecar or hidden file.
-        marker = args.directory / ".gitignore"
-        if marker in distributions:
-            if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 2:
-                raise ValueError("invalid build-directory marker")
-            if marker.read_bytes() not in {b"*", b"*\n"}:
-                raise ValueError("invalid build-directory marker")
-            distributions.remove(marker)
-        if len(distributions) != 2:
-            raise ValueError("expected exactly one wheel and one source archive")
-        suffixes = {path.suffix for path in distributions}
-        if suffixes != {".whl", ".gz"}:
-            raise ValueError("expected exactly one wheel and one source archive")
-        for path in distributions:
-            count = check_archive(path, tracked, version.group(1), expected_digests)
-            print(f"{path.name}: {count} approved inventory paths; tracked source bytes match checkout")
+        if args.compare_to is not None:
+            if args.directory.resolve() == args.compare_to.resolve():
+                raise ValueError("comparison requires separate build directories")
+            first = audited_digests(args.directory, tracked, version.group(1), expected_digests)
+            second = audited_digests(args.compare_to, tracked, version.group(1), expected_digests)
+            if first != second:
+                raise ValueError("rebuilt distributions are not byte-identical")
+            for name, digest in sorted(first.items()):
+                print(f"{name}: audited builds match byte-for-byte; sha256={digest}")
+        else:
+            for path in distribution_paths(args.directory):
+                count = check_archive(path, tracked, version.group(1), expected_digests)
+                print(f"{path.name}: {count} approved inventory paths; tracked source bytes match checkout")
     except (OSError, ValueError, tarfile.TarError, zipfile.BadZipFile, subprocess.CalledProcessError):
         # Do not echo unexpected archive filenames or private paths from failures.
-        print("Distribution inventory check failed; review build inputs and archive membership.")
+        print("Distribution inventory or comparison check failed; review build inputs and archive membership.")
         return 1
     return 0
 

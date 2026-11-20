@@ -10,6 +10,13 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Added a hash-locked, release-only tool environment and a mandatory fresh-runner
+  rebuild gate before attestation/publication. Both archives must pass the source
+  audit and match byte-for-byte, including container metadata. Real two-tree
+  builds, strict package metadata checks, and wrong direct/transitive dependency
+  hash controls exercise the recipe. This is bounded build-repeatability evidence,
+  not independent organizational reproduction or universal reproducibility;
+  normal package dependencies are unchanged.
 - Release evidence now inventories the actual wheel and source archive separately,
   with exact SHA-256/package/producer bindings, a pinned scan profile, explicit
   scope limits, offline independently pinned verification, and required real

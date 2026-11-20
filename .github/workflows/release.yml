@@ -42,11 +42,9 @@ jobs:
         run: |
           uv run --locked --no-sync pytest tests/ -q --tb=short
           uv run --locked --no-sync ruff check dspy_security_bench/ tests/ scripts/check_distribution_contents.py scripts/smoke_installed_package.py scripts/release_inventory.py
-      - run: python -m pip install build twine
-      - run: python -m build
+      - uses: ./.github/actions/build-release
       - name: Reject unexpected or incomplete distribution contents
         run: python scripts/check_distribution_contents.py dist
-      - run: python -m twine check dist/*
       - name: Exercise the installed wheel outside the checkout
         run: |
           uv pip install --python .venv/bin/python --no-deps --reinstall dist/*.whl
@@ -74,7 +72,10 @@ jobs:
           DSB_REQUIRE_RELEASE_INVENTORY: "1"
           DSB_SYFT_BIN: ${{ steps.syft.outputs.cmd }}
           DSB_RELEASE_DIST_DIR: dist
-        run: uv run --locked --no-sync pytest -q tests/test_release_inventory.py
+          DSB_REQUIRE_RELEASE_BUILD: "1"
+          DSB_RELEASE_TOOLS_PYTHON: ${{ runner.temp }}/dsb-release-tools/bin/python
+          DSB_RELEASE_UV: uv
+        run: uv run --locked --no-sync pytest -q tests/test_release_inventory.py tests/test_release_build.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: python-package
@@ -86,8 +87,32 @@ jobs:
           path: sbom/
           if-no-files-found: error
 
-  attest:
+  rebuild:
     needs: build-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.3"
+          enable-cache: false
+      - uses: ./.github/actions/build-release
+        with:
+          out-dir: rebuilt-dist
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: python-package
+          path: original-dist/
+      - name: Audit both builds and require exact byte equality
+        run: '"$RUNNER_TEMP/dsb-release-tools/bin/python" scripts/check_distribution_contents.py original-dist --compare-to rebuilt-dist'
+
+  attest:
+    needs: [build-and-verify, rebuild]
     runs-on: ubuntu-latest
     permissions:
       contents: read

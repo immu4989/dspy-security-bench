@@ -340,7 +340,7 @@ def test_release_identity_is_isolated_from_build_code_and_downstream_publish_is_
     workflow = yaml.safe_load((ROOT / ".github/workflows/release.yml").read_text())
     jobs = workflow["jobs"]
     assert jobs["build-and-verify"]["permissions"] == {"contents": "read"}
-    assert jobs["attest"]["needs"] == "build-and-verify"
+    assert jobs["attest"]["needs"] == ["build-and-verify", "rebuild"]
     assert jobs["attest"]["permissions"]["id-token"] == "write"
     assert all("uses" in step and "checkout" not in step["uses"] for step in jobs["attest"]["steps"])
     assert jobs["publish"]["needs"] == "attest"

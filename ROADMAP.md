@@ -22,6 +22,12 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Release tooling now has a complete hashed dependency closure in a separate
+  environment. A fresh-runner rebuild must match audited wheel/source bytes before
+  attestation and publishing. Local real-build and wrong-hash controls cover the
+  declared recipe; cross-platform and independent organizational reproduction
+  remain separate work.
+
 - Release archives now have separate scoped SBOMs and an independently pinned
   offline binding reviewer. Real-scanner CI rejects missing package inventories
   and substituted artifacts. A checksum-pinned scanner installation and isolated

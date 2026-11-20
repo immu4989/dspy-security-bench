@@ -4,6 +4,7 @@ import base64
 import csv
 import hashlib
 import io
+import shutil
 import stat
 import tarfile
 import zipfile
@@ -278,3 +279,65 @@ def test_release_script_contract_matches_reviewed_pyproject():
     actual = dict(re.findall(r'^([a-z-]+) = "([^"]+)"$', section, re.M))
     assert actual == inventory.EXPECTED_SCRIPTS
     assert 'requires-python = ">=3.10"' in project
+
+
+@pytest.fixture
+def two_builds(tmp_path, monkeypatch):
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    sdist(first)
+    wheel(first)
+    for path in first.iterdir():
+        shutil.copyfile(path, second / path.name)
+    monkeypatch.setattr(inventory.subprocess, "check_output", lambda *a, **k: "\0".join(TRACKED).encode())
+    monkeypatch.setattr(inventory, "source_digests", lambda *a: {name: hashlib.sha256(b"").hexdigest() for name in TRACKED})
+    return first, second
+
+
+def test_byte_identical_audited_archives_pass_comparison(two_builds, capsys):
+    first, second = two_builds
+    (second / ".gitignore").write_bytes(b"*\n")
+    assert inventory.main([str(first), "--compare-to", str(second)]) == 0
+    assert capsys.readouterr().out.count("audited builds match byte-for-byte; sha256=") == 2
+
+
+@pytest.mark.parametrize("mutation", ["gzip-time", "zip-comment", "source", "extra", "missing", "invalid-metadata"])
+def test_different_or_invalid_rebuilds_fail_without_echoing_private_data(two_builds, capsys, mutation):
+    first, second = two_builds
+    if mutation == "gzip-time":
+        archive = second / f"{PREFIX}.tar.gz"
+        raw = bytearray(archive.read_bytes())
+        raw[4] ^= 1  # Same extracted content; different archive creation time.
+        archive.write_bytes(raw)
+    elif mutation == "zip-comment":
+        with zipfile.ZipFile(second / f"{PREFIX}-py3-none-any.whl", "a") as archive:
+            archive.comment = b"PRIVATE differing container metadata"
+    elif mutation == "source":
+        wheel(second, contents={"dspy_security_bench/__init__.py": b"PRIVATE replacement"})
+    elif mutation == "extra":
+        (second / "PRIVATE.txt").write_text("do not print")
+    elif mutation == "missing":
+        (second / f"{PREFIX}.tar.gz").unlink()
+    else:
+        wheel(second, contents={f"{PREFIX}.dist-info/METADATA": b"PRIVATE invalid metadata"})
+    assert inventory.main([str(first), "--compare-to", str(second)]) == 1
+    output = capsys.readouterr().out
+    assert "PRIVATE" not in output and "match byte-for-byte" not in output
+
+
+def test_identical_but_invalid_archives_do_not_establish_a_valid_rebuild(two_builds):
+    first, second = two_builds
+    for directory in (first, second):
+        wheel(directory, contents={f"{PREFIX}.dist-info/METADATA": b"invalid"})
+    assert inventory.main([str(first), "--compare-to", str(second)]) == 1
+
+
+def test_comparing_a_directory_with_itself_is_rejected(two_builds):
+    first, _ = two_builds
+    assert inventory.main([str(first), "--compare-to", str(first)]) == 1
+
+
+def test_raw_digest_has_a_separate_archive_byte_limit():
+    with pytest.raises(ValueError, match="budget"):
+        inventory._digest(io.BytesIO(b"too large"), maximum=4)

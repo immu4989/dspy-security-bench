@@ -1,0 +1,29 @@
+name: Build with locked release tooling
+description: Build and check archives in a fresh, hash-verified Python 3.12.13 tool environment.
+inputs:
+  out-dir:
+    description: New output directory for the source archive and wheel.
+    default: dist
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RELEASE_OUT_DIR: ${{ inputs.out-dir }}
+      run: |
+        set -euo pipefail
+        tools_env="$RUNNER_TEMP/dsb-release-tools"
+        test ! -e "$tools_env"
+        test ! -L "$tools_env"
+        test ! -e "$RELEASE_OUT_DIR"
+        test ! -L "$RELEASE_OUT_DIR"
+        uv venv --python 3.12.13 "$tools_env"
+        tool_python="$tools_env/bin/python"
+        uv pip sync --python "$tool_python" --require-hashes --only-binary :all: scripts/release-tools.lock
+        uv pip check --python "$tool_python"
+        source_epoch="$(git log -1 --format=%ct)"
+        [[ "$source_epoch" =~ ^[0-9]+$ ]]
+        export SOURCE_DATE_EPOCH="$source_epoch"
+        export TZ=UTC PYTHONHASHSEED=0
+        "$tool_python" -I -m build --no-isolation --outdir "$RELEASE_OUT_DIR"
+        "$tool_python" -I -m twine check --strict "$RELEASE_OUT_DIR"/*

@@ -1,0 +1,5 @@
+# Release-only Python 3.12 tool environment; never a package runtime dependency.
+# Regenerate the complete hashed closure using the command in docs/releasing.md.
+build==1.6.1
+hatchling==1.33.0
+twine==7.0.0

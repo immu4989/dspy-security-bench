@@ -261,3 +261,31 @@ offline reviewer still requires an independently trusted manifest digest and
 source/version expectations; source labels cannot authenticate their own claims.
 Full SPDX validation, deployed dependency assessment, vulnerability analysis,
 reproducible builds, and external adoption evidence remain follow-up work.
+
+## Locked release builds and a distinct repeatability check
+
+The next audit found that the release installed `build` and `twine` without
+pins, while build isolation separately resolved an unconstrained Hatchling
+backend. [PyPA's build explanation](https://build.pypa.io/en/latest/explanation/how-it-works.html)
+distinguishes frontend orchestration, backend execution, and the caller's
+responsibility when disabling automatic isolation. The replacement uses a
+dedicated fresh environment installed from an exact, hashed closure, keeps
+dependency checks enabled, and prevents source-build fallback for those tools.
+The package's runtime dependency contract is unchanged.
+
+[Hatch's reproducible-build configuration](https://hatch.pypa.io/latest/config/build/)
+supports a fixed source timestamp. The shared release recipe fixes that timestamp
+from the commit along with Python version, timezone, and hash seed. A fresh
+runner rebuilds the same commit; both archives must pass source-content audit
+and exact compressed-byte comparison before attestation or publishing. Local
+integration tests independently copy the tracked source tree to different paths,
+build both, and compare them; real installer controls reject deliberately wrong
+direct and transitive dependency hashes. Same-content/different-container and
+identical-invalid-archive tests guard the comparison's meaning.
+
+This is a tested repeatability recipe, not a blanket reproducible-build or SLSA
+claim. Local execution is not evidence that the unpublished GitHub workflow has
+run. Platform coverage, trusted compiler/runtime inputs, upstream provenance,
+malicious source, independent organizational reproduction, and field adoption
+are still distinct questions. The comparator uses stable owner-controlled
+directories rather than promising race-free snapshots of hostile filesystems.
