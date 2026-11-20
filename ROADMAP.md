@@ -4,6 +4,11 @@ The roadmap prioritizes useful public evidence over feature count. Dates are
 not commitments; proposals should preserve offline reproducibility and avoid
 compliance or safety overclaims.
 
+The [November 2026 research review](docs/research-audit-2026-11.md) prioritizes
+native adapter conformance, realistic clean/attacked task pairs, independent
+reproduction, private holdouts, and a shorter adoption path. It separates what
+is implemented from work needing external domain owners or approved model runs.
+
 ## Delivered in v0.19
 
 - CollectiveGuard v1 content-free structural containment analysis with 13
@@ -16,6 +21,10 @@ compliance or safety overclaims.
   LangGraph bridges.
 
 ## Delivered on main after v0.19
+
+- LangChain source-schema tools preserve nested constraints and argument
+  semantics, with offline validation and real sync/async graph regressions.
+  Schema configuration failures cannot be hidden by middleware recovery.
 
 - Pydantic AI text-mode admission now separates completed answers from deferred
   work and structured output. Offline native graphs exercise tools, usage, fresh

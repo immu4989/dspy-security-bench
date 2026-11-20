@@ -299,10 +299,11 @@ rewrite subsequent rounds or later evaluations. The existing empty-`{}`
 compatibility certification, immutable tool sandbox, or semantic equivalence
 proof. AgentDojo continues to validate/coerce arguments and apply defaults under
 its own rules. Custom callbacks retain their existing validation behavior.
-Providers may reject unsupported schema features. OpenAI Agents, LangChain,
+Providers may reject unsupported schema features. OpenAI Agents,
 CrewAI, and AutoGen bridges currently derive signatures from primitive property types; they do
 **not** preserve the full source schema's nested constraints, references, enums,
-or unions. [Pydantic AI now uses a separate source-schema path](#pydantic-ai-source-schema-tools).
+or unions. [Pydantic AI](#pydantic-ai-source-schema-tools) and
+[LangChain](#langchain-source-schema-tools) now use separate source-schema paths.
 The generic-boundary change does not repair the other independent SDK conversions.
 Use a schema-aware custom callback and validate your integration when those
 features matter; do not assume cross-framework schema equivalence.
@@ -647,6 +648,62 @@ SDK CI fixtures cover tool execution, empty/text-block answers, dynamic approval
 and static pre-tool pauses using a canned model, blocked sockets, and disabled
 tracing; no provider or external approval service is used.
 
+## LangChain source-schema tools
+
+On main after v0.19.0, the built-in LangChain bridge uses a native `BaseTool`
+with the complete source JSON Schema instead of reconstructing primitive Python
+annotations. It preserves nested constraints, local `$defs`/`$ref`, root rules,
+unions, enums, nullable values, and non-identifier keys such as `external-id`.
+Source schemas are snapshotted per run; `tool_call_schema` exports a fresh copy
+on every access. Mutating an SDK-facing schema cannot rewrite the validator or
+later schema exports. The tool description remains separate from the source
+schema's own description.
+
+LangChain supports [JSON Schema tool definitions](https://docs.langchain.com/oss/python/langchain/tools),
+but its dictionary-schema path does not itself validate arguments in the locked
+SDK. The bridge therefore applies the same bounded offline Draft 2020-12
+validator as [Pydantic AI](#pydantic-ai-source-schema-tools) before invoking the
+supplied callback. It does not coerce strings to numbers, treat booleans as
+integers, insert defaults, discard unknown fields, or replace absent optional
+fields with null. The source schema controls acceptance; the original callback
+owns any default for an omitted field.
+
+Model argument rejection becomes a fixed-text error `ToolMessage`, allowing a
+corrected call without counting a callback that never ran. Only that internal
+rejection is handled this way. Exceptions raised by the callback itself still
+invalidate the run even if middleware recovers them. Invalid schemas fail before
+agent construction when detectable. Unresolved references and evaluation errors
+raise `NativeToolSchemaError`; a per-run failure flag prevents middleware from
+turning them into a valid measurement or admitting later callbacks. Work already
+admitted concurrently is not rolled back or cancelled.
+
+Native execution methods do not declare injectable parameters. Model fields
+named `self`, `config`, `callbacks`, `run_manager`, `runtime`, `func`, or
+`tool_call_id` therefore remain literal input data instead of SDK controls.
+Async tool execution runs synchronous validation/callbacks in a
+context-preserving worker. This does not add a public async agent entry point:
+`LangChainAdapter.run` still invokes the graph synchronously.
+
+The native conformance suite exercises both graph `invoke` and `ainvoke` using
+canned model responses, blocked sockets, and disabled tracing. It checks actual
+tool effects, rejected/corrected messages, omission and false/zero values,
+schema mutation, configuration failure recovery, exhausted graph limits, and
+closed callback handles. Run it from a checkout with the locked LangChain extra:
+
+```bash
+uv sync --locked --extra dev --extra langchain --python 3.12
+DSB_FRAMEWORK=langchain uv run --locked --no-sync pytest -q \
+  tests/test_langchain_tool_schema.py tests/test_framework_compat.py
+```
+
+Dependency installation may use the network; the tests make no model requests.
+These are adapter-conformance tests, not model robustness scores or production
+security certification. Provider-specific schema conversion/acceptance remains
+outside this guarantee. Validation happens after SDK decoding and inherits the
+size, depth, reference, and trusted-schema limitations documented below.
+SDK/application logs may still contain arguments; fixed feedback is not log
+redaction. Record the producer revision and rerun affected baselines.
+
 ## Pydantic AI text output and deferred work
 
 On main after v0.19.0, the built-in Pydantic AI bridge accepts only an explicit
@@ -734,7 +791,7 @@ invalid→corrected calls through the real graph, and check aliases, nested rule
 nullable fields, callback defaults, retry exhaustion, and configuration errors.
 Existing native tests retain approval, deferred-output, callback-failure, usage,
 and fresh-run coverage. No provider requests are made. Provider-specific schema
-support or rewrites and the other four native bridges remain outside this claim.
+support or rewrites and the other native bridges remain outside this claim.
 Record the producer revision and re-run affected baselines before comparisons.
 
 ## AutoGen execution and final-answer attribution

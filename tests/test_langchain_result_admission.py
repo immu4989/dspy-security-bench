@@ -102,8 +102,11 @@ def test_text_blocks_concatenate_without_reasoning_metadata_or_invented_separato
 
 
 def test_adapter_rejects_paused_state_without_undoing_completed_tools(monkeypatch):
+    from dspy_security_bench.integrations.frameworks import _tool_callable
     from dspy_security_bench.integrations.usage import _LangChainUsageLedger
 
+    monkeypatch.setattr("dspy_security_bench.integrations.frameworks._langchain_tool",
+                        lambda tool, ledger, *, session, **kw: _tool_callable(tool, ledger, session=session))
     monkeypatch.setattr("dspy_security_bench.integrations.frameworks._langchain_usage_callback", _LangChainUsageLedger)
     effects = []
 

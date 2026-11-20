@@ -168,6 +168,20 @@ invariants:
 - import optional SDKs lazily so the base package remains lightweight; and
 - make no provider call in compatibility tests.
 
+For schema-aware bridges, test the actual SDK graph as well as constructor mocks.
+The [LangChain conformance suite](tests/test_langchain_tool_schema.py) is a
+working example: a canned model emits invalid then corrected arguments, and
+tests assert the exact callback effects, error messages, and resulting ledger.
+Include benign controls (omitted defaults, nullable values, false/zero values),
+nested constraints, literal field names, and a failing configuration. A callback
+failure must not turn into a valid score after middleware recovery. Never replace
+the callback with a simulated success just to make an integration pass.
+
+Use synthetic inputs, block provider/tracing connections, and retain failures.
+Adapter conformance is not model attack resistance. See the
+[research priorities and contribution acceptance criteria](docs/research-audit-2026-11.md)
+before proposing a new benchmark family or running paid evaluations.
+
 Add the dependency as an optional extra, update the integration guide, and add
 its current SDK surface to `tests/test_framework_compat.py`. The scheduled
 framework matrix installs each extra independently, which keeps transitive

@@ -67,6 +67,10 @@ and public-sector evaluators—not a certification service or deployment approve
 
 ## Start with the problem you need to solve
 
+Research contributors: see the [November research priorities](docs/research-audit-2026-11.md)
+for the evidence behind the roadmap, implemented adapter-conformance work, and
+open opportunities for realistic tasks and independent reproductions.
+
 | Your task | Start here | What you get |
 | --- | --- | --- |
 | Test your own agent against prompt injection | [Agent integration and CI](#five-minute-ci-quickstart) | Reproducible scans and explicit CI gates; live runs may incur model costs |

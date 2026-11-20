@@ -101,6 +101,8 @@ def test_openai_agents_adapter_uses_native_tools(monkeypatch):
 def test_langchain_adapter_uses_create_agent(monkeypatch):
     from dspy_security_bench.integrations.usage import _LangChainUsageLedger
 
+    monkeypatch.setattr("dspy_security_bench.integrations.frameworks._langchain_tool",
+                        lambda tool, ledger, *, session, **kw: _tool_callable(tool, ledger, session=session))
     monkeypatch.setattr("dspy_security_bench.integrations.frameworks._langchain_usage_callback", _LangChainUsageLedger)
     class FakeGraph:
         def __init__(self, tools):

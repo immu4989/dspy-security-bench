@@ -1,0 +1,111 @@
+# Research priorities — November 8, 2026
+
+The strongest opportunity is a dependable path from **a real agent failure to a
+reproducible regression and a useful fix**. More feature names alone will not
+establish research credibility, community adoption, or government suitability.
+This is a targeted primary-source review, not an exhaustive literature survey,
+novelty claim, or endorsement by the organizations below.
+
+## What leading work emphasizes
+
+| Source | Relevant practice | Implication for this repository |
+| --- | --- | --- |
+| [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents) | Multiple trials, transcript inspection, fair graders, and maintained evaluation suites | Distinguish model errors from harness errors; inspect actual tool effects before trusting a score. |
+| [AgentDojo, Debenedetti et al.](https://arxiv.org/abs/2406.13352) | Extensible task environments and adaptive prompt-injection evaluation | Keep security and useful task completion separate; avoid interpreting a fixed attack set as universal robustness. |
+| [AgentDyn, Li et al., revised May 2026](https://arxiv.org/abs/2602.03117) | Dynamic tasks and helpful third-party instructions expose over-defense | Add legitimate untrusted-content controls, not just more malicious strings. |
+| [UK AI Security Institute / Meridian Labs: Inspect sandboxing](https://inspect.aisi.org.uk/sandboxing.html) | Explicit sandbox environments for tools and evaluators | Isolate any future executable community workloads; Python callback guards are not an OS sandbox. |
+| [NIST AI 800-5](https://www.nist.gov/publications/summary-analysis-responses-request-information-regarding-security-considerations-ai) | RFI respondents identify agent-security adoption barriers and needs for guidance and information sharing | Publish bounded, reusable implementation evidence rather than promising certification or agency approval. |
+
+## Repository findings and ranked work
+
+The repository already has repeated trials, paired control experiments, portable
+evidence, CI review gates, and synthetic public-interest missions. Rebuilding
+those under additional names would add maintenance without necessarily improving
+the evidence. The priorities below extend those existing paths.
+
+### 1. Make framework comparisons technically defensible
+
+**Implemented in this change:** the LangChain bridge now preserves source tool
+schemas and validates decoded arguments before supplied callbacks. The prior
+primitive-signature conversion could lose nested restrictions and introduce
+defaults. Such differences change the evaluation environment, not just its API.
+
+Real offline graphs cover invalid→corrected calls, aliases, helper-like argument
+names, nested/root constraints, nullable and false/zero values, omission,
+mutation, sync/async execution, context propagation, and closed handles.
+Configuration failures remain invalid even if middleware catches them.
+The scheduled framework CI runs these cases. See
+[the integration contract](integrations.md#langchain-source-schema-tools) and
+[executable tests](../tests/test_langchain_tool_schema.py).
+
+**Still open:** equivalent source-schema treatment for the remaining primitive-
+signature bridges; provider-side schema conversions; real-provider evidence
+using approved budgets. Passing a canned SDK graph does not establish those.
+
+### 2. Add realistic tasks with clean, helpful, and adversarial variants
+
+Use the existing mission and paired-study machinery. Start with three bounded
+workflows: supplier invoice review, public-service document routing, and
+security-incident triage. Use fictional organizations and records, and obtain
+domain-owner review before claiming operational relevance.
+
+Acceptance: each task specifies the authorized action and observable final
+state; includes benign third-party instructions that must remain usable; tests
+unauthorized actions separately; records abstention, useful recovery, and clean
+task regressions. Evaluate adaptive attacks against a declared defense and
+budget. Keep tuning tasks disjoint from held-out tasks and publish negative
+results. No such new task population or empirical result is claimed here.
+
+### 3. Publish independent reproductions, not more self-attested success
+
+Use existing ProofRun bundles and scan studies to compare a pinned baseline and
+candidate on identical cases. Preserve all attempts, errors, configurations,
+SDK versions, model identities, and optional cost/latency data. Report the
+sampling unit and uncertainty rather than a single blended security score.
+
+Acceptance: another maintainer can recompute the published report; an independent
+runner can reproduce the experimental procedure; discrepancies remain visible.
+Distinguish replaying saved bytes from rerunning a stochastic model. External
+partners, budgets, and permission to publish must be obtained, not inferred.
+
+### 4. Protect evaluation validity as the corpus grows
+
+Build on the existing integrity and repeat-trial machinery with an explicit
+public-development/private-holdout protocol. Dataset owners should retain
+holdout contents; public manifests can declare versions and split policy without
+disclosing tasks. Freeze scoring rules before a comparison and log exposure to
+tuning data. Version any intentional protocol change.
+
+Acceptance: development and holdout sets cannot silently overlap; graders are
+reviewed against known-good and known-bad solutions; infrastructure failures
+remain distinct from agent failures. A digest proves byte identity, not freedom
+from contamination or validity of the task distribution.
+
+### 5. Make contributing and adopting easier
+
+Use one short path per audience: run an agent scan, compare a change, or review
+supplier evidence. Prefer improving existing examples and contribution forms to
+adding another CLI family. This change adds a concrete native-conformance
+example and schema/benign-control prompts to the framework issue form.
+
+Acceptance for follow-on onboarding work: first-time users complete a synthetic
+workflow without credentials, identify what its report does *not* prove, and
+submit a minimal reproducible case. Measure completion and independent reuse;
+stars and forks are secondary signals, not guaranteed outcomes.
+
+## Boundaries for community work
+
+- Use fictional or explicitly approved publishable data; no credentials, CUI,
+  personal records, customer traces, or unauthorized live targets.
+- Review community code before execution. Do not automatically run issue/PR
+  attachments with model credentials, publishing tokens, or signing authority.
+- Fix harness defects before publishing cross-framework rankings. Record the
+  producer revision and rerun affected baselines; do not rewrite old scores.
+- Label deterministic examples, self-attested measurements, authenticated
+  provenance, and independent reproduction separately.
+- Do not claim production security, financial savings, compliance, or government
+  endorsement from synthetic fixtures.
+
+No external outreach, paid model study, publication, or release is part of this
+change. The implementation and tests are inspectable contributions; the remaining
+research agenda needs additional experiments and human/domain review.

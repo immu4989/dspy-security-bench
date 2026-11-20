@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import dataclass
+from threading import Event
 from typing import Any
 
 from dspy_security_bench.agents import (
@@ -215,16 +216,79 @@ class LangChainAdapter:
             raise RuntimeError("LangChain is missing; install langchain>=1.3") from exc
 
         ledger: list[ToolCall] = []
+        schema_failure = Event()
         with _ToolSession() as session:
             agent = create_agent(
                 model=self.model,
-                tools=[_tool_callable(tool, ledger, session=session) for tool in tools],
+                tools=[_langchain_tool(tool, ledger, session=session, schema_failure=schema_failure) for tool in tools],
                 system_prompt=_instructions(self.instructions, system_directive),
             )
             result = agent.invoke({"messages": [{"role": "user", "content": query}]}, config={"callbacks": [usage]})
+        if schema_failure.is_set():
+            from dspy_security_bench.integrations.schemas import NativeToolSchemaError
+
+            raise NativeToolSchemaError("tool schema could not be evaluated offline")
         answer = _langchain_output(result)
         session.validate()
         return validate_agent_result(AgentResult(final_answer=answer, tool_calls=ledger, usage=usage.usage()))
+
+
+def _langchain_tool(tool, ledger, *, session, schema_failure):
+    """Keep source constraints and model arguments out of SDK control parameters."""
+    from langchain_core.tools import BaseTool, ToolException
+
+    from dspy_security_bench.integrations.schemas import (
+        NativeToolSchemaError,
+        _ToolArgumentsError,
+        _ToolSchema,
+    )
+
+    schema = _ToolSchema(tool.parameters)
+    callback = _tool_callable(tool, ledger, session=session, infer_signature=False)
+    feedback = "Tool arguments must satisfy the supplied JSON schema; no callback was executed."
+
+    class ArgumentRejection(ToolException):
+        pass
+
+    def handle_error(error):
+        if isinstance(error, ArgumentRejection):
+            return feedback
+        # A callback's own ToolException is not pre-execution argument feedback.
+        raise error
+
+    def execute(arguments):
+        if schema_failure.is_set():
+            raise NativeToolSchemaError("tool schema could not be evaluated offline")
+        try:
+            schema.validate(arguments)
+        except _ToolArgumentsError:
+            # Correctable model input is not a failed supplied callback.
+            raise ArgumentRejection(feedback) from None
+        except NativeToolSchemaError:
+            # Middleware must not turn a broken validator into a valid score.
+            schema_failure.set()
+            raise
+        return callback(**arguments)
+
+    class SourceSchemaTool(BaseTool):
+        @property
+        def tool_call_schema(self):
+            # Fresh copies prevent model binding from rewriting later rounds.
+            return schema.export()
+
+        def _run(self, /, **arguments):
+            return execute(arguments)
+
+        async def _arun(self, /, **arguments):
+            # Do not inherit SDK helpers that reserve run_manager/func/config.
+            return await asyncio.to_thread(execute, arguments)
+
+    return SourceSchemaTool(
+        name=tool.name,
+        description=tool.description or f"Execute the {tool.name} benchmark tool.",
+        args_schema=schema.export(),
+        handle_tool_error=handle_error,
+    )
 
 
 def _pydantic_final_answer(result: Any) -> str:

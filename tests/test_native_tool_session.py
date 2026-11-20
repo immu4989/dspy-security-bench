@@ -94,6 +94,8 @@ def bridge(monkeypatch, framework, execute):
     elif framework == "langchain":
         install("langchain")
         install("langchain.agents", create_agent=Agent)
+        monkeypatch.setattr("dspy_security_bench.integrations.frameworks._langchain_tool",
+                            lambda tool, ledger, *, session, **kw: _tool_callable(tool, ledger, session=session))
         monkeypatch.setattr("dspy_security_bench.integrations.frameworks._langchain_usage_callback", Usage)
     elif framework == "pydantic":
         install("pydantic_ai", Agent=Agent, ModelRetry=ValueError,

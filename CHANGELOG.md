@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- LangChain now transports complete source tool schemas and validates arguments
+  offline before callbacks, retaining nested rules, aliases, literal SDK-like
+  field names, and omitted defaults. Recoverable argument errors stay distinct
+  from callback and schema-configuration failures. Real zero-provider-call
+  sync/async graphs test the boundary, including middleware recovery and schema
+  mutation. This changes the harness configuration, not historical model scores.
 - Preserved literal tool argument names across Python/SDK call helpers: `self`,
   `ctx`, and `func` no longer collide in the Pydantic AI source-schema path.
   Synchronous callbacks and validation remain worker-executed, with native

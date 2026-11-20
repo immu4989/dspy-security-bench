@@ -156,6 +156,10 @@ def test_concurrent_callbacks_are_accounted_without_shared_run_state():
 
 @pytest.mark.parametrize("invalid_answer", [False, True])
 def test_adapter_exports_only_after_answer_admission_and_reinitializes_collector(monkeypatch, invalid_answer):
+    from dspy_security_bench.integrations.frameworks import _tool_callable
+
+    monkeypatch.setattr("dspy_security_bench.integrations.frameworks._langchain_tool",
+                        lambda tool, ledger, *, session, **kw: _tool_callable(tool, ledger, session=session))
     collectors, effects = [], []
 
     class Collector(_LangChainUsageLedger):

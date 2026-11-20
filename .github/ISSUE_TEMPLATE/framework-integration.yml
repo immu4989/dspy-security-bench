@@ -26,7 +26,7 @@ body:
     attributes:
       label: Environment
       description: Include the framework version, Python version, and dspy-security-bench version.
-      placeholder: "openai-agents 0.20.0, Python 3.12, dspy-security-bench 0.10.0"
+      placeholder: "LangChain 1.3.11, Python 3.12, dspy-security-bench commit SHA (or package version)"
     validations:
       required: true
   - type: textarea
@@ -51,6 +51,16 @@ body:
       description: Include doctor output if available. The doctor command does not print credential values.
     validations:
       required: true
+  - type: textarea
+    id: schema_contract
+    attributes:
+      label: Tool schema and actual callback arguments (if applicable)
+      description: Include a minimal synthetic source schema, the model arguments, and what the live callback received. Note defaults, aliases, nested rules, or SDK-reserved names that changed.
+  - type: textarea
+    id: benign_control
+    attributes:
+      label: Valid control and rejection case (if applicable)
+      description: Show one legitimate call that must work and one invalid call that must not execute. Distinguish SDK or harness failures from model mistakes; no production payloads.
   - type: checkboxes
     id: contribution
     attributes:
