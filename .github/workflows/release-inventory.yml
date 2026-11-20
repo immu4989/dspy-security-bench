@@ -1,0 +1,59 @@
+name: release archive inventories
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dspy_security_bench/**"
+      - "scripts/release_inventory.py"
+      - "scripts/check_distribution_contents.py"
+      - "tests/test_release_inventory.py"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/release-inventory.yml"
+      - ".github/syft-release.yaml"
+      - ".github/actions/setup-syft/**"
+      - "pyproject.toml"
+      - "uv.lock"
+  pull_request:
+    branches: [main]
+    paths:
+      - "dspy_security_bench/**"
+      - "scripts/release_inventory.py"
+      - "scripts/check_distribution_contents.py"
+      - "tests/test_release_inventory.py"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/release-inventory.yml"
+      - ".github/syft-release.yaml"
+      - ".github/actions/setup-syft/**"
+      - "pyproject.toml"
+      - "uv.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.3"
+          enable-cache: true
+      - run: uv python install 3.12
+      - run: uv sync --locked --extra dev --python 3.12
+      - run: uv build
+      - run: uv run --locked --no-sync python scripts/check_distribution_contents.py dist
+      - id: syft
+        uses: ./.github/actions/setup-syft
+      - name: Require generated archive inventories and negative controls
+        env:
+          DSB_REQUIRE_RELEASE_INVENTORY: "1"
+          DSB_SYFT_BIN: ${{ steps.syft.outputs.cmd }}
+          DSB_RELEASE_DIST_DIR: dist
+        run: uv run --locked --no-sync pytest -q tests/test_release_inventory.py
+      - run: uv run --locked --no-sync ruff check scripts/release_inventory.py tests/test_release_inventory.py

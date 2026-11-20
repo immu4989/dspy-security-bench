@@ -224,3 +224,40 @@ and imported resource scope remain unsupported until their resolution policy is
 defined and tested. Nothing is fetched or extracted using supplied attachment
 filenames. The implementation does not infer agency approval, validate all
 alternative representations, or claim an approved cryptographic module.
+
+## Release inventory evidence: artifact scope before compliance claims
+
+The [2026 Minimum Elements for an SBOM](https://www.cyber.gov.au/publication/2026-minimum-elements-for-a-software-bill-of-materials-sbom),
+published jointly by CISA and international partners, emphasizes identifiable
+components, generation context, tool/version information, and transparent
+coverage. This motivated reviewing what the project's release inventory actually
+described. The old workflow scanned the checkout, not the distributed archives.
+The new workflow produces separate wheel/source inventories and a versioned
+binding manifest with explicit unchecked claims. This contribution does **not**
+assert satisfaction of all minimum elements or any acquisition requirement.
+
+A local experiment with [Syft 1.57.2](https://github.com/anchore/syft/releases/tag/v1.57.2)
+found that its default file scan of the built wheel reported only a synthetic
+archive subject. The reviewed depth-two archive configuration also catalogs the
+Python package. The release guard now requires that package and its expected
+version/purl, plus the archive subject's exact SHA-256. Real-scanner integration
+tests generate both inventories and reject a substituted distribution. Source
+lockfile records and wheel-contained packages are deliberately not presented as
+the dependency set actually installed in a deployment.
+
+Reviewing the [SBOM action's pinned source](https://raw.githubusercontent.com/anchore/sbom-action/v0.24.0/src/github/SyftGithubAction.ts)
+also showed a mutable `main/install.sh` download despite the action SHA pin.
+The replacement setup verifies the selected official Linux scanner archive
+against a checked-in SHA-256 before extracting only the executable. Producer and
+configuration checks, private snapshots, byte/process bounds, no configured
+remote enrichment, and no silent environment overrides complement that pin;
+they are not an OS sandbox or proof of a trustworthy scanner implementation.
+
+Finally, the release identity previously shared a job with project/dependency
+execution. Attestation now runs in a separate job that only downloads and
+attests the finished artifacts, and publication depends on its success. This
+narrows credential exposure, not build correctness or provenance truth. The
+offline reviewer still requires an independently trusted manifest digest and
+source/version expectations; source labels cannot authenticate their own claims.
+Full SPDX validation, deployed dependency assessment, vulnerability analysis,
+reproducible builds, and external adoption evidence remain follow-up work.

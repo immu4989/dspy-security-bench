@@ -19,7 +19,8 @@ IMMUTABLE_ACTION = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 
 def test_every_external_action_is_pinned_to_a_full_commit_sha():
     references = []
-    action_files = [*sorted(WORKFLOWS.glob("*.yml")), ACTION, *ROOT.glob("actions/*/action.yml"), *USER_FACING_WORKFLOWS]
+    action_files = [*sorted(WORKFLOWS.glob("*.yml")), ACTION, *ROOT.glob("actions/*/action.yml"),
+                    *ROOT.glob(".github/actions/*/action.yml"), *USER_FACING_WORKFLOWS]
     for workflow in action_files:
         for line_number, line in enumerate(workflow.read_text().splitlines(), start=1):
             match = re.search(r"\buses:\s*([^\s#]+)", line)
@@ -173,7 +174,9 @@ def test_release_attests_built_distributions_before_publish():
     assert "subject-path: |" in workflow
     assert "dist/*" in workflow
     assert "sbom/*" in workflow
-    assert "anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610" in workflow
+    assert "uses: ./.github/actions/setup-syft" in workflow
+    assert "generate_inventory(*args" in workflow
+    assert "verify_manifest(*args, expected=pin)" in workflow
     assert "github-release:" in workflow
     assert 'gh release create "$GITHUB_REF_NAME"' in workflow
     assert '--notes-file "docs/releases/$GITHUB_REF_NAME.md"' in workflow
@@ -189,12 +192,18 @@ def test_release_rechecks_tagged_source_and_archive_inventory_before_attesting()
     build = next(i for i, run in enumerate(runs) if run == "python -m build")
     inventory = next(i for i, run in enumerate(runs) if "check_distribution_contents.py dist" in run)
     installed = next(i for i, run in enumerate(runs) if ".venv/bin/python scripts/smoke_installed_package.py" in run)
-    attest = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/attest@"))
-    assert sync < tests < build < inventory < installed < attest
+    sbom = next(i for i, run in enumerate(runs) if "generate_inventory(*args" in run)
+    regressions = next(i for i, run in enumerate(runs) if "pytest -q tests/test_release_inventory.py" in run)
+    uploads = [i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/upload-artifact@")]
+    assert sync < tests < build < inventory < installed < sbom < regressions < min(uploads)
+    assert "verify_manifest(*args, expected=pin)" in runs[sbom]
+    assert steps[regressions]["env"]["DSB_REQUIRE_RELEASE_INVENTORY"] == "1"
+    assert not any(step.get("uses", "").startswith("actions/attest@") for step in steps)
+    assert workflow["jobs"]["attest"]["needs"] == "build-and-verify"
     assert "--no-deps --reinstall dist/*.whl" in runs[installed]
     assert "uv run --locked --no-sync ruff check" in runs[tests]
     assert not any(step.get("continue-on-error") for step in steps)
-    assert workflow["jobs"]["publish"]["needs"] == "build-and-verify"
+    assert workflow["jobs"]["publish"]["needs"] == "attest"
 
 
 def test_proofrun_action_preserves_evidence_before_enforcing_the_gate():

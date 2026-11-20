@@ -22,6 +22,12 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Release archives now have separate scoped SBOMs and an independently pinned
+  offline binding reviewer. Real-scanner CI rejects missing package inventories
+  and substituted artifacts. A checksum-pinned scanner installation and isolated
+  attestation job reduce mutable-tool and build-credential exposure. Deployment
+  dependency coverage, complete SPDX validation, and supplier trust remain separate.
+
 - OSCAL schema CI now retains the official pinned model's regex and format
   assertions, with mandatory positive/negative controls and a bounded offline
   wrapper around a locked development-only engine. Earlier green structural

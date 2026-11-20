@@ -10,6 +10,16 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Release evidence now inventories the actual wheel and source archive separately,
+  with exact SHA-256/package/producer bindings, a pinned scan profile, explicit
+  scope limits, offline independently pinned verification, and required real
+  scanner negative controls. Root-file-only wheel scans are rejected. Scanner
+  installation verifies a versioned binary archive before extraction; release
+  attestation identity is separated from build/dependency execution. This is not
+  a deployment dependency inventory, vulnerability or full SPDX assessment, or
+  government certification. Historical assets are unchanged; future releases
+  replace the single checkout SBOM with two inventories, configuration, and a
+  binding manifest. Normal package dependencies are unchanged.
 - Extended offline OSCAL import review to source-local back-matter JSON resources:
   links must bind unambiguously to the pinned target; supported SHA-2/SHA-3
   declarations and embedded JSON copies are verified against captured bytes.

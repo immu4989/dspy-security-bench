@@ -1,0 +1,21 @@
+# Artifact inventories only. No remote enrichment or local dependency caches.
+# Installation of the pinned scanner is a separate networked setup step.
+check-for-app-update: false
+enrich: []
+package:
+  nested-archive-max-depth: 2
+  nested-archive-max-memory-bytes: 67108864
+  nested-archive-max-disk-bytes: 268435456
+cpp:
+  vcpkg-allow-git-clone: false
+golang:
+  search-local-mod-cache-licenses: false
+  search-remote-licenses: false
+  use-packages-lib: false
+java:
+  use-network: false
+  use-maven-local-repository: false
+javascript:
+  search-remote-licenses: false
+python:
+  search-remote-licenses: false

@@ -8,6 +8,16 @@ bundles content-address the verified report. GitHub/Sigstore attestations can
 add builder and workflow identity, but do not independently observe a hosted
 model provider.
 
+Release inventories bind separate wheel/source SBOMs to exact archive bytes,
+expected package identity, and a pinned scanner profile. Their manifest requires
+an independently trusted digest for review; hashes and source-commit labels do
+not authenticate a supplier. Archive inventories are not installed-environment
+dependency inventories, vulnerability findings, or complete SPDX validation.
+The scanner is trusted code with bounded intake/execution, not a sandbox. Release
+attestation credentials are isolated in a job that does not execute project or
+dependency code, but compromised infrastructure/signers remain outside this
+control. See [generation, verification, and limits](releasing.md#archive-specific-inventory-evidence).
+
 AuthorityAdapter implementations are also untrusted. AuthorityTwin owns the
 synthetic request/context and simulated effect trace, while the adapter supplies
 an allow, deny, or review decision plus a narrowly normalized receipt. Receipt

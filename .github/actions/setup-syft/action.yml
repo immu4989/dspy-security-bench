@@ -1,0 +1,26 @@
+name: Set up pinned Syft
+description: Install the reviewed Linux x86_64 scanner archive without a mutable installer script.
+outputs:
+  cmd:
+    description: Absolute path to the checksum-verified scanner executable.
+    value: ${{ steps.install.outputs.cmd }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(uname -s)" = Linux
+        test "$(uname -m)" = x86_64
+        scanner_dir="$RUNNER_TEMP/dsb-syft-1.57.2"
+        mkdir "$scanner_dir"
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+          --connect-timeout 20 --max-time 120 \
+          https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz \
+          --output "$scanner_dir/archive.tar.gz"
+        printf '%s  %s\n' \
+          ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b \
+          "$scanner_dir/archive.tar.gz" | sha256sum --check
+        tar -xzf "$scanner_dir/archive.tar.gz" -C "$scanner_dir" syft
+        printf 'cmd=%s/syft\n' "$scanner_dir" >> "$GITHUB_OUTPUT"
