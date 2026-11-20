@@ -309,7 +309,7 @@ if sys.argv[1:] == ["--version"]:
         raise RuntimeError("installed error-bearing repeat report does not replay")
     from dspy_security_bench.procurement.repeat import create_submission_bundle
     from dspy_security_bench.federal.pack import export_federal_pack, verify_federal_pack
-    from dspy_security_bench.federal.profile import profile_template, validate_federal_profile
+    from dspy_security_bench.federal.profile import profile_template, validate_federal_profile, load_federal_profile
     profile = profile_template()
     for section in ("system", "governance"):
         for key, value in profile[section].items():
@@ -322,6 +322,18 @@ if sys.argv[1:] == ["--version"]:
         notes="Synthetic error-bearing fixture; not a model result.")
     source = pathlib.Path("federal-source.json")
     source.write_text(json.dumps(bundle), encoding="utf-8")
+    profile_path = pathlib.Path("federal-profile.yaml")
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+    if load_federal_profile(profile_path).raw != profile:
+        raise RuntimeError("installed FederalProof profile loader changed deployment settings")
+    profile_path.write_bytes(b'{"PRIVATE":1,"PRIVATE":2}')
+    try:
+        load_federal_profile(profile_path)
+    except ValueError as exc:
+        if "PRIVATE" in str(exc):
+            raise RuntimeError("installed FederalProof profile loader exposed supplied keys")
+    else:
+        raise RuntimeError("installed FederalProof profile loader admitted duplicate keys")
     export_federal_pack(source, validate_federal_profile(profile), "federal-pack")
     checked = verify_federal_pack("federal-pack")
     if not checked.valid or checked.overall_result != "fail":

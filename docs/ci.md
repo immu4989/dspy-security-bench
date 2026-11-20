@@ -23,6 +23,11 @@ rejected: replace existing anchors/merges with explicit settings when upgrading.
 These intake limits apply to scan configuration, not every YAML file consumed
 by other repository commands. They are resource bounds, not a sandbox for an
 agent imported by a valid configuration.
+The reader also requires an ordinary final-component file: symlinks, observed
+Windows reparse points, and special files (including FIFOs) are rejected without
+opening them as ordinary streams. Use stable owner-controlled ancestor paths;
+this does not confine ancestors or prevent concurrent in-place writes. FederalProof
+profiles now share the same YAML subset, with their own deployment schema.
 Files must be valid UTF-8 and at most 1 MB. Thresholds must be numeric (not quoted
 strings or booleans), and selection/format lists must be nonempty and unique.
 Misspelled settings fail before a model is constructed rather than falling back

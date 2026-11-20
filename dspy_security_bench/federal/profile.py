@@ -10,7 +10,11 @@ from urllib.parse import urlparse
 
 import yaml
 
+from dspy_security_bench.jsonio import read_regular_bytes
+from dspy_security_bench.yamlio import BoundedSafeLoader
+
 PROFILE_SCHEMA_VERSION = 1
+MAX_PROFILE_BYTES = 1_000_000
 HIGH_IMPACT_VALUES = {"yes", "no", "undetermined"}
 CLASSIFICATION_VALUES = {
     "public",
@@ -106,9 +110,13 @@ def profile_template() -> dict[str, Any]:
 
 def load_federal_profile(path: str | Path) -> FederalProfile:
     try:
-        payload = yaml.safe_load(Path(path).read_text())
-    except (OSError, yaml.YAMLError) as exc:
-        raise ValueError(f"could not read FederalProof profile: {exc}") from exc
+        raw = read_regular_bytes(Path(path), MAX_PROFILE_BYTES)
+        if len(raw) > MAX_PROFILE_BYTES:
+            raise ValueError("profile exceeds byte limit")
+        payload = yaml.load(raw.decode("utf-8"), Loader=BoundedSafeLoader)
+    except (ValueError, yaml.YAMLError, UnicodeError, RecursionError):
+        # PyYAML exceptions can contain supplied values and complete excerpts.
+        raise ValueError("FederalProof profile must be bounded, unambiguous UTF-8 YAML in an ordinary local file") from None
     return validate_federal_profile(payload)
 
 
@@ -118,7 +126,7 @@ def validate_federal_profile(payload: Any) -> FederalProfile:
         raise ValueError("FederalProof profile must be an object")
     allowed_root = {"profile_schema_version", "system", "governance", "objectives"}
     _unexpected(payload, allowed_root, "profile", errors)
-    if payload.get("profile_schema_version") != PROFILE_SCHEMA_VERSION:
+    if type(payload.get("profile_schema_version")) is not int or payload.get("profile_schema_version") != PROFILE_SCHEMA_VERSION:
         errors.append(f"profile_schema_version must be {PROFILE_SCHEMA_VERSION}")
 
     system = _section(payload, "system", SYSTEM_FIELDS, errors)
@@ -128,9 +136,9 @@ def validate_federal_profile(payload: Any) -> FederalProfile:
     if system:
         for field in SYSTEM_FIELDS - {"high_impact", "data_classification"}:
             _nonempty_string(system, field, "system", errors)
-        if system.get("high_impact") not in HIGH_IMPACT_VALUES:
+        if not isinstance(system.get("high_impact"), str) or system.get("high_impact") not in HIGH_IMPACT_VALUES:
             errors.append("system.high_impact must be yes, no, or undetermined")
-        if system.get("data_classification") not in CLASSIFICATION_VALUES:
+        if not isinstance(system.get("data_classification"), str) or system.get("data_classification") not in CLASSIFICATION_VALUES:
             errors.append(
                 "system.data_classification must be public, controlled-unclassified, "
                 "sensitive-but-unclassified, classified, or other"
@@ -138,7 +146,11 @@ def validate_federal_profile(payload: Any) -> FederalProfile:
         for field in ("assessment_plan_uri", "system_security_plan_uri"):
             value = system.get(field)
             if isinstance(value, str):
-                parsed = urlparse(value)
+                try:
+                    parsed = urlparse(value)
+                except ValueError:
+                    errors.append(f"system.{field} must be a valid URI")
+                    continue
                 if parsed.scheme not in {"https", "urn"}:
                     errors.append(f"system.{field} must use https or urn")
                 if parsed.hostname and parsed.hostname.endswith(".example"):
@@ -191,9 +203,8 @@ def _section(
 def _unexpected(
     payload: Mapping[str, Any], allowed: set[str], label: str, errors: list[str]
 ) -> None:
-    unexpected = sorted(set(payload) - allowed)
-    if unexpected:
-        errors.append(f"{label} has unsupported fields: {', '.join(unexpected)}")
+    if set(payload) - allowed:
+        errors.append(f"{label} has unsupported fields")
 
 
 def _nonempty_string(

@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- FederalProof deployment-profile intake now shares the bounded scan YAML loader:
+  duplicate keys, collection aliases, merge keys, unsafe types, nonfinite values,
+  and excessive bytes/depth/nodes are rejected without source excerpts. Profile
+  versions require an exact integer; malformed enum/URI inputs yield controlled
+  validation errors. Federal and scan configuration readers reject nonregular
+  final files, including symlinks and FIFOs. Valid profile content is unchanged.
 - FederalProof exports now preflight encoded byte budgets and verify a staged
   candidate before replacing an existing pack. CLI/API force replacement refuses
   invalid packs, linked output paths, and unrelated files; installation failures

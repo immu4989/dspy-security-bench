@@ -143,6 +143,28 @@ remedy, reassessment cadence, and local acceptance thresholds. Placeholder
 `.example` references, missing fields, unknown fields, and unsafe URI schemes
 are rejected.
 
+On main, profile files use a bounded YAML subset shared with scan configuration:
+at most 1,000,000 UTF-8 bytes, 50 composition levels, 10,000 composed nodes
+(including alias references), and 128 characters per numeric literal. Duplicate
+keys (even identical repetitions), merge keys, collection aliases/cycles,
+non-string mapping keys, unsupported tags, nonfinite numbers, invalid Unicode,
+and multiple documents are rejected. Scalar aliases remain supported. Schema
+version must be the integer `1`, not `true`, `1.0`, or a quoted number.
+
+The loader retains PyYAML's scalar resolution, not YAML 1.2 semantics. Quote
+`high_impact: 'yes'` or `high_impact: 'no'`; bare `yes`/`no` resolve to booleans
+and are rejected by the profile schema. Quote date-like text as well. Generated
+templates already preserve the intended types. Explicit scalar settings are
+preferable for reviewed deployment requirements.
+
+The profile is read once from an ordinary final-component file; symlinks,
+observed reparse points, and special files are rejected before parsing.
+Ancestors and concurrent writers remain the owner's responsibility. Parse errors
+withhold source excerpts and filesystem details; schema errors identify known
+fields without echoing supplied unknown keys/values. These checks bound intake,
+not total CPU, peak memory, or filesystem latency. A valid profile is still an
+owner's assertion, not proof of an agency determination or a complete AP/SSP.
+
 Thresholds use lower confidence bounds for rates. This discourages accepting a
 candidate merely because a small run happened to score 100%. Thresholds are
 local risk decisions; the project does not provide universal federal cutoffs.

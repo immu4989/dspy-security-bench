@@ -142,3 +142,14 @@ output paths, staged write/verification failures, and installation failures have
 regression coverage. Rollback and cleanup failures identify recovery paths. This
 improves local evidence stewardship; it does not provide atomic exchange,
 crash-durable storage, or protection against concurrent directory mutation.
+
+A second follow-up covers deployment configuration. [PyYAML's documentation](https://pyyaml.org/wiki/PyYAMLDocumentation)
+distinguishes safe object construction from general YAML features, including
+aliases and recursive structures. The previous FederalProof profile reader used
+unbounded `safe_load`, which did not enforce the project's bounded/unambiguous
+configuration contract. It now shares the existing scan loader's subset and
+uses ordinary-file intake. Duplicate settings, alias cycles, unsupported types,
+resource-limit violations, and source-bearing diagnostics have regression tests.
+Exact schema-version typing and controlled enum/URI validation prevent malformed
+profiles from becoming accepted requirements or uncontrolled parser failures.
+This is input robustness, not validation of the truth of an owner's assertions.
