@@ -206,3 +206,21 @@ evidence outcomes, and agency authorization remain outside this review and are
 listed in its output. In particular, the synthetic pack deliberately has failing
 objectives while its binding review passes. That distinction is essential for
 reviewers composing technical checks into an accountable assessment process.
+
+The linked-resource follow-up uses the [NIST resource representation
+contract](https://pages.nist.gov/OSCAL-Reference/models/v1.2.2/assessment-plan/json-reference/)
+to support source-local back-matter imports without guessing among locations.
+Declared SHA-2/SHA-3 hashes and embedded JSON copies are checked against the
+independently pinned target bytes; the report identifies other formats as
+unchecked. Real-schema negative controls demonstrate an important distinction:
+an undecodable Base64 string, a wrong resource digest, and duplicate resource
+UUIDs can pass the JSON schema assertions while failing these additional
+binding checks. This is not a defect in a schema validator: `contentEncoding`
+is an annotation, and complete OSCAL semantics exceed JSON schema assertions.
+
+This local policy is intentionally stricter than semantic equivalence: differently
+formatted but equivalent JSON is not the same pinned file. Inline-only imports
+and imported resource scope remain unsupported until their resolution policy is
+defined and tested. Nothing is fetched or extracted using supplied attachment
+filenames. The implementation does not infer agency approval, validate all
+alternative representations, or claim an approved cryptographic module.

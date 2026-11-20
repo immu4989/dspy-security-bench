@@ -10,6 +10,15 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Extended offline OSCAL import review to source-local back-matter JSON resources:
+  links must bind unambiguously to the pinned target; supported SHA-2/SHA-3
+  declarations and embedded JSON copies are verified against captured bytes.
+  Canonical Base64 decoding catches cases not established by schema annotations.
+  Versioned binding-policy metadata, representation counts, fixed diagnostic
+  codes, and mandatory real-schema negative controls make the limits visible.
+  Inline-only imports, imported resource scope, and alternative-format semantic
+  equivalence remain unchecked/unsupported; attachments are never fetched,
+  executed, or extracted to their supplied filenames.
 - Added a separate offline OSCAL import-binding review for Assessment Results,
   Assessment Plans, SSPs, and optional POA&Ms. An independently supplied manifest
   digest pins exact local document bytes and logical URIs; all supplied models

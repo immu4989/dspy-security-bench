@@ -33,6 +33,12 @@ is implemented from work needing external domain owners or approved model runs.
   required in CI. Full semantic, profile, control-reference, and agency-specific
   validation remain open; a matching link is not an authorization decision.
 
+- OSCAL import review also supports unambiguous source-local back-matter JSON
+  links, declared SHA-2/SHA-3 digests, and exact embedded JSON copies. Bounded
+  canonical Base64 checks supplement schema annotations; reports identify the
+  binding profile and unchecked alternative representations. Inline-only imports
+  and imported resource scope remain unsupported, without network retrieval.
+
 - FederalProof supplier-pack intake now bounds per-file and aggregate bytes,
   rejects ambiguous JSON and nonregular files, verifies exact snapshots, and
   reuses the verified manifest in comparisons and overwrite inventory handling.
@@ -357,8 +363,9 @@ is implemented from work needing external domain owners or approved model runs.
   cross-provider and cross-version drift analysis.
 - Extend the delivered synthetic AP/SSP import-binding fixtures to reviewed
   control/objective reference resolution and full semantic constraints, plus
-  optional agency-tailored OSCAL extension hooks. Back-matter imports and
-  profiles/catalogs remain unsupported by the bounded import-binding reviewer.
+  optional agency-tailored OSCAL extension hooks. Inline-only imports, imported
+  back-matter scope, and profiles/catalogs remain unsupported by the bounded
+  import-binding reviewer.
 - Automated axe-core and manual assistive-technology release evidence for the
   dashboard.
 - Add external signature envelopes and trusted timestamps to ContinuousProof

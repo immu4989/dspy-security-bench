@@ -9,9 +9,11 @@ The minimal SSP/AP exercise schema and link mechanics, not control sufficiency.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
 
 from dspy_security_bench.jsonio import decode_json_object, read_regular_bytes
 from dspy_security_bench.outputio import check_new_directory, write_new_file
@@ -55,14 +57,42 @@ def fixture_documents(pack: Path) -> dict:
     return documents
 
 
-def build_fixture(pack: Path, output: Path) -> str:
+def _encode(document: dict) -> bytes:
+    return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _add_back_matter(documents: dict) -> None:
+    # Bind children before parents so an embedded copy contains the final bytes
+    # of the target, including its own back-matter imports.
+    for source, field, target, name in (
+        ("assessment-plan", "import-ssp", "system-security-plan", "ssp.json"),
+        ("assessment-results", "import-ap", "assessment-plan", "assessment-plan.json"),
+        ("poam", "import-ssp", "system-security-plan", "ssp.json"),
+    ):
+        root = documents[source][source if source != "poam" else "plan-of-action-and-milestones"]
+        identifier = str(uuid5(NAMESPACE_URL, BASE + source + "#synthetic-import"))
+        raw = _encode(documents[target])
+        resource = {"uuid": identifier, "title": "SYNTHETIC linked JSON fixture", "rlinks": [{
+            "href": name, "media-type": "application/oscal+json",
+            "hashes": [{"algorithm": "SHA-256", "value": hashlib.sha256(raw).hexdigest()}],
+        }]}
+        if source != "poam":
+            resource["base64"] = {"filename": name, "media-type": "application/oscal+json",
+                                  "value": base64.b64encode(raw).decode("ascii")}
+        root[field]["href"] = "#" + identifier
+        root.setdefault("back-matter", {}).setdefault("resources", []).append(resource)
+
+
+def build_fixture(pack: Path, output: Path, *, back_matter: bool = False) -> str:
     documents = fixture_documents(pack)
+    if back_matter:
+        _add_back_matter(documents)
     output = check_new_directory(output)
     output.mkdir(mode=0o700)
     entries = {}
     for role, document in documents.items():
         name = "ssp.json" if role == "system-security-plan" else role + ".json"
-        raw = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        raw = _encode(document)
         write_new_file(output / name, raw)
         entries[role] = {"file": name, "sha256": hashlib.sha256(raw).hexdigest(), "uri": BASE + name}
     manifest = {"document_set_version": 1, "oscal_version": "1.2.2", "documents": entries}
@@ -75,8 +105,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pack", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--back-matter", action="store_true", help="include linked resources and matching embedded JSON copies")
     args = parser.parse_args()
-    print(build_fixture(args.pack, args.out))
+    print(build_fixture(args.pack, args.out, back_matter=args.back_matter))
     return 0
 
 

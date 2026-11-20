@@ -373,9 +373,10 @@ identifies each schema check, exact model-version agreement, distinct root UUIDs
 AR→AP, AP→SSP, and (when present) POA&M→the same SSP. Relative imports resolve
 against the source document's **logical URI**, not its local filename. Supported
 logical URIs are ASCII `https://host[:port]/path` with ordinary path characters;
-supported imports are those absolute URIs or ordinary relative paths. Query
-strings, fragments/back-matter, URNs, `file:` URLs, authority-relative references,
-percent encoding, and other URI forms return non-passing status. These may be
+supported imports are those absolute URIs, ordinary relative paths, or supported
+source-local back-matter resources described below. Query strings, other
+fragments, URNs, `file:` URLs, authority-relative references, percent encoding,
+and other URI forms return non-passing status. These may be
 valid OSCAL forms: **unsupported here does not mean invalid OSCAL**. No broad URI
 equivalence normalization is attempted; resolved strings must match exactly.
 
@@ -419,6 +420,67 @@ objectives: a passing binding review must not be mistaken for either control
 sufficiency or passing benchmark results. CI requires the official-schema
 integration test and deliberate broken-link, invalid-date, and invalid-UUID
 controls; missing integration inputs fail CI rather than skipping.
+
+#### Back-matter JSON resource imports
+
+The report now identifies the binding policy as
+`https-local-back-matter-v1`. A `#uuid` import may identify exactly one resource
+in the **source document's own** `back-matter.resources`. UUID matching is
+case-insensitive and duplicate matching UUIDs fail; a missing local resource is
+unsupported, not a search through arbitrary imported documents. This implements
+a bounded subset of [NIST's resource linking
+model](https://pages.nist.gov/OSCAL/learn/tutorials/general/extension/).
+
+For the selected resource, the reviewer considers `rlinks` with a JSON media type
+(`application/json` or `application/oscal+json`) or no media type. Base type names
+are case-insensitive; parameters do not change JSON selection. Every selected
+link must resolve against the source's logical URI to the same owner-pinned
+target URI. Conflicting alternative locations are unsupported rather than
+silently choosing the first link. No link is fetched. Media type labels alone
+do not prove content identity or validate parameter semantics.
+
+Declared hashes on selected links are checked against the captured target bytes.
+Supported algorithm names are `SHA-224`, `SHA-256`, `SHA-384`, `SHA-512` and their
+`SHA3-` counterparts; hexadecimal values may use either case. Wrong values and
+duplicate algorithm declarations fail. Other algorithms remain unsupported.
+Digest computation is cached per target import, so repeating declarations does
+not repeatedly hash a large file. This does not claim a FIPS-validated runtime.
+
+If the resource also embeds JSON (or omits the embedded media type), its Base64
+must decode with valid alphabet/padding and canonical padding bits, stay within
+the document byte budget, and equal the pinned target's **exact bytes**. Schema
+assertions alone do not perform this check: the official pattern can accept an
+undecodable value such as `A`. Equivalent JSON with different whitespace does
+not satisfy this exact-byte profile; that is not a claim that the document is
+invalid under every OSCAL processing policy. An embedded `filename` is never
+used as a path, and decoded attachments are never written or executed.
+
+At least one supported JSON resource link is required, even when an embedded
+copy exists. Inline-only imports are currently unsupported: the reviewer does
+not invent a base URI from an attachment filename. A matching link supplies the
+URI for the separately pinned target and its downstream imports.
+
+Explicitly non-JSON alternatives (PDF, XML, YAML, and other types) are not fetched,
+decoded, or compared for semantic equivalence. Each resource check reports the
+number of successfully checked representations and alternatives not checked;
+the top-level limitations also exclude unreferenced attachments, alternative
+formats, and imported back-matter scope. These counts concern the selected
+resource only, not all attachments in the document. Reviewers still need a
+separate process for the remaining formats and full OSCAL semantic constraints.
+
+Generate the linked-resource variant in another new directory:
+
+```bash
+uv run --locked --no-sync python scripts/build_oscal_document_set_fixture.py \
+  --pack artifacts/oscal-review-demo/failed-pack \
+  --out artifacts/oscal-review-demo/back-matter-set --back-matter
+```
+
+This variant contains linked AP/SSP resources, SHA-256 declarations, and matching
+embedded JSON copies. Required official-schema integration tests include valid
+links plus rehashed wrong digests, undecodable/noncanonical/replaced attachments,
+duplicate UUIDs, unsupported algorithms, and conflicting locations. These are
+synthetic tests, not an agency submission or evidence of agency adoption.
 
 ## Policy basis and limits
 

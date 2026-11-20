@@ -1,5 +1,7 @@
 """Owner-pinned offline import checks, distinct from full OSCAL conformance."""
 
+import base64
+import copy
 import hashlib
 import json
 import os
@@ -343,3 +345,196 @@ def test_official_linked_fixture_and_negative_controls(tmp_path):
     assert builder.build_fixture(Path(pack), tmp_path.resolve() / "second") == pin
     with pytest.raises(ValueError, match="already exists"):
         builder.build_fixture(Path(pack), output)
+
+
+@pytest.fixture
+def resource():
+    raw = b'{"synthetic":"strict JSON target bytes"}\n'
+    identifier = "a7584118-3d2d-46c8-b388-df747309c0fa"
+    item = {"uuid": identifier, "rlinks": [{
+        "href": "plan.json", "media-type": "application/oscal+json",
+        "hashes": [{"algorithm": "SHA-256", "value": hashlib.sha256(raw).hexdigest()}],
+    }], "base64": {"filename": "PRIVATE", "media-type": "application/json",
+                  "value": base64.b64encode(raw).decode("ascii")}}
+    return raw, identifier, item
+
+
+def check_resource(resource):
+    raw, identifier, item = resource
+    return reviewer._check_import("#" + identifier, "https://example.test/review/results.json",
+                                  {"back-matter": {"resources": [item]}},
+                                  "https://example.test/review/plan.json", raw)
+
+
+def test_local_resource_checks_link_hash_and_embedded_bytes_without_mutation(resource):
+    before = copy.deepcopy(resource)
+    result = check_resource(resource)
+    assert result == {"method": "local-back-matter", "status": "pass",
+                      "representations_checked": 2, "representations_not_checked": 0}
+    assert resource == before
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("media", [None, "application/json", "application/oscal+json",
+                                   "APPLICATION/JSON", "application/json; charset=utf-8"])
+def test_json_representation_selection_is_not_case_sensitive(resource, media):
+    item = resource[2]
+    for representation in (item["rlinks"][0], item["base64"]):
+        if media is None:
+            representation.pop("media-type")
+        else:
+            representation["media-type"] = media
+    assert check_resource(resource)["status"] == "pass"
+
+
+def test_other_formats_are_explicitly_unchecked_not_decoded_or_retrieved(resource):
+    item = resource[2]
+    item["rlinks"].append({"href": "file:///PRIVATE/never-read", "media-type": "application/pdf"})
+    item["base64"].update({"media-type": "application/xml", "value": "not-base64"})
+    result = check_resource(resource)
+    assert result["status"] == "pass"
+    assert result["representations_checked"] == 1 and result["representations_not_checked"] == 2
+    assert "PRIVATE" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("algorithm", list(reviewer.HASH_ALGORITHMS))
+def test_supported_hash_algorithms_bind_exact_target_bytes(resource, algorithm):
+    raw, _, item = resource
+    digest = hashlib.new(reviewer.HASH_ALGORITHMS[algorithm], raw).hexdigest().upper()
+    item["rlinks"][0]["hashes"] = [{"algorithm": algorithm, "value": digest}]
+    assert check_resource(resource)["status"] == "pass"
+    item["rlinks"][0]["hashes"][0]["value"] = "0" * len(digest)
+    result = check_resource(resource)
+    assert result["status"] == "fail" and result["reason"] == "resource-hash-mismatch"
+
+
+def test_repeated_hash_declarations_do_not_repeat_large_target_hashing(resource, monkeypatch):
+    raw, _, item = resource
+    hashes = [{"algorithm": name, "value": hashlib.new(algorithm, raw).hexdigest()}
+              for name, algorithm in reviewer.HASH_ALGORITHMS.items()]
+    item["rlinks"] = [{"href": "./" * i + "plan.json", "hashes": hashes} for i in range(32)]
+    calls = Counter()
+    original = reviewer.hashlib.new
+
+    def tracked(algorithm, data):
+        calls[algorithm] += 1
+        return original(algorithm, data)
+
+    monkeypatch.setattr(reviewer.hashlib, "new", tracked)
+    result = check_resource(resource)
+    assert result["status"] == "pass" and result["representations_checked"] == 33
+    assert len(calls) == 8 and set(calls.values()) == {1}
+
+
+@pytest.mark.parametrize("mutate,expected,reason", [
+    (lambda r: r.pop("rlinks"), "unsupported", "json-resource-link-required"),
+    (lambda r: r["rlinks"][0].update({"media-type": "application/pdf"}), "unsupported", "json-resource-link-required"),
+    (lambda r: r["rlinks"][0].update(href="#nested"), "unsupported", "resource-link-form"),
+    (lambda r: r["rlinks"][0].update(href="file:///PRIVATE"), "unsupported", "resource-link-form"),
+    (lambda r: r["rlinks"][0].update(href="wrong.json"), "fail", "resource-uri-mismatch"),
+    (lambda r: r["rlinks"].append({"href": "other.json"}), "unsupported", "ambiguous-resource-locations"),
+    (lambda r: r["rlinks"][0]["hashes"][0].update(algorithm="PRIVATE"), "unsupported", "hash-algorithm"),
+    (lambda r: r["rlinks"][0]["hashes"].append(r["rlinks"][0]["hashes"][0]), "fail", "duplicate-resource-hash-algorithm"),
+    (lambda r: r["rlinks"][0]["hashes"][0].update(value="not-hex"), "fail", "resource-hash-mismatch"),
+    (lambda r: r["base64"].update(value="A"), "fail", "embedded-base64-invalid"),
+    (lambda r: r["base64"].update(value="{}"), "fail", "embedded-base64-invalid"),
+    (lambda r: r["base64"].update(value="é"), "fail", "embedded-base64-invalid"),
+    (lambda r: r["base64"].update(value="e31="), "fail", "embedded-base64-noncanonical"),
+    (lambda r: r["base64"].update(value="e30="), "fail", "embedded-content-mismatch"),
+])
+def test_back_matter_errors_never_become_a_passing_import(resource, mutate, expected, reason):
+    mutate(resource[2])
+    result = check_resource(resource)
+    assert result["status"] == expected and result["reason"] == reason
+    assert "PRIVATE" not in json.dumps(result)
+
+
+def test_embedded_byte_budget_checked_before_decode(resource, monkeypatch):
+    monkeypatch.setattr(reviewer, "MAX_DOCUMENT_BYTES", 1)
+    monkeypatch.setattr(reviewer.base64, "b64decode", lambda *a, **k: pytest.fail("oversized attachment reached decoder"))
+    assert check_resource(resource)["reason"] == "embedded-byte-limit"
+
+
+def test_embedded_identity_is_exact_bytes_not_semantic_json_equality(resource):
+    resource[2]["base64"]["value"] = base64.b64encode(resource[0] + b"\n").decode("ascii")
+    assert check_resource(resource)["reason"] == "embedded-content-mismatch"
+
+
+def test_decoded_budget_also_checked(resource, monkeypatch):
+    resource[2]["base64"]["value"] = "e30="
+    monkeypatch.setattr(reviewer, "MAX_DOCUMENT_BYTES", 1)
+    assert check_resource(resource)["reason"] == "embedded-byte-limit"
+
+
+def test_resource_identity_is_unique_case_insensitively_and_source_local(resource):
+    raw, identifier, item = resource
+    duplicate = copy.deepcopy(item)
+    duplicate["uuid"] = identifier.upper()
+    root = {"back-matter": {"resources": [item, duplicate]}}
+    args = ("#" + identifier.upper(), "https://example.test/review/results.json", root,
+            "https://example.test/review/plan.json", raw)
+    assert reviewer._check_import(*args)["reason"] == "ambiguous-resource-uuid"
+    root["back-matter"]["resources"].pop()
+    assert reviewer._check_import(*args)["status"] == "pass"
+    root["back-matter"]["resources"].clear()
+    assert reviewer._check_import(*args)["reason"] == "resource-not-local"
+
+
+@pytest.mark.parametrize("mutation,expected,reason", [
+    ("valid", 0, None), ("filename", 0, None), ("hash", 1, "resource-hash-mismatch"),
+    ("base64", 1, "embedded-base64-invalid"), ("noncanonical", 1, "embedded-base64-noncanonical"),
+    ("different-copy", 1, "embedded-content-mismatch"), ("duplicate", 1, "ambiguous-resource-uuid"),
+    ("alternate", 2, "ambiguous-resource-locations"), ("algorithm", 2, "hash-algorithm"),
+    ("inline-only", 2, "json-resource-link-required"),
+])
+def test_official_back_matter_positive_and_negative_controls(tmp_path, mutation, expected, reason):
+    schema_dir = os.environ.get("DSB_OSCAL_SCHEMA_DIR")
+    pack = os.environ.get("DSB_OSCAL_FIXTURE_DIR")
+    if not schema_dir or not pack:
+        if os.environ.get("DSB_REQUIRE_OSCAL_SCHEMAS") == "1":
+            pytest.fail("mandatory OSCAL integration fixtures are missing")
+        pytest.skip("official schemas and generated FederalProof fixture are required")
+    output = tmp_path.resolve() / "back-matter-set"
+    before = {item.name: item.read_bytes() for item in Path(pack).iterdir() if item.is_file()}
+    pin = builder.build_fixture(Path(pack), output, back_matter=True)
+    path = output / "manifest.json"
+    manifest = json.loads(path.read_bytes())
+
+    def mutate(root):
+        resources = root["back-matter"]["resources"]
+        item = next(item for item in resources if item["uuid"] == root["import-ap"]["href"][1:])
+        if mutation == "filename":
+            item["base64"]["filename"] = "con"  # Valid token, unsafe Windows file name; never used as a path.
+        elif mutation == "hash":
+            item["rlinks"][0]["hashes"][0]["value"] = "0" * 64
+        elif mutation == "base64":
+            item["base64"]["value"] = "A"  # Passes schema pattern, but cannot be decoded.
+        elif mutation == "noncanonical":
+            item["base64"]["value"] = "e31="  # Decodable, but nonzero padding bits.
+        elif mutation == "different-copy":
+            item["base64"]["value"] = "e30="  # Valid encoding, different bytes.
+        elif mutation == "duplicate":
+            resources.append(copy.deepcopy(item))
+        elif mutation == "alternate":
+            item["rlinks"].append({"href": "https://other.example.test/PRIVATE.json", "media-type": "APPLICATION/JSON"})
+        elif mutation == "algorithm":
+            item["rlinks"][0]["hashes"][0]["algorithm"] = "PRIVATE"
+        elif mutation == "inline-only":
+            del item["rlinks"]
+
+    if mutation != "valid":
+        _, _, pin = mutate_document((path, manifest, pin), "assessment-results", mutate)
+    report = reviewer.review_document_set(path, pin, Path(schema_dir))
+    assert report["exit_code"] == expected, report
+    assert report["binding_profile"] == reviewer.BINDING_PROFILE
+    assert all(check["status"] == "pass" for check in report["checks"] if check["id"].startswith("schema:"))
+    check = next(check for check in report["checks"] if check["id"] == "assessment-results:import-ap")
+    if reason:
+        assert check["reason"] == reason
+    else:
+        assert check["status"] == "pass" and check["representations_checked"] == 2
+    assert "PRIVATE" not in json.dumps(report)
+    assert before == {item.name: item.read_bytes() for item in Path(pack).iterdir() if item.is_file()}
+    # Independent re-generation is deterministic; original pack remains intact.
+    if mutation == "valid":
+        assert builder.build_fixture(Path(pack), tmp_path.resolve() / "second", back_matter=True) == pin

@@ -2,13 +2,15 @@
 """Offline, independently pinned OSCAL import binding review (not authorization).
 
 Source-checkout tooling; requires the locked Node engine in oscal-validator.
-Only direct HTTPS imports and relative references against HTTPS bases are
-supported. Unsupported reference forms fail closed, never silently pass.
+Direct/relative HTTPS imports and source-local back-matter resources with
+unambiguous JSON links are supported. Unsupported forms never silently pass.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import hashlib
 import json
 import re
@@ -26,6 +28,10 @@ except ImportError:
     from validate_federalproof_oscal import MAX_DOCUMENT_BYTES, validate_document
 
 MAX_MANIFEST_BYTES = 32_000
+BINDING_PROFILE = "https-local-back-matter-v1"
+JSON_MEDIA_TYPES = {"application/json", "application/oscal+json"}
+HASH_ALGORITHMS = {"SHA-224": "sha224", "SHA-256": "sha256", "SHA-384": "sha384", "SHA-512": "sha512",
+                   "SHA3-224": "sha3_224", "SHA3-256": "sha3_256", "SHA3-384": "sha3_384", "SHA3-512": "sha3_512"}
 ROLES = ("assessment-results", "assessment-plan", "system-security-plan", "poam")
 ROOT_KEYS = {role: role if role != "poam" else "plan-of-action-and-milestones" for role in ROLES}
 SCHEMA_FILES = dict(zip(ROLES, (
@@ -37,6 +43,7 @@ UNCHECKED = [
     "native-evidence-integrity-and-objective-outcomes",
     "ssp-imported-profile-and-catalog", "control-and-objective-reference-resolution",
     "full-metaschema-and-uuid-lifecycle-constraints", "agency-and-fedramp-authorization",
+    "unreferenced-attachments-and-alternative-formats", "imported-back-matter-resource-scope",
 ]
 
 
@@ -69,6 +76,91 @@ def _resolve_import(href: object, base: str) -> str | None:
         return None
     resolved = urljoin(base, href)
     return resolved if _https_uri(resolved) else None
+
+
+def _json_representation(item: dict) -> bool:
+    # Media type names are case-insensitive. Parameters do not change the base
+    # serialization; equality with the strict UTF-8 JSON target establishes bytes.
+    return "media-type" not in item or item["media-type"].split(";", 1)[0].strip().lower() in JSON_MEDIA_TYPES
+
+
+def _check_import(href: object, base: str, source: dict, target_uri: str, target_raw: bytes) -> dict:
+    """Check one import after schema validation; never retrieve or write attachments.
+
+    Media types select representations, not trust. JSON content identity comes from
+    the previously pinned and schema-validated target bytes. A link is required even
+    when embedded JSON is present so its base URI is not guessed from a filename.
+    """
+    if not isinstance(href, str) or not href.startswith("#"):
+        resolved = _resolve_import(href, base)
+        return {"method": "direct-https", "status": "unsupported" if resolved is None else (
+            "pass" if resolved == target_uri else "fail")}
+
+    result = {"method": "local-back-matter", "status": "unsupported",
+              "representations_checked": 0, "representations_not_checked": 0}
+
+    def stopped(status: str, reason: str) -> dict:
+        return {**result, "status": status, "reason": reason}
+
+    if not re.fullmatch(r"#[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", href):
+        return stopped("unsupported", "fragment-form")
+    resources = [resource for resource in source.get("back-matter", {}).get("resources", [])
+                 if resource["uuid"].lower() == href[1:].lower()]
+    if not resources:
+        return stopped("unsupported", "resource-not-local")
+    if len(resources) != 1:
+        return stopped("fail", "ambiguous-resource-uuid")
+    resource = resources[0]
+    links = [link for link in resource.get("rlinks", []) if _json_representation(link)]
+    result["representations_not_checked"] = len(resource.get("rlinks", [])) - len(links)
+    embedded = resource.get("base64")
+    if embedded is not None and not _json_representation(embedded):
+        result["representations_not_checked"] += 1
+        embedded = None
+    if not links:
+        return stopped("unsupported", "json-resource-link-required")
+    resolved = [_resolve_import(link["href"], base) for link in links]
+    if None in resolved:
+        return stopped("unsupported", "resource-link-form")
+    if target_uri not in resolved:
+        return stopped("fail", "resource-uri-mismatch")
+    if any(uri != target_uri for uri in resolved):
+        return stopped("unsupported", "ambiguous-resource-locations")
+    # At most eight hashes of the bounded target, regardless of how many links
+    # repeat hash declarations. Do not permit attacker-controlled algorithm names.
+    digests = {}
+    for link in links:
+        seen = set()
+        for declared in link.get("hashes", []):
+            algorithm = declared["algorithm"]
+            if algorithm not in HASH_ALGORITHMS:
+                return stopped("unsupported", "hash-algorithm")
+            if algorithm in seen:
+                return stopped("fail", "duplicate-resource-hash-algorithm")
+            seen.add(algorithm)
+            if algorithm not in digests:
+                digests[algorithm] = hashlib.new(HASH_ALGORITHMS[algorithm], target_raw).hexdigest()
+            if declared["value"].lower() != digests[algorithm]:
+                return stopped("fail", "resource-hash-mismatch")
+        result["representations_checked"] += 1
+    if embedded is not None:
+        value = embedded["value"]
+        if len(value) > ((MAX_DOCUMENT_BYTES + 2) // 3) * 4:
+            return stopped("unsupported", "embedded-byte-limit")
+        try:
+            decoded = base64.b64decode(value, validate=True)
+        except (ValueError, binascii.Error):
+            return stopped("fail", "embedded-base64-invalid")
+        if len(decoded) > MAX_DOCUMENT_BYTES:
+            return stopped("unsupported", "embedded-byte-limit")
+        # Reject noncanonical padding bits/encodings as well as invalid alphabet
+        # and padding. The schema's contentEncoding annotation alone does neither.
+        if base64.b64encode(decoded).decode("ascii") != value:
+            return stopped("fail", "embedded-base64-noncanonical")
+        if decoded != target_raw:
+            return stopped("fail", "embedded-content-mismatch")
+        result["representations_checked"] += 1
+    return {**result, "status": "pass"}
 
 
 def _capture(manifest_path: Path, expected: str) -> tuple[str, dict, dict]:
@@ -121,6 +213,7 @@ def _capture(manifest_path: Path, expected: str) -> tuple[str, dict, dict]:
 def _empty_report() -> dict:
     return {
         "review_version": 1, "review_type": "oscal-offline-import-bindings",
+        "binding_profile": BINDING_PROFILE,
         "oscal_version": "1.2.2", "manifest_sha256": None,
         "gate_passed": False, "exit_code": 2, "checks": [],
         "not_checked": list(UNCHECKED),
@@ -169,10 +262,8 @@ def review_document_set(manifest_path: Path, expected: str, schema_dir: Path) ->
             links.append(("poam", "import-ssp", "system-security-plan"))
         for source, field, target in links:
             href = roots[source].get(field, {}).get("href")
-            resolved = _resolve_import(href, entries[source]["uri"])
-            status = "unsupported" if resolved is None else (
-                "pass" if resolved == entries[target]["uri"] else "fail")
-            checks.append({"id": source + ":" + field, "status": status})
+            result = _check_import(href, entries[source]["uri"], roots[source], entries[target]["uri"], captured[target][0])
+            checks.append({"id": source + ":" + field, **result})
     statuses = {check["status"] for check in checks}
     report["exit_code"] = 2 if statuses & {"unavailable", "unsupported"} else (1 if "fail" in statuses else 0)
     report["gate_passed"] = report["exit_code"] == 0
