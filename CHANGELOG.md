@@ -10,6 +10,19 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Corrected OSCAL schema CI coverage: the old compatibility helper dropped all
+  regex assertions and did not enforce formats. A locked development-only Ajv
+  engine now validates unmodified, digest-pinned NIST 1.2.2 schemas, with positive
+  and deliberately invalid controls. Bounded strict intake, private snapshots,
+  process/output limits, and content-omitting diagnostics fail closed. This is
+  schema assertion validation, not linked-document, FedRAMP, or ATO validation;
+  normal package users do not acquire a Node runtime dependency.
+- The stronger schema check exposed invalid colon-containing DefenderTwin OSCAL
+  objective IDs in disruptive fixtures. The corrected export profile encodes
+  subject UTF-8 bytes as token-safe hex, retains original subjects/rules as
+  finding properties, and versions the export mapping. Native report content
+  and verdicts are unchanged; consumers must regenerate affected OSCAL exports
+  and align owner-managed assessment-plan references with the new target IDs.
 - FederalProof now offers a versioned JSON technical review and optional
   independently supplied pack/profile digest checks. CI can explicitly require
   local objectives, distinguishing intact evidence from matching expectations

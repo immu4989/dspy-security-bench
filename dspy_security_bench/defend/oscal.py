@@ -8,6 +8,13 @@ from uuid import NAMESPACE_URL, uuid5
 
 from dspy_security_bench.defend.protocol import DISCLAIMER, verify_report
 
+EXPORT_PROFILE = "defendertwin-oscal-subject-hex-v1"
+
+
+def _objective_id(subject_id: str) -> str:
+    """Injective UTF-8 encoding into an OSCAL token, without lossy sanitizing."""
+    return "defendertwin-subject-" + subject_id.encode("utf-8").hex()
+
 
 def report_to_oscal(report: Mapping[str, Any]) -> dict[str, Any]:
     errors = verify_report(report)
@@ -49,9 +56,13 @@ def report_to_oscal(report: Mapping[str, Any]) -> dict[str, Any]:
                 "description": item["detail"],
                 "target": {
                     "type": "objective-id",
-                    "target-id": item["subject_id"],
+                    "target-id": _objective_id(item["subject_id"]),
                     "status": {"state": "not-satisfied"},
                 },
+                "props": [
+                    {"name": "defendertwin-subject-id", "value": item["subject_id"]},
+                    {"name": "defendertwin-rule-id", "value": item["rule_id"]},
+                ],
                 "remarks": DISCLAIMER,
             }
         )
@@ -84,10 +95,11 @@ def report_to_oscal(report: Mapping[str, Any]) -> dict[str, Any]:
             "metadata": {
                 "title": f"DefenderTwin — {report['mission']['title']}",
                 "last-modified": start,
-                "version": digest[:12],
+                "version": "subject-hex-v1." + digest[:12],
                 "oscal-version": "1.2.2",
                 "props": [
                     {"name": "defendertwin-report-sha256", "value": digest},
+                    {"name": "export-profile", "value": EXPORT_PROFILE},
                     {"name": "mapping-status", "value": "informative-not-determinative"},
                     {"name": "non-certifying", "value": "true"},
                 ],

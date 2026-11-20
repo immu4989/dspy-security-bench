@@ -33,7 +33,9 @@ def test_public_release_metadata_uses_one_version():
 def test_relative_markdown_links_resolve_inside_the_repository():
     missing = []
     for document in ROOT.rglob("*.md"):
-        if any(part in {".git", ".venv"} for part in document.parts):
+        # Installed third-party docs can link to files omitted from dependency
+        # distributions; they are not repository-maintained documentation.
+        if any(part in {".git", ".venv", "node_modules"} for part in document.parts):
             continue
         for line_number, line in enumerate(document.read_text().splitlines(), start=1):
             for match in MARKDOWN_LINK.finditer(line):

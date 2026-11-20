@@ -1,0 +1,10 @@
+{
+  "name": "dsb-oscal-schema-check",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Development-only offline OSCAL schema validation; not an authorization decision",
+  "engines": {"node": ">=22"},
+  "scripts": {"test": "node --test validator.test.mjs"},
+  "dependencies": {"ajv": "8.20.0", "ajv-formats": "3.0.1"}
+}

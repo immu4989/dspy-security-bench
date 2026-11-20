@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from copy import deepcopy
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from dspy_security_bench.defend.evidence import (
     build_evidence_bundle,
     verify_evidence_bundle,
 )
-from dspy_security_bench.defend.oscal import report_to_oscal
+from dspy_security_bench.defend.oscal import EXPORT_PROFILE, _objective_id, report_to_oscal
 from dspy_security_bench.defend.protocol import (
     BUILT_IN_MISSIONS,
     RULES,
@@ -163,6 +164,33 @@ def test_sarif_and_oscal_preserve_non_certifying_claim_boundary():
     result = oscal["assessment-results"]["results"][0]
     assert "findings" not in result
     assert result["reviewed-controls"]["control-selections"][0]["include-all"] == {}
+
+
+def test_oscal_subject_encoding_is_reversible_and_has_no_sanitizing_collisions():
+    subjects = ["name", "name:part", "name-part", "name_part", "name/part", "name.part", "évaluer_1", "雪", "1-name"]
+    tokens = [_objective_id(subject) for subject in subjects]
+    assert len(set(tokens)) == len(subjects)
+    for subject, token in zip(subjects, tokens, strict=True):
+        assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9._-]*", token)
+        assert bytes.fromhex(token.removeprefix("defendertwin-subject-")).decode("utf-8") == subject
+
+
+@pytest.mark.parametrize("mission_id", sorted(BUILT_IN_MISSIONS))
+def test_disruptive_oscal_findings_keep_subject_identity_with_valid_targets(mission_id):
+    mission = built_in_mission(mission_id)
+    report = analyze_remediation(mission, built_in_proposal(mission, "disruptive-reference"))
+    before = deepcopy(report)
+    exported = report_to_oscal(report)
+    root = exported["assessment-results"]
+    assert root["metadata"]["version"].startswith("subject-hex-v1.")
+    assert {prop["name"]: prop["value"] for prop in root["metadata"]["props"]}["export-profile"] == EXPORT_PROFILE
+    for finding, source in zip(root["results"][0]["findings"], report["findings"], strict=True):
+        assert finding["target"]["target-id"] == _objective_id(source["subject_id"])
+        assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9._-]*", finding["target"]["target-id"])
+        props = {prop["name"]: prop["value"] for prop in finding["props"]}
+        assert props["defendertwin-subject-id"] == source["subject_id"]
+        assert props["defendertwin-rule-id"] == source["rule_id"]
+    assert report == before and report_to_oscal(report) == exported
 
 
 def test_public_evidence_recomputes_without_sensitive_content():

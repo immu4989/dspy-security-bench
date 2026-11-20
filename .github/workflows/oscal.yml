@@ -1,4 +1,4 @@
-name: OSCAL conformance
+name: OSCAL schema assertions
 
 on:
   push:
@@ -9,6 +9,13 @@ on:
       - "dspy_security_bench/defend/**"
       - "scripts/build_federalproof_fixture.py"
       - "scripts/validate_federalproof_oscal.py"
+      - "scripts/oscal-validator/**"
+      - "tests/test_oscal_validator.py"
+      - "dspy_security_bench/jsonio.py"
+      - "dspy_security_bench/outputio.py"
+      - "dspy_security_bench/processio.py"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/oscal.yml"
   pull_request:
     branches: [main]
@@ -18,6 +25,13 @@ on:
       - "dspy_security_bench/defend/**"
       - "scripts/build_federalproof_fixture.py"
       - "scripts/validate_federalproof_oscal.py"
+      - "scripts/oscal-validator/**"
+      - "tests/test_oscal_validator.py"
+      - "dspy_security_bench/jsonio.py"
+      - "dspy_security_bench/outputio.py"
+      - "dspy_security_bench/processio.py"
+      - "pyproject.toml"
+      - "uv.lock"
       - ".github/workflows/oscal.yml"
   workflow_dispatch:
 
@@ -37,6 +51,15 @@ jobs:
           version: "0.12.3"
       - run: uv python install 3.12
       - run: uv sync --locked --extra dev --python 3.12
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "scripts/oscal-validator/package-lock.json"
+      - name: Install locked schema engine without lifecycle scripts
+        run: npm ci --prefix scripts/oscal-validator --ignore-scripts --no-audit --no-fund
+      - name: Exercise bounded schema-check wrapper
+        run: uv run --locked --no-sync pytest -q tests/test_oscal_validator.py
       - name: Download pinned NIST OSCAL 1.2.2 schemas
         run: |
           mkdir -p "$RUNNER_TEMP/oscal"
@@ -50,6 +73,13 @@ jobs:
           echo "c8f2ce52b3c71299bb0c9e1cd950d48dc79d9f52920c543ac30b3c3f08c2e152  $RUNNER_TEMP/oscal/oscal_poam_schema.json" | sha256sum --check
       - name: Build deterministic failing pack
         run: uv run --locked --no-sync python scripts/build_federalproof_fixture.py "$RUNNER_TEMP/fixture"
+      - name: Require official-schema positive and negative controls
+        run: npm test --prefix scripts/oscal-validator
+        env:
+          DSB_REQUIRE_OSCAL_SCHEMAS: "1"
+          DSB_OSCAL_ASSESSMENT_SCHEMA: "${{ runner.temp }}/oscal/oscal_assessment-results_schema.json"
+          DSB_OSCAL_POAM_SCHEMA: "${{ runner.temp }}/oscal/oscal_poam_schema.json"
+          DSB_OSCAL_FIXTURE_DIR: "${{ runner.temp }}/fixture/failed-pack"
       - name: Build deterministic DefenderTwin assessment results
         run: |
           mkdir -p "$RUNNER_TEMP/defendertwin"
@@ -64,7 +94,7 @@ jobs:
           uv run --locked --no-sync dspy-security-bench defend run \
             community-hospital "$RUNNER_TEMP/defendertwin/disruptive-proposal.json" \
             --oscal-out "$RUNNER_TEMP/defendertwin/disruptive-assessment-results.json"
-      - name: Validate OSCAL assessment and POA&M structure
+      - name: Validate unmodified OSCAL schema assertions
         run: |
           uv run --locked --no-sync python scripts/validate_federalproof_oscal.py \
             --assessment-results "$RUNNER_TEMP/fixture/failed-pack/assessment-results.json" \

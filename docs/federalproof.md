@@ -245,6 +245,79 @@ schemas](https://pages.nist.gov/OSCAL-Reference/models/v1.2.2/). Downstream
 programs should validate their complete document set, UUID lifecycle, linked
 AP/SSP content, profiles, extensions, and FedRAMP or agency-specific constraints.
 
+### Schema assertion checks (on main)
+
+**Correction to earlier CI coverage:** the previous Python compatibility helper
+removed every `pattern` assertion, not just unsupported Unicode patterns, and
+did not enable `format` validation. Its green results established a weaker
+structural check. On main, the dedicated OSCAL workflow now validates the
+**unmodified, SHA-256-pinned NIST 1.2.2 schemas** with Ajv 8.20.0 and ajv-formats
+3.0.1. Both direct dependencies and transitive dependencies are locked. The
+normal Python package and `federal verify` do not require Node; this is separate
+development/CI tooling, not an additional claim made by pack integrity checks.
+
+The engine enforces schema patterns (including ECMAScript Unicode properties),
+registered formats in full mode, required fields, types, enums, references, and
+additional-property rules. It does not remove constraints, coerce data, insert
+defaults, or delete unexpected fields. Unknown formats and unresolved schema
+references fail compilation; no remote reference loader is configured.
+Schema annotations such as `contentEncoding` are not claims that encoded
+attachments have been decoded or inspected.
+
+The stronger check found invalid colon-containing `target-id` values in the
+DefenderTwin disruptive fixture. Its corrected export profile,
+`defendertwin-oscal-subject-hex-v1`, maps each subject to
+`defendertwin-subject-` followed by the lowercase hex of its UTF-8 bytes, retaining
+the original subject/rule in finding properties. This is deterministic and
+reversible, not lossy punctuation replacement. The document version identifies
+the mapping revision. Regenerate affected OSCAL exports and align owner-managed
+Assessment Plan objective references; this change does not rewrite native
+DefenderTwin reports or their measured outcomes.
+
+From a source checkout with the Python development environment installed:
+
+```bash
+# Node 22+; CI exercises Node 24. Install-time access to npm is separate from validation.
+npm ci --prefix scripts/oscal-validator --ignore-scripts --no-audit --no-fund
+
+# Obtain these exact official files through your reviewed distribution process:
+# https://github.com/usnistgov/OSCAL/releases/download/v1.2.2/oscal_assessment-results_schema.json
+# https://github.com/usnistgov/OSCAL/releases/download/v1.2.2/oscal_poam_schema.json
+uv run --locked --no-sync python scripts/validate_federalproof_oscal.py \
+  --assessment-results artifacts/federalproof/assessment-results.json \
+  --assessment-schema schemas/oscal_assessment-results_schema.json \
+  --poam artifacts/federalproof/poam.json \
+  --poam-schema schemas/oscal_poam_schema.json
+```
+
+Omit both POA&M options when the pack has no open items. The wrapper itself
+checks the official schema pins; an edited schema cannot silently weaken the
+checks. Exit 0 means the requested schema assertions passed; 1 means a schema
+assertion failed; 2 means invalid intake, wrong schema bytes, unavailable runtime,
+timeout, or another failure prevented successful validation. The workflow tests
+both valid generated artifacts and deliberate UUID, title, timestamp, URI, type,
+and unexpected-field violations. Its official-schema tests are mandatory in CI,
+not silently skipped when their fixtures are missing.
+
+The wrapper captures strict JSON from ordinary final-component files once,
+limits each schema to 2,000,000 bytes and each document (including its normalized
+representation) to 10,000,000 bytes, and rejects numeric magnitudes above
+`2**53 - 1` before JavaScript conversion. Fractional values use the parsed
+IEEE-754 representation. The engine receives private snapshots, has a 20-second
+observed process timeout and a 4,096-byte stdout budget, and runs with a 256 MiB
+V8 old-space limit. That heap option is **not** a total-memory or OS sandbox
+limit. Stderr is discarded; reported failures identify the assertion and its
+schema path, not document values, dynamic member names, or instance paths.
+
+Use the Python wrapper, not the internal JavaScript entry point, for these intake
+and process boundaries. Own stable input ancestors, the runtime, dependencies,
+environment, and checkout. No sandbox, hard-link isolation, atomic filesystem
+snapshot, hard wall-clock bound on OS operations, or crash recovery is promised.
+Schema validation still does not resolve AP/SSP imports, check cross-document
+constraints, establish the truth or freshness of findings, perform agency/FedRAMP
+authorization review, or imply NIST endorsement. OSCAL 1.2.2 remains intentionally
+pinned; this change is not a claim to support every later model version.
+
 ## Policy basis and limits
 
 The crosswalk references current primary material including OMB M-25-21,

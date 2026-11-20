@@ -61,3 +61,6 @@ Thumbs.db
 
 # leaderboard run checkpoints (scratch state; the result JSON is the artifact)
 leaderboard/.checkpoints/
+
+# Local OSCAL schema-check tooling (lockfile is tracked)
+scripts/oscal-validator/node_modules/

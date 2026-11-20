@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- OSCAL schema CI now retains the official pinned model's regex and format
+  assertions, with mandatory positive/negative controls and a bounded offline
+  wrapper around a locked development-only engine. Earlier green structural
+  checks did not cover these assertions; linked-document validation remains open.
+
 - FederalProof supplier-pack intake now bounds per-file and aggregate bytes,
   rejects ambiguous JSON and nonregular files, verifies exact snapshots, and
   reuses the verified manifest in comparisons and overwrite inventory handling.

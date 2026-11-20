@@ -225,6 +225,15 @@ Crosswalks are informative and non-determinative. OSCAL output is a technical
 Assessment Results input, not a control assessment, compliance determination,
 authorization to operate, procurement decision, or government endorsement.
 
+On main, the `defendertwin-oscal-subject-hex-v1` export profile corrects subject
+IDs that cannot be OSCAL tokens (for example, colon-containing regression
+subjects). Finding target IDs are `defendertwin-subject-` plus the lowercase hex
+of the subject's UTF-8 bytes; original subjects and rule IDs remain in finding
+properties. The export version records this mapping revision. Regenerate older
+OSCAL artifacts and align owner-managed Assessment Plan references; native report
+digests and outcomes do not change. See the [pinned schema-assertion checks](federalproof.md#schema-assertion-checks-on-main)
+for the corrected CI coverage and its cross-document limitations.
+
 ## Honest limitations
 
 - Frozen synthetic effects do not establish production exploitability or

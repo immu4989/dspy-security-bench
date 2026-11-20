@@ -165,3 +165,25 @@ expectations rejected before IO, and manifest replacement after capture.
 The machine-readable result is unsigned and non-certifying; independent pin
 governance, supplier provenance, evaluation truth, freshness, and AP/SSP document
 validation remain separate responsibilities.
+
+The OSCAL follow-up found a concrete gap in the existing conformance workflow:
+`_python_compatible_schema` removed **all** `pattern` fields, while the Python
+validator did not enable format assertions. NIST distinguishes [well-formed
+input and model validity](https://pages.nist.gov/OSCAL/learn/concepts/validation/);
+neither can be inferred from a green check that weakened the model first.
+The replacement compiles the unmodified, byte-pinned 1.2.2 AR/POA&M schemas with
+Ajv and its locked format implementation. [Ajv's security guidance](https://ajv.js.org/security.html)
+motivates keeping schemas trusted and bounding execution; input snapshots and
+process limits are not represented as an OS sandbox. Real generated packs pass,
+while deliberate pattern, format, type, and unexpected-field violations fail.
+Unicode token and UUID-version checks use the official definitions themselves.
+This corrects the earlier coverage claim without changing historical model
+scores or claiming cross-document/agency authorization validation.
+
+That stronger check caught an actual export defect: DefenderTwin disruptive
+findings used colon-bearing subject identifiers where OSCAL requires a token.
+The exporter now uses an explicit, reversible UTF-8-hex subject mapping and
+retains the original subject/rule as properties. Its mapping/version metadata
+changes, while native reports and verdicts remain untouched. All five sector
+fixtures have target-identity regression coverage; the CI disruptive artifact
+passes the unmodified official schema after the correction.
