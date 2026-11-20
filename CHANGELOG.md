@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- FederalProof exports now preflight encoded byte budgets and verify a staged
+  candidate before replacing an existing pack. CLI/API force replacement refuses
+  invalid packs, linked output paths, and unrelated files; installation failures
+  restore the old directory or identify a retained recovery backup. Failure-
+  injection tests and installed-package smoke cover preservation and objective
+  exit statuses. This is not an atomic exchange or crash-durability guarantee.
 - FederalProof now verifies bounded, strict UTF-8 JSON and ordinary local files
   from one byte snapshot per artifact. Unsupported inventory names, symlinks,
   special files, duplicate keys, nonfinite values, oversized packs, and

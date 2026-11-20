@@ -131,6 +131,14 @@ verification-to-comparison handoff.
 This is a prerequisite for safely handling supplied local evidence, not proof
 that a supplier is trustworthy, linked OSCAL documents are valid, an agency
 mission has been evaluated, or a deployment is authorized. Next priorities are
-safe export/overwrite preflight, explicit owner-pinned machine-readable review
-decisions, complete local AP/SSP document-set validation, and independently
-reviewed pilot evidence. Those remain separate from the completed intake change.
+explicit owner-pinned machine-readable review decisions, complete local AP/SSP
+document-set validation, and independently reviewed pilot evidence.
+
+The follow-up export audit found that CLI force replacement deleted the previous
+pack before validating its replacement. The exporter now checks formatted output
+byte budgets, stages and verifies the candidate, and retains the previous
+directory through installation. Invalid evidence, unrelated files, symlinked
+output paths, staged write/verification failures, and installation failures have
+regression coverage. Rollback and cleanup failures identify recovery paths. This
+improves local evidence stewardship; it does not provide atomic exchange,
+crash-durable storage, or protection against concurrent directory mutation.

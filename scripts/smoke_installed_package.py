@@ -326,6 +326,20 @@ if sys.argv[1:] == ["--version"]:
     checked = verify_federal_pack("federal-pack")
     if not checked.valid or checked.overall_result != "fail":
         raise RuntimeError("installed FederalProof confused intact evidence with failed objectives")
+    original_digest = checked.pack_sha256
+    source.write_bytes(b"invalid replacement")
+    try:
+        export_federal_pack(source, validate_federal_profile(profile), "federal-pack", force=True)
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("installed FederalProof accepted an invalid replacement")
+    if verify_federal_pack("federal-pack").pack_sha256 != original_digest:
+        raise RuntimeError("installed FederalProof changed a pack after failed replacement")
+    source.write_text(json.dumps(bundle), encoding="utf-8")
+    export_federal_pack(source, validate_federal_profile(profile), "federal-pack", force=True)
+    if verify_federal_pack("federal-pack").pack_sha256 != original_digest:
+        raise RuntimeError("installed FederalProof replacement changed deterministic content")
     pathlib.Path("federal-pack/manifest.json").write_bytes(b'{"PRIVATE":1,"PRIVATE":2}')
     checked = verify_federal_pack("federal-pack")
     if checked.valid or "PRIVATE" in " ".join(checked.errors):

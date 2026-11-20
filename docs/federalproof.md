@@ -102,6 +102,38 @@ Successful integrity verification remains separate from local objectives:
 and 2 for invalid evidence. Export retains its existing 0/1/2 behavior. No
 historical scores, OSCAL version, or v1 manifest fields are rewritten.
 
+### Safe export replacement (on main)
+
+Exports revalidate a detached profile and check the **encoded output bytes**
+against the same per-file and aggregate budgets before creating output files.
+Compact source JSON can fit the input limit while its formatted export exceeds
+it; that export is rejected. A staged pack must also pass semantic verification
+before it can replace an existing destination.
+
+Both the API's `force=True` and CLI `--force` replace only an intact FederalProof
+pack with exactly its declared files. Unrelated entries or modified/invalid
+packs cause rejection without deleting the previous evidence. Use a new output
+directory if you need to retain annotations alongside a pack. Empty directories
+and new paths remain supported. Observed symbolic links/reparse points in the
+output directory or its ancestors are rejected; existing artifact files are not
+opened for overwrite. Staging directories and files use restrictive POSIX
+creation permissions; Windows access control remains deployment-owned.
+
+The complete candidate is staged beside the destination. The old directory is
+moved to a temporary backup, then the candidate is installed. An installation
+error attempts to restore the old directory. If restoration fails, the error
+reports the retained `previous` directory for manual recovery. If old-pack
+cleanup fails after installation, the error explicitly says the new pack is
+installed and identifies the remaining backup. Review that path before removal.
+
+This is **not** an atomic directory exchange, durable transaction, or protection
+against concurrent filesystem writers. There is a brief replacement interval
+when the destination is absent; a process crash or machine failure can leave a
+`.federalproof-*` staging/backup directory. No automatic crash recovery or `fsync`
+guarantee is provided. Own stable ancestors, stop concurrent readers/writers
+during replacement, and verify recovered packs. Output budgets are byte limits,
+not peak-memory or execution-time limits; rendering occurs before publication.
+
 ## Profile responsibilities
 
 The system owner supplies the mission, deployment context, authorization

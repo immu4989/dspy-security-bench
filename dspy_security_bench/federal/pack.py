@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -21,6 +22,7 @@ from dspy_security_bench.incident.repeat import verify_incident_submission_bundl
 from dspy_security_bench.jsonio import decode_json_object, read_json_object, read_regular_bytes
 from dspy_security_bench.mission.repeat import BUNDLE_TYPE as SOURCE_BUNDLE_TYPE
 from dspy_security_bench.mission.repeat import verify_source_submission_bundle
+from dspy_security_bench.outputio import check_directory, write_new_file
 from dspy_security_bench.procurement.control_registry import (
     BUNDLE_TYPE as CONTROL_BUNDLE_TYPE,
 )
@@ -80,51 +82,34 @@ def export_federal_pack(
     *,
     force: bool = False,
 ) -> dict[str, Any]:
-    """Verify ProofRun evidence and export a content-addressed federal assessment pack."""
+    """Prepare and verify a replacement before touching an existing review pack.
+
+    Callers must own stable output ancestors; directory replacement is not an
+    atomic exchange or a crash-durable transaction.
+    """
+    profile = validate_federal_profile(decode_json_object(
+        _json_bytes(profile.raw), PACK_FILE_LIMITS["federal-profile.json"]
+    ))
     source_path = Path(evidence_path)
     try:
         bundle = read_json_object(source_path, PACK_FILE_LIMITS["source-evidence.json"])
     except ValueError:
         raise ValueError("could not read bounded strict source evidence") from None
     view = _evidence_view(bundle, profile)
-    destination = Path(out_dir)
-    if destination.exists() and any(destination.iterdir()) and not force:
-        raise ValueError(f"output directory is not empty: {destination} (use --force)")
-    destination.mkdir(parents=True, exist_ok=True)
-
     catalog = _crosswalk()
-    source_file = destination / "source-evidence.json"
-    profile_file = destination / "federal-profile.json"
-    crosswalk_file = destination / "control-crosswalk.json"
-    ar_file = destination / "assessment-results.json"
-    impact_file = destination / "impact-assessment-annex.md"
-    qasp_file = destination / "qasp-scorecard.md"
-    poam_file = destination / "poam.json"
-
-    _write_json(source_file, view.bundle)
-    _write_json(profile_file, profile.raw)
-    _write_json(crosswalk_file, catalog)
-    _write_json(ar_file, _assessment_results(view, profile, catalog))
-    impact_file.write_text(_impact_annex(view, profile, catalog), encoding="utf-8", newline="\n")
-    qasp_file.write_text(_qasp_scorecard(view, profile), encoding="utf-8", newline="\n")
+    contents = {
+        "source-evidence.json": _json_bytes(view.bundle),
+        "federal-profile.json": _json_bytes(profile.raw),
+        "control-crosswalk.json": _json_bytes(catalog),
+        "assessment-results.json": _json_bytes(_assessment_results(view, profile, catalog)),
+        "impact-assessment-annex.md": _impact_annex(view, profile, catalog).encode("utf-8"),
+        "qasp-scorecard.md": _qasp_scorecard(view, profile).encode("utf-8"),
+    }
 
     failed = [objective for objective in view.objectives if objective["status"] == "fail"]
     if failed:
-        _write_json(poam_file, _poam(view, profile, catalog, failed))
-    elif poam_file.exists():
-        poam_file.unlink()
-
-    generated = [
-        source_file,
-        profile_file,
-        crosswalk_file,
-        ar_file,
-        impact_file,
-        qasp_file,
-    ]
-    if failed:
-        generated.append(poam_file)
-    file_hashes = {path.name: _file_sha256(path) for path in generated}
+        contents["poam.json"] = _json_bytes(_poam(view, profile, catalog, failed))
+    file_hashes = {name: hashlib.sha256(raw).hexdigest() for name, raw in contents.items()}
     manifest: dict[str, Any] = {
         "pack_schema_version": PACK_SCHEMA_VERSION,
         "pack_type": PACK_TYPE,
@@ -146,8 +131,87 @@ def export_federal_pack(
         "disclaimer": DISCLAIMER,
     }
     manifest["pack_sha256"] = canonical_sha256(manifest)
-    _write_json(destination / "manifest.json", manifest)
+    contents["manifest.json"] = _json_bytes(manifest)
+    for name, raw in contents.items():
+        limit = MAX_MANIFEST_BYTES if name == "manifest.json" else PACK_FILE_LIMITS[name]
+        if len(raw) > limit:
+            raise ValueError(f"generated {name} exceeds size limit")
+    if sum(map(len, contents.values())) > MAX_PACK_BYTES:
+        raise ValueError("generated pack exceeds aggregate size limit")
+    _publish_federal_pack(Path(out_dir), contents, force=force)
     return manifest
+
+
+def _publish_federal_pack(destination: Path, contents: dict[str, bytes], *, force: bool) -> None:
+    """Stage beside the destination, retaining the old directory through install."""
+    destination = destination.absolute()
+    missing = []
+    for parent in destination.parents:
+        try:
+            check_directory(parent)
+        except FileNotFoundError:
+            missing.append(parent)
+    previous_names: set[str] | None = None
+    try:
+        check_directory(destination)
+    except FileNotFoundError:
+        pass
+    else:
+        previous_names = {entry.name for entry in destination.iterdir()}
+        if previous_names:
+            if not force:
+                raise ValueError("output directory is not empty (use --force)")
+            verification, previous = _verified_federal_snapshot(destination)
+            if not verification.valid or previous is None:
+                raise ValueError("refusing to replace an invalid FederalProof pack")
+            if previous_names != {*previous["files"], "manifest.json"}:
+                raise ValueError("refusing to replace a pack containing unrelated files")
+    for parent in reversed(missing):
+        parent.mkdir(mode=0o700)
+    workspace = Path(tempfile.mkdtemp(prefix=".federalproof-", dir=destination.parent))
+    candidate, backup = workspace / "candidate", workspace / "previous"
+    try:
+        candidate.mkdir(mode=0o700)
+        for name, raw in contents.items():
+            write_new_file(candidate / name, raw)
+        if not verify_federal_pack(candidate).valid:
+            raise ValueError("generated FederalProof pack failed verification")
+        if previous_names is not None:
+            destination.rename(backup)
+        try:
+            candidate.rename(destination)
+        except OSError:
+            if previous_names is not None:
+                try:
+                    backup.rename(destination)
+                except OSError:
+                    raise OSError(f"replacement and rollback failed; prior pack retained at {backup}") from None
+            raise
+        if previous_names is not None:
+            try:
+                _clean_pack_directory(backup, previous_names)
+            except OSError:
+                raise OSError(f"new pack installed; old-pack cleanup incomplete at {backup}") from None
+    finally:
+        # Only our generated candidate names are removed. A failed rollback or
+        # unexpected file is retained for recovery, never recursively deleted.
+        _clean_pack_directory(candidate, set(contents))
+        try:
+            workspace.rmdir()
+        except OSError:
+            pass
+
+
+def _clean_pack_directory(path: Path, names: set[str]) -> None:
+    for name in names:
+        try:
+            (path / name).unlink()
+        except FileNotFoundError:
+            pass
+    try:
+        path.rmdir()
+    except FileNotFoundError:
+        pass
 
 
 def verify_federal_pack(path: str | Path) -> FederalPackVerification:
@@ -948,9 +1012,8 @@ def _md(value: Any) -> str:
     return " ".join(str(value).replace("|", "\\|").splitlines()).strip()
 
 
-def _write_json(path: Path, payload: Any) -> None:
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
-                    encoding="utf-8", newline="\n")
+def _json_bytes(payload: Any) -> bytes:
+    return (json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
 
 
 def _read_federal_snapshot(root: Path) -> tuple[dict, dict[str, bytes]]:
@@ -1025,14 +1088,6 @@ def _compare_text_artifact(name: str, raw: bytes, expected: str, errors: list[st
         errors.append(f"{name} does not recompute from source evidence and profile")
 
 
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _safe_canonical_sha256(payload: Mapping[str, Any], errors: list[str], label: str) -> str | None:
     try:
         return canonical_sha256(payload)
@@ -1044,8 +1099,8 @@ def _safe_canonical_sha256(payload: Mapping[str, Any], errors: list[str], label:
 def remove_generated_pack(path: str | Path) -> None:
     """Remove only files named by a verified FederalProof manifest.
 
-    Kept private for CLI overwrite handling; callers should not use this as a
-    general directory cleanup primitive.
+    Legacy explicit cleanup helper; export replacement does not call it.
+    Callers should not use this as a general directory cleanup primitive.
     """
     root = Path(path)
     verification, manifest = _verified_federal_snapshot(root)

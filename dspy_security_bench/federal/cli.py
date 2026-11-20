@@ -12,7 +12,6 @@ import yaml
 from dspy_security_bench.federal.pack import (
     compare_federal_packs,
     export_federal_pack,
-    remove_generated_pack,
     verify_federal_pack,
 )
 from dspy_security_bench.federal.profile import (
@@ -99,13 +98,11 @@ def _export(args) -> int:
     try:
         profile = load_federal_profile(args.profile)
         destination = Path(args.out_dir)
-        if args.force and destination.exists() and any(destination.iterdir()):
-            remove_generated_pack(destination)
         manifest = export_federal_pack(
             args.evidence,
             profile,
             destination,
-            force=False,
+            force=args.force,
         )
     except (OSError, TypeError, ValueError) as exc:
         print(f"[federal] export failed: {exc}", file=sys.stderr)
