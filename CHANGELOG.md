@@ -10,6 +10,13 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- MissionPack Commons catalogs now validate a detached bounded snapshot before
+  referenced-file access, reject ambiguous JSON and portable-path collisions,
+  and capture each envelope once within individual/aggregate budgets. Malformed
+  metadata returns a non-pass rather than a type error; source-bearing diagnostics
+  are replaced with entry indices. A packaged authoring schema and deterministic
+  legacy hash control support adoption without changing valid catalog identities.
+  Catalogs remain unreviewed; signatures and hashes do not establish authority.
 - MissionPack key generation now preflights both outputs and creates PEM files
   exclusively with restrictive POSIX permissions from the first open, closing
   same-path overwrite and write-before-chmod defects. Partial failures retain

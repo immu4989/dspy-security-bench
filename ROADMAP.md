@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Community catalog intake validates all metadata before traversal, bounds total
+  envelope bytes, rejects ambiguous/path-dependent inputs, and reuses captured
+  envelopes for signature and metadata checks. A portable authoring schema and
+  legacy canonical-hash regression make the contract testable for adopters.
+
 - MissionPack signing-key files now use exclusive restrictive creation, two-path
   preflight, explicit partial-failure handling, and bounded ordinary-file intake.
   This prevents accidental overwrite and write-before-permission exposure; it is

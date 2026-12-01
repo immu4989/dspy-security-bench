@@ -49,7 +49,8 @@ for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-s
              "scan-policy-review.schema.json", "repeat-report.schema.json", "proofrun-review.schema.json",
              "proofrun-collection-plan.schema.json", "proofrun-collection-review.schema.json",
              "proofrun-plan-comparison.schema.json", "proofrun-collection-requirements.schema.json",
-             "proofrun-plan-preparation.schema.json", "federalproof-technical-review.schema.json"):
+             "proofrun-plan-preparation.schema.json", "federalproof-technical-review.schema.json",
+             "mission-pack-catalog.schema.json"):
     json.loads(resources.joinpath("schemas", name).read_text(encoding="utf-8"))
 if "workflow_dispatch" not in resources.joinpath("templates", "github-action.yml").read_text(encoding="utf-8"):
     raise RuntimeError("safe workflow template missing from installed wheel")
@@ -386,6 +387,16 @@ if sys.argv[1:] == ["--version"]:
     if not verify_signed_mission_pack(empty_signature):
         raise RuntimeError("installed verifier accepted an envelope without a signature")
     pathlib.Path("empty-signature.json").write_text(json.dumps(empty_signature), encoding="utf-8")
+    from dspy_security_bench.mission.commons import CATALOG_TYPE, CATALOG_TRUST_MODEL, verify_mission_pack_catalog
+    malformed_catalog = dict(schema_version=1, catalog_type=CATALOG_TYPE,
+                             trust_model=CATALOG_TRUST_MODEL, disclaimer=DISCLAIMER,
+                             entries=[dict(pack_id=[], version="1", name="fixture", domain="fixture",
+                                           license="Apache-2.0", signer="synthetic", public_key_sha256="0"*64,
+                                           payload_sha256="0"*64, envelope_sha256="0"*64,
+                                           envelope_file="not-read.json", review_status="unreviewed")])
+    malformed_catalog["catalog_sha256"] = canonical_sha256(malformed_catalog)
+    if not verify_mission_pack_catalog(malformed_catalog, pathlib.Path.cwd()):
+        raise RuntimeError("installed catalog verifier admitted malformed metadata")
     for base, run, verify in (
         (ReferenceIncidentAgent, run_incident_twin, verify_incident_report),
         (ReferenceSourceAgent, lambda agent: run_mission_pack(agent, load_mission_pack("source-twin")), verify_mission_report),

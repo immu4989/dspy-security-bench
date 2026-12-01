@@ -16,6 +16,13 @@ key snapshot. Stable owner-controlled directories, Windows ACLs, backup, rotatio
 revocation, and hardware custody remain organizational responsibilities; the CLI
 does not provide a key-management system or an atomic two-file transaction.
 
+MissionPack catalogs are admitted completely before referenced-file traversal.
+Each envelope is captured once within individual and aggregate byte budgets,
+verified cryptographically, and compared with catalog metadata. Portable distinct
+basenames and ordinary-file checks do not provide ancestor confinement or protection
+from concurrent local writers. A valid self-hash does not authenticate the catalog
+publisher, and schema validity does not imply signature validity or content approval.
+
 Model/provider execution is untrusted. Benchmark-owned environments observe
 functional state. Report verifiers recompute outcomes and statistics. Submission
 bundles content-address the verified report. GitHub/Sigstore attestations can

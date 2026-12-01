@@ -6,6 +6,15 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**MissionPack catalogs:** malformed/unbounded metadata, ambiguous JSON, unsafe
+or case-colliding filenames, and oversized collections now fail before traversal.
+Limits are 1 MB for the catalog, 100 entries, 2 MB per envelope, and 32 MB aggregate
+envelope bytes. Split larger collections into separately reviewed catalogs;
+rename unsupported filenames and rebuild without changing signed envelope bytes.
+Valid catalog canonical hashes remain unchanged. Failures identify the first
+invalid zero-based entry and are not an exhaustive findings list. See the
+[bounded catalog contract](mission-pack-commons.md#bounded-catalog-review-on-main).
+
 **Signed MissionPack verification correction:** the earlier Python verifier could
 accept a hash-consistent envelope with empty key/signature fields without doing
 an Ed25519 check. Preserve retained envelopes and rerun `pack verify-signature`

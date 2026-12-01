@@ -78,6 +78,7 @@ jobs:
           tests/test_mission_pack_intake.py
           tests/test_mission_signatures.py
           tests/test_mission_key_files.py
+          tests/test_mission_catalog_intake.py
           tests/test_defendertwin.py
           tests/test_resiliencegraph.py
           tests/test_scan_demo.py

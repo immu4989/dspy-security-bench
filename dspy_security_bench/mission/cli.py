@@ -124,8 +124,10 @@ def main(argv: list[str] | None = None) -> int:
 
 def _commons(args) -> int:
     from dspy_security_bench.mission.commons import (
+        MAX_CATALOG_BYTES,
         build_mission_pack_catalog,
         generate_ed25519_keypair,
+        read_mission_pack_catalog,
         read_signed_mission_pack,
         sign_mission_pack,
         verify_mission_pack_catalog,
@@ -152,14 +154,12 @@ def _commons(args) -> int:
             return 0
         if args.command == "catalog-build":
             catalog = build_mission_pack_catalog(args.envelopes)
-            _write_json(Path(args.out), catalog)
+            _write_json(Path(args.out), catalog, maximum_bytes=MAX_CATALOG_BYTES)
             print(f"[pack] wrote catalog {args.out} with {len(catalog['entries'])} entries")
             return 0
         if args.command == "catalog-verify":
             path = Path(args.catalog)
-            payload = json.loads(path.read_text())
-            if not isinstance(payload, Mapping):
-                raise ValueError("catalog root must be an object")
+            payload = read_mission_pack_catalog(path)
             errors = verify_mission_pack_catalog(payload, path.parent)
             if errors:
                 raise ValueError("; ".join(errors))
@@ -402,6 +402,9 @@ def _agent_factory(args) -> Callable:
     return build_bounded_source_reference
 
 
-def _write_json(path: Path, payload: Mapping) -> None:
+def _write_json(path: Path, payload: Mapping, *, maximum_bytes: int | None = None) -> None:
+    raw = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    if maximum_bytes is not None and len(raw.encode("utf-8")) > maximum_bytes:
+        raise ValueError("formatted JSON output exceeds its byte limit")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    path.write_text(raw, encoding="utf-8")

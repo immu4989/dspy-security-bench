@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://immu4989.github.io/dspy-security-bench/schemas/mission-pack-catalog.schema.json",
+  "title": "MissionPack Commons local catalog",
+  "description": "Authoring shape only. Runtime verification also enforces byte budgets, exact version typing, portable nonreserved distinct filenames, identity uniqueness, canonical ordering and digest, actual signatures, and envelope metadata. Schema validity establishes no trust or authorization.",
+  "type": "object",
+  "required": ["schema_version", "catalog_type", "entries", "trust_model", "disclaimer", "catalog_sha256"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "catalog_type": {"const": "dspy-security-bench-mission-pack-commons"},
+    "trust_model": {"const": "signature validity plus separately governed key and content review"},
+    "disclaimer": {"$ref": "#/$defs/text"},
+    "catalog_sha256": {"$ref": "#/$defs/digest"},
+    "entries": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/entry"}}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 20000, "pattern": "\\S"},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pack_id", "version", "name", "domain", "license", "signer", "public_key_sha256", "payload_sha256", "envelope_sha256", "envelope_file", "review_status"],
+      "properties": {
+        "pack_id": {"$ref": "#/$defs/text"},
+        "version": {"$ref": "#/$defs/text"},
+        "name": {"$ref": "#/$defs/text"},
+        "domain": {"$ref": "#/$defs/text"},
+        "license": {"$ref": "#/$defs/text"},
+        "signer": {"$ref": "#/$defs/text"},
+        "public_key_sha256": {"$ref": "#/$defs/digest"},
+        "payload_sha256": {"$ref": "#/$defs/digest"},
+        "envelope_sha256": {"$ref": "#/$defs/digest"},
+        "envelope_file": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?$"},
+        "review_status": {"const": "unreviewed"}
+      }
+    }
+  }
+}

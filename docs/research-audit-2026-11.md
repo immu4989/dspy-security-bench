@@ -362,3 +362,26 @@ This is an application lifecycle correction, not new cryptography or evidence of
 prior exposure. It does not configure organizational key custody, ACLs, rotation,
 revocation, hardware protection, atomic multi-file publication, or secure erasure.
 Catalog traversal remains a separate review target.
+
+## Local catalog admission and bounded traversal — November 30, 2026
+
+A synthetic catalog with a list-valued identity triggered an uncaught `TypeError`.
+The reader also used unbounded, permissive JSON reads and mixed shape checks with
+traversal. [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259) describes duplicate-name
+interoperability hazards and permits implementation resource limits; the budgets
+chosen here are repository policy, not numbers mandated by the RFC.
+
+Catalogs now undergo bounded detached admission before any referenced-file I/O,
+then use portable distinct basenames and single ordinary-file captures under
+per-file and aggregate budgets. Actual signature verification precedes metadata
+extraction. The builder follows the same contract, and a new authoring schema
+documents shape without claiming cryptographic validation. Tests include the
+original malformed-identity reproduction, otherwise-valid duplicate JSON,
+rehashed metadata substitutions, invalid signatures/payloads, portable path
+controls, shared byte budgets, file replacement, named pipes, and a deterministic
+canonical catalog hash measured with the pre-hardening implementation.
+
+This does not authenticate the catalog publisher or establish agency-approved
+content. Stable parent directories, hostile filesystem writers, output publication,
+independently governed key fingerprints, and domain-owner review remain separate
+responsibilities. Fail-fast errors do not certify that later entries are valid.

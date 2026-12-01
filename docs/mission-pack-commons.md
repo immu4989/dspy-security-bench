@@ -45,6 +45,51 @@ digest, and catalog digest. Use repository review, protected branches, named
 maintainers, reproducible tests, and an explicit trust policy to decide which
 signing keys and pack content are acceptable.
 
+### Bounded catalog review on main
+
+Catalog intake now uses strict UTF-8 JSON with a 1 MB file limit, at most 100
+entries, the shared structural budgets (depth 50 / 100,000 nodes for the detached
+mapping), and nonempty metadata strings of at most 20,000 characters. The entire
+catalog is admitted before referenced-file access: exact fields and version type,
+lowercase SHA-256 digests, unchanged trust disclaimer, unreviewed status,
+canonical ordering, unique pack/version identities, and the catalog's canonical
+digest must all pass. Malformed metadata produces a non-pass, not a Python type
+error. Ordinary hashes are consistency checks, not supplier authentication.
+
+References are single portable ASCII basenames of at most 200 characters. They
+start with an ASCII letter, digit, underscore, or hyphen, then use those characters
+plus dots; a final dot is rejected. Device names, separators, drive/stream syntax,
+leading dots, and case-insensitive duplicate filenames are rejected on every
+platform. Rename files with unsupported names and rebuild the catalog; the signed
+envelope bytes need not change. The builder applies the same filename/count
+rules to every input path before reading any source, and rejects duplicate pack
+identities. Inputs may be in different directories when building; copy the
+envelopes unchanged beside the resulting catalog before recipient verification.
+
+Each referenced envelope is captured once from an ordinary non-symlink final
+file component, with a 2 MB individual limit and a **32 MB aggregate byte budget**
+per operation. Whitespace counts toward these byte limits. A single overflow
+probe byte may be read before rejection. The same captured object supplies
+signature checks and metadata comparisons; failed signatures never advance to
+metadata extraction. Verification stops at the first invalid entry and uses
+zero-based entry indices in content-omitting diagnostics. Fix the reported issue
+and rerun to discover any later issues; a failure is not a complete findings list.
+
+The CLI also checks its formatted catalog bytes before creating directories or
+touching the destination. A compact mapping fitting the API budget can exceed
+the file budget after indentation or Unicode escaping; serialize within the
+file limit or split the collection rather than emitting an unreadable catalog.
+
+The catalog root must be an ordinary directory. Parent-directory confinement,
+concurrent in-place writes, hard-link policies, filesystem latency, and isolation
+from hostile local owners are not provided. Use stable owner-controlled local
+inputs. Catalog output publication/overwrite policy is a separate boundary.
+Valid catalog hashes, pack identities, and signature messages are unchanged.
+The packaged [catalog schema](../dspy_security_bench/schemas/mission-pack-catalog.schema.json)
+supports authoring; it does not verify signatures, byte budgets, ordering,
+uniqueness, metadata binding, exact Python version typing, or filename device
+semantics. Do not promote schema validity or `unreviewed` signatures into approval.
+
 ## Built-in public-service examples
 
 ```bash
@@ -70,8 +115,8 @@ every signed pack as untrusted input before running it against an agent.
 
 The embedded pack also passes the [bounded MissionPack contract](missionforge.md#bounded-pack-intake-on-main).
 That protects pack structure and canonical identity, not the signer's authority
-or the truth of supplied claims. Raw envelope/catalog file intake remains a
-separate boundary; do not infer its limits from the embedded pack validator.
+or the truth of supplied claims. Raw envelope/catalog file intake has its own
+limits described here; do not infer them from the embedded pack validator.
 
 ## Signature verification correction on main
 

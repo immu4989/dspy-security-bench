@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from dspy_security_bench.jsonio import read_json_object, read_regular_bytes
+from dspy_security_bench.jsonio import decode_json_object, read_json_object, read_regular_bytes
 from dspy_security_bench.mission.loader import _pack_snapshot, canonical_sha256, load_mission_pack
 from dspy_security_bench.outputio import check_directory, write_new_file
 
@@ -19,6 +19,10 @@ CATALOG_TYPE = "dspy-security-bench-mission-pack-commons"
 MAX_ENVELOPE_BYTES = 2_000_000
 MAX_PUBLIC_KEY_BYTES = 1024
 MAX_PRIVATE_KEY_BYTES = 16_384
+MAX_CATALOG_BYTES = 1_000_000
+MAX_CATALOG_ENTRIES = 100
+MAX_CATALOG_ENVELOPE_BYTES = 32_000_000
+CATALOG_TRUST_MODEL = "signature validity plus separately governed key and content review"
 DISCLAIMER = (
     "A valid signature establishes byte integrity and possession of the corresponding private "
     "key; it does not establish author identity, agency authorship, source accuracy, safety, "
@@ -249,144 +253,156 @@ def verify_signed_mission_pack(envelope: Mapping[str, Any]) -> tuple[str, ...]:
 
 
 def build_mission_pack_catalog(envelope_paths: list[str | Path]) -> dict[str, Any]:
-    if not envelope_paths:
-        raise ValueError("catalog requires at least one signed MissionPack envelope")
+    if not isinstance(envelope_paths, (list, tuple)) or not 1 <= len(envelope_paths) <= MAX_CATALOG_ENTRIES:
+        raise ValueError(f"catalog requires 1 to {MAX_CATALOG_ENTRIES} signed MissionPack envelopes")
+    try:
+        paths = tuple(Path(source) for source in envelope_paths)
+    except (TypeError, ValueError):
+        raise ValueError("catalog envelope paths must be local file paths") from None
+    names: set[str] = set()
+    # Admit every filename before reading even the first source.
+    for path in paths:
+        if not _catalog_filename(path.name) or path.name.casefold() in names:
+            raise ValueError("catalog requires distinct portable envelope filenames")
+        names.add(path.name.casefold())
     entries = []
     identities: set[tuple[str, str]] = set()
-    names: set[str] = set()
-    for source in envelope_paths:
-        path = Path(source)
-        if path.name in names:
-            raise ValueError(f"duplicate envelope file name {path.name!r}")
+    remaining = MAX_CATALOG_ENVELOPE_BYTES
+    for index, path in enumerate(paths):
         try:
-            envelope = json.loads(path.read_text())
-        except (OSError, json.JSONDecodeError) as exc:
-            raise ValueError(f"could not read signed MissionPack {path}: {exc}") from exc
-        if not isinstance(envelope, Mapping):
-            raise ValueError(f"signed MissionPack {path} must be an object")
+            envelope, size = _capture_catalog_envelope(path, remaining)
+        except ValueError as exc:
+            raise ValueError(f"catalog entry {index}: {exc}") from None
+        remaining -= size
         errors = verify_signed_mission_pack(envelope)
         if errors:
-            raise ValueError(f"invalid signed MissionPack {path}: {'; '.join(errors)}")
+            raise ValueError(f"invalid signed MissionPack at catalog entry {index}: {'; '.join(errors)}")
         payload = envelope["payload"]
         identity = (payload["pack_id"], payload["version"])
         if identity in identities:
-            raise ValueError(f"duplicate MissionPack identity {identity[0]}@{identity[1]}")
+            raise ValueError(f"duplicate MissionPack identity at catalog entry {index}")
         identities.add(identity)
-        names.add(path.name)
-        entries.append(
-            {
-                "pack_id": identity[0],
-                "version": identity[1],
-                "name": payload["name"],
-                "domain": payload["domain"],
-                "license": payload["license"],
-                "signer": envelope["signer"],
-                "public_key_sha256": envelope["public_key_sha256"],
-                "payload_sha256": envelope["payload_sha256"],
-                "envelope_sha256": envelope["envelope_sha256"],
-                "envelope_file": path.name,
-                "review_status": "unreviewed",
-            }
-        )
+        entries.append({**_catalog_metadata(envelope), "envelope_file": path.name})
     entries.sort(key=lambda item: (item["pack_id"], item["version"]))
     catalog: dict[str, Any] = {
         "schema_version": 1,
         "catalog_type": CATALOG_TYPE,
         "entries": entries,
-        "trust_model": "signature validity plus separately governed key and content review",
+        "trust_model": CATALOG_TRUST_MODEL,
         "disclaimer": DISCLAIMER,
     }
     catalog["catalog_sha256"] = canonical_sha256(catalog)
-    return catalog
+    return _admit_catalog(catalog)
 
 
 def verify_mission_pack_catalog(catalog: Mapping[str, Any], root: str | Path) -> tuple[str, ...]:
-    errors: list[str] = []
-    fields = {
-        "schema_version",
-        "catalog_type",
-        "entries",
-        "trust_model",
-        "disclaimer",
-        "catalog_sha256",
-    }
-    if set(catalog) != fields:
-        errors.append("MissionPack catalog fields are incomplete or unsupported")
-    if catalog.get("schema_version") != 1 or catalog.get("catalog_type") != CATALOG_TYPE:
-        errors.append("unsupported MissionPack catalog version or type")
-    if (
-        catalog.get("trust_model")
-        != "signature validity plus separately governed key and content review"
-    ):
-        errors.append("MissionPack catalog trust_model does not match the protocol")
-    if catalog.get("disclaimer") != DISCLAIMER:
-        errors.append("MissionPack catalog disclaimer does not match the protocol")
-    entries = catalog.get("entries")
-    if not isinstance(entries, list) or not entries:
-        errors.append("MissionPack catalog entries must be non-empty")
-    else:
-        expected_fields = {
-            "pack_id",
-            "version",
-            "name",
-            "domain",
-            "license",
-            "signer",
-            "public_key_sha256",
-            "payload_sha256",
-            "envelope_sha256",
-            "envelope_file",
-            "review_status",
-        }
-        identities = set()
-        for entry in entries:
-            if not isinstance(entry, Mapping) or set(entry) != expected_fields:
-                errors.append("MissionPack catalog entry fields are invalid")
-                continue
-            identity = (entry.get("pack_id"), entry.get("version"))
-            if identity in identities:
-                errors.append(f"duplicate MissionPack catalog identity {identity}")
-            identities.add(identity)
-            name = entry.get("envelope_file")
-            if not isinstance(name, str) or Path(name).name != name:
-                errors.append("MissionPack catalog contains an unsafe envelope_file")
-                continue
-            path = Path(root) / name
-            try:
-                envelope = json.loads(path.read_text())
-            except (OSError, json.JSONDecodeError) as exc:
-                errors.append(f"could not read catalog envelope {name}: {exc}")
-                continue
-            envelope_errors = verify_signed_mission_pack(envelope)
-            errors.extend(f"{name}: {item}" for item in envelope_errors)
-            comparisons = {
-                "pack_id": envelope.get("payload", {}).get("pack_id"),
-                "version": envelope.get("payload", {}).get("version"),
-                "name": envelope.get("payload", {}).get("name"),
-                "domain": envelope.get("payload", {}).get("domain"),
-                "license": envelope.get("payload", {}).get("license"),
-                "signer": envelope.get("signer"),
-                "public_key_sha256": envelope.get("public_key_sha256"),
-                "payload_sha256": envelope.get("payload_sha256"),
-                "envelope_sha256": envelope.get("envelope_sha256"),
-                "review_status": "unreviewed",
-            }
-            for field, expected in comparisons.items():
-                if entry.get(field) != expected:
-                    errors.append(f"{name}: catalog {field} does not match envelope")
-        if entries != sorted(
-            entries, key=lambda item: (item.get("pack_id", ""), item.get("version", ""))
-        ):
-            errors.append("MissionPack catalog entries are not canonically sorted")
-    unsigned = dict(catalog)
-    claimed = unsigned.pop("catalog_sha256", None)
+    """Fail closed before traversal, then verify one captured envelope per entry."""
     try:
-        actual = canonical_sha256(unsigned)
-    except (TypeError, ValueError):
-        actual = None
-    if claimed != actual:
-        errors.append("catalog_sha256 does not match canonical catalog content")
-    return tuple(dict.fromkeys(errors))
+        catalog = _admit_catalog(catalog)
+    except ValueError as exc:
+        return (str(exc),)
+    try:
+        directory = Path(root)
+        check_directory(directory)
+    except (OSError, TypeError, ValueError):
+        return ("MissionPack catalog root must be an ordinary local directory",)
+    remaining = MAX_CATALOG_ENVELOPE_BYTES
+    for index, entry in enumerate(catalog["entries"]):
+        try:
+            envelope, size = _capture_catalog_envelope(directory / entry["envelope_file"], remaining)
+        except ValueError as exc:
+            return (f"catalog entry {index}: {exc}",)
+        remaining -= size
+        errors = verify_signed_mission_pack(envelope)
+        if errors:
+            return tuple(f"catalog entry {index}: {error}" for error in errors)
+        for field, expected in _catalog_metadata(envelope).items():
+            if entry[field] != expected:
+                return (f"catalog entry {index}: {field} does not match envelope",)
+    return ()
+
+
+def read_mission_pack_catalog(path: str | Path) -> dict[str, Any]:
+    """Capture strict bounded JSON; content and referenced-file review is separate."""
+    try:
+        return read_json_object(Path(path), MAX_CATALOG_BYTES)
+    except (OSError, TypeError, ValueError):
+        raise ValueError("MissionPack catalog requires bounded strict JSON in an ordinary file") from None
+
+
+def _catalog_filename(value: Any) -> bool:
+    if (not isinstance(value, str) or re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,199}", value) is None
+            or value.endswith(".")):
+        return False
+    return value.split(".")[0].upper() not in {
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        *(f"COM{i}" for i in range(10)), *(f"LPT{i}" for i in range(10)),
+    }
+
+
+def _catalog_metadata(envelope: dict[str, Any]) -> dict[str, str]:
+    # Call only after actual signature and embedded-pack verification succeeds.
+    return {
+        **{field: envelope["payload"][field] for field in ("pack_id", "version", "name", "domain", "license")},
+        **{field: envelope[field] for field in ("signer", "public_key_sha256", "payload_sha256", "envelope_sha256")},
+        "review_status": "unreviewed",
+    }
+
+
+def _capture_catalog_envelope(path: Path, remaining: int) -> tuple[dict[str, Any], int]:
+    if remaining <= 0:
+        raise ValueError("catalog aggregate envelope byte budget exhausted")
+    maximum = min(MAX_ENVELOPE_BYTES, remaining)
+    try:
+        raw = read_regular_bytes(path, maximum)
+        envelope = decode_json_object(raw, maximum)
+    except (OSError, TypeError, ValueError):
+        raise ValueError("catalog envelope requires bounded strict JSON in an ordinary file") from None
+    return envelope, len(raw)
+
+
+def _admit_catalog(catalog: Any) -> dict[str, Any]:
+    try:
+        snapshot = _pack_snapshot(catalog, maximum_bytes=MAX_CATALOG_BYTES)
+    except (TypeError, ValueError, RecursionError):
+        raise ValueError("MissionPack catalog must be bounded plain JSON data") from None
+    fields = {"schema_version", "catalog_type", "entries", "trust_model", "disclaimer", "catalog_sha256"}
+    if set(snapshot) != fields:
+        raise ValueError("MissionPack catalog fields are incomplete or unsupported")
+    if type(snapshot["schema_version"]) is not int or snapshot["schema_version"] != 1 or snapshot["catalog_type"] != CATALOG_TYPE:
+        raise ValueError("unsupported MissionPack catalog version or type")
+    if snapshot["trust_model"] != CATALOG_TRUST_MODEL or snapshot["disclaimer"] != DISCLAIMER:
+        raise ValueError("MissionPack catalog trust model or disclaimer does not match the protocol")
+    entries = snapshot["entries"]
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_CATALOG_ENTRIES:
+        raise ValueError(f"MissionPack catalog requires 1 to {MAX_CATALOG_ENTRIES} entries")
+    expected_fields = {"pack_id", "version", "name", "domain", "license", "signer", "public_key_sha256",
+                       "payload_sha256", "envelope_sha256", "envelope_file", "review_status"}
+    identities, names = set(), set()
+    for index, entry in enumerate(entries):
+        if not isinstance(entry, dict) or set(entry) != expected_fields:
+            raise ValueError(f"catalog entry {index}: fields are incomplete or unsupported")
+        if any(not isinstance(value, str) or not value.strip() or len(value) > 20_000 for value in entry.values()):
+            raise ValueError(f"catalog entry {index}: fields must be bounded nonempty strings")
+        if any(re.fullmatch(r"[a-f0-9]{64}", entry[field]) is None
+               for field in ("public_key_sha256", "payload_sha256", "envelope_sha256")):
+            raise ValueError(f"catalog entry {index}: digests must be lowercase SHA-256")
+        if entry["review_status"] != "unreviewed" or not _catalog_filename(entry["envelope_file"]):
+            raise ValueError(f"catalog entry {index}: invalid review status or envelope filename")
+        identity = (entry["pack_id"], entry["version"])
+        name = entry["envelope_file"].casefold()
+        if identity in identities or name in names:
+            raise ValueError(f"catalog entry {index}: duplicate identity or envelope filename")
+        identities.add(identity)
+        names.add(name)
+    if entries != sorted(entries, key=lambda item: (item["pack_id"], item["version"])):
+        raise ValueError("MissionPack catalog entries are not canonically sorted")
+    claimed = snapshot["catalog_sha256"]
+    if not isinstance(claimed, str) or re.fullmatch(r"[a-f0-9]{64}", claimed) is None:
+        raise ValueError("catalog_sha256 must be lowercase SHA-256")
+    if claimed != canonical_sha256({key: value for key, value in snapshot.items() if key != "catalog_sha256"}):
+        raise ValueError("catalog_sha256 does not match canonical catalog content")
+    return snapshot
 
 
 def _canonical_bytes(payload: Mapping[str, Any]) -> bytes:
