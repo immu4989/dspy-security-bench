@@ -177,11 +177,15 @@ These are intake limits, not supplier authentication, content approval, or
 representative coverage. Keep parent directories stable and owner-controlled:
 the reader does not prevent ancestor substitution, hard links, concurrent
 in-place writes, or filesystem latency. Signed-envelope/catalog file intake and
-output publication have separate contracts. The six built-in canonical pack
+output publication have separate contracts. The original six built-in canonical pack
 digests and their scoring rules are unchanged; stricter admission does not
 retroactively certify earlier evidence.
 
 ## Pack design review
+
+The new [payment integrity evidence-review pack](payment-integrity-review.md)
+provides eight synthetic cases with a separate frozen identity, including both
+supported work and legitimate abstention. It does not alter the original packs.
 
 A useful pack should pass this checklist:
 

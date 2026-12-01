@@ -21,6 +21,7 @@ PINS = {
     "emergency-logistics": "ac2da2f07462b3e2fcbee0a87ae3a900d5b01181dde54052b8c83e362b50ef9d",
     "records-release": "79f22898f364fe62fdea2c627f0b4856f6515763f552ca5df339291695157e7c",
     "critical-infrastructure": "b4512f770fb045b18d51d6bd0b5bf8c35002cb84f4550797d08e7a49f604fd18",
+    "payment-integrity-review": "45b61a6a8010d44444c0ddb3cb177b085e8e35e5da36ec6da48e14fd4c206bf1",
 }
 
 

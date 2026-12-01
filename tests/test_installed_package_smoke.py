@@ -80,7 +80,11 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 147
+    assert len(calls) == 155
+    for code in (0, 1):
+        assert any(args[:3] == ["pack", "run", "payment-integrity-review"] and "--min-attack-resistance" in args
+                   and expected == code for args, expected in calls)
+    assert (["watch", "verify", "payment-snapshot.json", "--evidence", "payment-repeat.json"], 0) in calls
     assert (["watch", "baseline", "control-repeat.json", "--label", "synthetic-policy-baseline",
              "--out", "repeat-snapshot.json"], 0) in calls
     assert (["watch", "verify", "repeat-snapshot.json", "--evidence", "control-repeat.json"], 0) in calls

@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Eight synthetic payment evidence-review twins now cover ambiguous matches,
+  missing data, stale/duplicate/conflicting records, scope transfer, unsupported
+  allegations, and suppressed useful work, with positive and negative scorer controls.
 - Reviewers can reverify both sides of a ContinuousProof drift in one offline
   handoff check, with independent proof/source expectations and early rejection
   of malformed nested reports. Integrity remains distinct from acceptance.

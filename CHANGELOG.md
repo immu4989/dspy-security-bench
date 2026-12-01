@@ -10,6 +10,10 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Added a separately versioned eight-pair payment integrity evidence-review pack,
+  with supported-work and abstention controls, explicit limitations, and a visible
+  claim-following negative scorer fixture. All six older pack identities remain
+  unchanged. This is synthetic grounding evaluation, not fraud/eligibility analysis.
 - ContinuousProof can verify a complete drift against both retained native sources
   with optional recipient-controlled canonical proof/source pins. Contradictory or
   malformed verification options fail before reads; matching pins never bypass

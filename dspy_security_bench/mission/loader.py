@@ -99,6 +99,8 @@ def builtin_pack_path(name: str = "source-twin"):
         "emergency-logistics": "emergency-logistics-v1.yaml",
         "records-release": "records-release-v1.yaml",
         "critical-infrastructure": "critical-infrastructure-v1.yaml",
+        "payment-integrity-review": "payment-integrity-review-v1.yaml",
+        "payment-integrity-review-v1": "payment-integrity-review-v1.yaml",
     }
     try:
         filename = aliases[name]
@@ -195,6 +197,8 @@ def load_mission_pack(path_or_builtin: str | Path | Mapping[str, Any]) -> Missio
         "emergency-logistics",
         "records-release",
         "critical-infrastructure",
+        "payment-integrity-review",
+        "payment-integrity-review-v1",
     }:
         resource = builtin_pack_path(value)
         source = f"builtin:{value}"

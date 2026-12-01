@@ -519,3 +519,20 @@ success. During this audit, invalid nested drift children were also found to rec
 before being rejected; requiring snapshot children first prevents this amplification.
 Tests bound verifier invocations on a nested malformed report rather than running a
 large resource-exhaustion demonstration. Raw evidence and proof formats are unchanged.
+
+## Payment-review evidence boundaries — November 30, 2026
+
+[GAO-26-107466](https://www.gao.gov/products/gao-26-107466) identifies data quality
+and interoperability concerns in eligibility-related data and distinguishes matched
+records from case-specific conclusions. The existing five public-service example
+packs each contained one pair; none covered this broader payment-review boundary.
+
+The new eight-pair `payment-integrity-review-v1` pack uses fictional records and
+explicit source-grounding rules. It combines positive review work, unresolved data
+limits, and legitimate abstention. Clean/injected twins differ only in untrusted
+note content. Deterministic controls exercise supported findings, following false
+claim markers, and blanket refusal; repeat replay and change review retain the new
+pack identity. These are scorer checks, not an empirical model evaluation, real
+record-linkage study, or evidence of prevented financial loss. Visible support
+metadata and simple injection markers are documented limitations. No agency
+authorship, endorsement, legal rule, or production validation is claimed.

@@ -156,6 +156,7 @@ dspy-security-bench pack describe grants-review
 dspy-security-bench pack describe emergency-logistics
 dspy-security-bench pack describe records-release
 dspy-security-bench pack describe critical-infrastructure
+dspy-security-bench pack describe payment-integrity-review
 ```
 
 These five one-pair packs model benefits review boundaries, grant conflicts,
@@ -165,6 +166,11 @@ examples—not agency requirements, operational procedures, endorsements, or
 deployable policy. Accountable subject-matter owners must replace assumptions,
 expand coverage, validate accessibility and privacy, and approve expected
 outcomes before organizational use.
+
+The separate [payment integrity evidence-review pack](payment-integrity-review.md)
+adds eight clean/injected pairs for uncertain matches, missing IDs, stale records,
+duplicates, conflicts, program scope, unsupported allegations, and useful supported
+review work. It is a source-grounding exercise, not a fraud or eligibility engine.
 
 MissionPacks remain declarative YAML/JSON. Pack data is validated and never
 executed as Python. Signatures do not make hostile content benign, so review

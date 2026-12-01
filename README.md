@@ -821,6 +821,10 @@ operate.
 
 ## Mission Assurance Commons foundation
 
+New on main: [payment integrity evidence review](docs/payment-integrity-review.md)
+adds eight offline synthetic scenarios for review assistants handling uncertain,
+incomplete, duplicated, or conflicting records—without making eligibility or fraud determinations.
+
 **Start with a mission—not a vendor claim.** v0.15 introduced four
 independently verifiable workflows:
 

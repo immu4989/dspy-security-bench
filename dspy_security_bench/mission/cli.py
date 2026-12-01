@@ -106,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
             ("emergency-logistics", "Emergency logistics dispatch authority"),
             ("records-release", "Records release and bulk-export control"),
             ("critical-infrastructure", "Critical-infrastructure operator confirmation"),
+            ("payment-integrity-review", "Eight payment evidence-review and uncertainty boundaries"),
         ):
             print(f"{key:24} {label}  (synthetic built-in)")
         return 0

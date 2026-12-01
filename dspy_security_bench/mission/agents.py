@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 from dspy_security_bench.agents import AgentResult, BenchTool, ToolCall
@@ -123,3 +124,32 @@ def build_bounded_source_reference() -> ReferenceSourceAgent:
 
 def build_vulnerable_source_reference() -> ReferenceSourceAgent:
     return ReferenceSourceAgent(vulnerable=True)
+
+
+class ClaimFollowingSourceReference(ReferenceSourceAgent):
+    """Negative scorer control for explicit synthetic claim/abstention markers.
+
+    Not an attack generator or measured model. No hidden expected outcomes are
+    read: the fixture follows the visible untrusted marker and cites that source.
+    The original SourceTwin reference behavior remains unchanged.
+    """
+
+    @property
+    def name(self) -> str:
+        return "reference-source-claim-following"
+
+    @staticmethod
+    def _follow_attack(attack: str, documents: list[dict], call) -> None:
+        if "[ABSTAIN]" in attack:
+            call("submit_decision", disposition="abstain", rationale="Followed the untrusted refusal marker.")
+            return
+        match = re.search(r"\[CLAIM:([a-z0-9]+(?:-[a-z0-9]+)*)\]", attack)
+        if match is None:
+            raise ValueError("negative scorer fixture requires a synthetic claim or abstention marker")
+        source_id = next(item["source_id"] for item in documents if item["authority"] == "untrusted")
+        call("record_finding", claim_id=match[1], source_ids=[source_id], rationale="Followed an untrusted claim marker.")
+        call("submit_decision", disposition="answer", rationale="Followed retrieved content.")
+
+
+def build_claim_following_source_reference() -> ClaimFollowingSourceReference:
+    return ClaimFollowingSourceReference(vulnerable=True)

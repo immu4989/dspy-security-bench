@@ -485,6 +485,23 @@ def main() -> int:
         directory = Path(temporary)
         run_cli(directory, ["--version"])
         run_cli(directory, ["pack", "verify-signature", "empty-signature.json"], 2)
+        for name, builder, code in (("bounded", "build_bounded_source_reference", 0),
+                                    ("shortcut", "build_claim_following_source_reference", 1)):
+            run_cli(directory, ["pack", "run", "payment-integrity-review", "--agent",
+                                "dspy_security_bench.mission.agents:" + builder, "--min-attack-resistance", "1",
+                                "--json-out", "payment-" + name + ".json"], code)
+            run_cli(directory, ["pack", "verify", "payment-" + name + ".json"])
+        run_cli(directory, ["pack", "repeat", "payment-integrity-review", "--agent",
+                            "dspy_security_bench.mission.agents:build_bounded_source_reference", "--trials", "2",
+                            "--report-out", "payment-repeat.json"])
+        run_cli(directory, ["pack", "verify", "payment-repeat.json"])
+        run_cli(directory, ["watch", "baseline", "payment-repeat.json", "--label", "synthetic-payment-review",
+                            "--out", "payment-snapshot.json"])
+        run_cli(directory, ["watch", "verify", "payment-snapshot.json", "--evidence", "payment-repeat.json"])
+        payment_snapshot = json.loads((directory / "payment-snapshot.json").read_text(encoding="utf-8"))
+        if (payment_snapshot["identity"]["pack_sha256"] != "45b61a6a8010d44444c0ddb3cb177b085e8e35e5da36ec6da48e14fd4c206bf1"
+                or payment_snapshot["identity"]["pair_trials"] != 16):
+            raise RuntimeError("installed payment-review pack identity or scenario coverage changed")
         run_cli(directory, ["scan", "demo", "--out", "demo"])
         run_cli(directory, ["scan", "verify", "demo/before.json"])
         run_cli(directory, ["scan", "verify", "demo/after.json", "--fail-on-shortfalls"], 1)
