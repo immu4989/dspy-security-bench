@@ -47,11 +47,66 @@ dspy-security-bench watch verify baseline.json --evidence report.json
 ```
 
 This rejects a self-rehashed snapshot with edited metrics or identity. The
-`--evidence` option is for snapshots; verify each embedded snapshot against its
-own source before relying on a drift report. Retain sources and independent
+`--evidence` option is for snapshots; use the two-source command below to verify
+both embedded snapshots before relying on a drift report. Retain sources and independent
 digest pins through your review process. Fabricated but internally consistent
 source evidence is not authenticated by this operation. The watch CLI now uses
 the shared bounded strict JSON reader, including for controller inputs.
+
+### Verify a review handoff against both original sources (on main)
+
+```bash
+dspy-security-bench watch verify drift.json \
+  --baseline-evidence before-report.json \
+  --candidate-evidence after-report.json
+```
+
+This recomputes both snapshots from native-verified evidence and checks the
+drift's identity changes, metric deltas, threshold policy, and status. It rejects
+an internally self-consistent drift assembled from edited snapshot metrics when
+those snapshots do not match the sources. Both source options are required;
+neither can be combined with `--evidence`. No sources are inferred from paths
+inside a report, and no network retrieval or model execution occurs.
+
+Reviewers can also supply **independently retained expectations**:
+
+```bash
+dspy-security-bench watch verify drift.json \
+  --baseline-evidence before-report.json --candidate-evidence after-report.json \
+  --expected-proof-sha256 "$REVIEWED_DRIFT_SHA256" \
+  --expected-baseline-evidence-sha256 "$REVIEWED_BASELINE_SOURCE_SHA256" \
+  --expected-candidate-evidence-sha256 "$REVIEWED_CANDIDATE_SOURCE_SHA256"
+```
+
+These variables must hold the recipient's lowercase 64-character SHA-256 values
+from a separately controlled review record—not values copied from the untrusted
+handoff being checked. `--expected-proof-sha256` is the canonical proof digest
+stored as `proof_sha256` (excluding that field from its hash). Source expectations
+are the canonical digest of the **whole source object**, matching each snapshot's
+`evidence_sha256`; they are not a source's embedded report digest. None are file-byte
+digests, so JSON whitespace is irrelevant. Exported report/snapshot formats do not change.
+
+For a snapshot, combine `--evidence` with `--expected-evidence-sha256` and optionally
+`--expected-proof-sha256`. A source digest option without its source is an error.
+Malformed pins and contradictory option combinations fail before file reads; a
+mismatched proof pin fails before source-file reads. Valid-shaped matching pins
+never replace native verification. Each local input is captured once per supplied
+role through the bounded strict JSON reader. Use stable owner-controlled files;
+this does not freeze concurrent in-place writes or confine linked ancestors.
+
+Exit `0` verifies the requested consistency/source/pin checks, even if the drift
+status is `review`. It does **not** approve the candidate. Invalid or mismatched
+inputs exit `2`; `watch compare` remains the change gate with exit `1` for review.
+Without source options, `verify` still says **self-consistency only**, even when a
+proof pin is supplied. Matching independently retained pins detects unexpected
+replacement, not authenticated execution, freshness, producer identity, or an
+acceptable threshold choice. Reused source evidence is not independent replication.
+
+The Python API exports `verify_snapshot_source` and `verify_drift_sources` from
+`dspy_security_bench.continuous`, with corresponding optional `expected_*_sha256`
+keywords. API callers must supply stable local JSON objects during verification.
+Drift children must be snapshots: nested drift reports are rejected before recursive
+replay, avoiding needless amplification on malformed handoffs.
 
 Supported source reports are AgentGraphTwin v1/v2, AuthorityTwin,
 MissionPackTwin, IncidentTwin, TraceProof analysis, ScheduleProof,
@@ -80,7 +135,7 @@ dspy-security-bench impact control-repeat-demo --trials 3 --confidence 0.9 --jso
 dspy-security-bench watch baseline after.json --label synthetic-after --out after-snapshot.json
 dspy-security-bench watch compare before-snapshot.json after-snapshot.json --out drift.json
 # Expected exit 1: changed trial counts/design require review despite equal rates.
-dspy-security-bench watch verify drift.json
+dspy-security-bench watch verify drift.json --baseline-evidence before.json --candidate-evidence after.json
 ```
 
 The new evidence kinds are `repeat-twin`, `repeat-control-twin`,

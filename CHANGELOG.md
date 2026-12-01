@@ -10,6 +10,10 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- ContinuousProof can verify a complete drift against both retained native sources
+  with optional recipient-controlled canonical proof/source pins. Contradictory or
+  malformed verification options fail before reads; matching pins never bypass
+  replay. Nested drift children are rejected before recursive verification.
 - ContinuousProof now natively replays all five repeated evidence families and
   compares aggregate and per-case rates. Measurement-design changes, legacy
   execution scope, policy changes, and substituted conditional populations require

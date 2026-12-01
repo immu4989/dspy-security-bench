@@ -10,6 +10,8 @@ from dspy_security_bench.continuous.proof import (
     build_evidence_snapshot,
     compare_evidence,
     verify_continuous_proof,
+    verify_drift_sources,
+    verify_snapshot_source,
 )
 
 __all__ = [
@@ -19,5 +21,7 @@ __all__ = [
     "compare_evidence",
     "observe_plan",
     "verify_continuous_proof",
+    "verify_drift_sources",
+    "verify_snapshot_source",
     "verify_timeline",
 ]

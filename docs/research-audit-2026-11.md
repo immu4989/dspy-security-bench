@@ -498,3 +498,24 @@ aggregate resistance and a changed conditional population with unchanged sizes a
 rates. Both require review. Missing conditional estimates stay missing. This is a
 descriptive change screen: no statistical superiority, production-monitoring, or
 deployment-approval claim is made. Existing single-run normalization remains intact.
+
+## Source-backed regression handoff and recipient expectations — November 30, 2026
+
+The drift verifier recomputed deltas from embedded snapshots but had no one-command
+way to establish that both snapshots came from their retained native evidence.
+Snapshot hashes alone cannot reject a consistent rewrite of both metrics and
+comparison. A separate recipient expectation is also needed to detect a complete,
+internally consistent replacement. The distinction between content verification and
+consumer expectations is reflected in
+[SLSA v1.2 artifact-verification guidance](https://slsa.dev/spec/v1.2/verifying-artifacts).
+This implementation borrows that distinction; it does not implement SLSA provenance,
+verify a signer, assign a SLSA level, or authenticate an AI execution.
+
+ContinuousProof now offers two-source native replay and optional independently
+retained canonical proof/source pins. Controls cover metric rewrite, whole-source
+substitution, swapped sources, wrong pins, invalid option plans, read-once inputs,
+and unchanged source objects. Review status is still separate from verification
+success. During this audit, invalid nested drift children were also found to recurse
+before being rejected; requiring snapshot children first prevents this amplification.
+Tests bound verifier invocations on a nested malformed report rather than running a
+large resource-exhaustion demonstration. Raw evidence and proof formats are unchanged.

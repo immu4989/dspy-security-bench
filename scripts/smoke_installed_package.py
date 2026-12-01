@@ -581,6 +581,14 @@ def main() -> int:
                             "--out", "repeat-drift.json"])
         run_cli(directory, ["watch", "verify", "repeat-drift.json"])
         repeated_snapshot = json.loads((directory / "repeat-snapshot.json").read_text(encoding="utf-8"))
+        repeated_drift = json.loads((directory / "repeat-drift.json").read_text(encoding="utf-8"))
+        source_check = ["watch", "verify", "repeat-drift.json", "--baseline-evidence", "control-repeat.json",
+                        "--candidate-evidence", "control-repeat.json"]
+        run_cli(directory, [*source_check, "--expected-proof-sha256", repeated_drift["proof_sha256"],
+                            "--expected-baseline-evidence-sha256", repeated_snapshot["evidence_sha256"],
+                            "--expected-candidate-evidence-sha256", repeated_snapshot["evidence_sha256"]])
+        run_cli(directory, [*source_check, "--expected-candidate-evidence-sha256", "0" * 64], 2)
+        run_cli(directory, [*source_check, "--expected-proof-sha256", "0" * 64], 2)
         if (repeated_snapshot["evidence_kind"] != "repeat-control-twin"
                 or repeated_snapshot["identity"]["confidence_level"] != 0.8
                 or not any(".cases." in metric for metric in repeated_snapshot["metrics"])):

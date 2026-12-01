@@ -152,12 +152,20 @@ def compare_evidence(
     return report
 
 
-def verify_continuous_proof(payload: Mapping[str, Any]) -> tuple[str, ...]:
-    errors: list[str] = []
+def verify_continuous_proof(
+    payload: Mapping[str, Any], *, expected_proof_sha256: str | None = None,
+) -> tuple[str, ...]:
+    errors = list(_pin_errors(expected_proof_sha256=expected_proof_sha256))
+    if errors:
+        return tuple(errors)
+    if not isinstance(payload, Mapping):
+        return ("ContinuousProof must be an object",)
     proof_type = payload.get("proof_type")
-    if proof_type not in {SNAPSHOT_TYPE, DRIFT_TYPE}:
+    if type(proof_type) is not str or proof_type not in {SNAPSHOT_TYPE, DRIFT_TYPE}:
         return ("unsupported ContinuousProof type",)
     claimed = payload.get("proof_sha256")
+    if expected_proof_sha256 is not None and claimed != expected_proof_sha256:
+        errors.append("proof does not match expected_proof_sha256")
     unsigned = dict(payload)
     unsigned.pop("proof_sha256", None)
     try:
@@ -218,6 +226,11 @@ def verify_continuous_proof(payload: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(baseline, Mapping) or not isinstance(candidate, Mapping):
         errors.append("drift report must contain baseline and candidate snapshots")
         return tuple(dict.fromkeys(errors))
+    if any(child.get("proof_type") != SNAPSHOT_TYPE for child in (baseline, candidate)):
+        # A drift's children can never be drifts. Reject before recursive replay;
+        # nested invalid drifts otherwise amplify verification work exponentially.
+        errors.append("drift children must be snapshots, not nested drift reports")
+        return tuple(dict.fromkeys(errors))
     errors.extend(f"baseline: {item}" for item in verify_continuous_proof(baseline))
     errors.extend(f"candidate: {item}" for item in verify_continuous_proof(candidate))
     policy = payload.get("policy")
@@ -243,21 +256,65 @@ def verify_continuous_proof(payload: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(errors))
 
 
-def verify_snapshot_source(snapshot: Mapping[str, Any], evidence: Mapping[str, Any]) -> tuple[str, ...]:
+def verify_snapshot_source(
+    snapshot: Mapping[str, Any], evidence: Mapping[str, Any], *,
+    expected_proof_sha256: str | None = None, expected_evidence_sha256: str | None = None,
+) -> tuple[str, ...]:
     """Recompute a snapshot from retained native evidence, not only its own hash.
 
     This does not authenticate execution or an independently retained digest.
     """
-    errors = verify_continuous_proof(snapshot)
+    errors = _pin_errors(expected_proof_sha256=expected_proof_sha256,
+                         expected_evidence_sha256=expected_evidence_sha256)
+    if errors:
+        return errors
+    errors = verify_continuous_proof(snapshot, expected_proof_sha256=expected_proof_sha256)
     if errors or snapshot.get("proof_type") != SNAPSHOT_TYPE:
         return errors or ("source verification requires a snapshot",)
     try:
+        if expected_evidence_sha256 is not None and canonical_sha256(evidence) != expected_evidence_sha256:
+            return ("source does not match expected_evidence_sha256",)
         expected = build_evidence_snapshot(evidence, label=snapshot["label"])
         if canonical_sha256(snapshot) != canonical_sha256(expected):
             return ("snapshot does not recompute from retained source evidence",)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, AttributeError, KeyError, IndexError):
         return ("retained source evidence did not pass native verification",)
     return ()
+
+
+def verify_drift_sources(
+    report: Mapping[str, Any], baseline_evidence: Mapping[str, Any], candidate_evidence: Mapping[str, Any], *,
+    expected_proof_sha256: str | None = None,
+    expected_baseline_evidence_sha256: str | None = None,
+    expected_candidate_evidence_sha256: str | None = None,
+) -> tuple[str, ...]:
+    """Recompute both embedded snapshots and the drift against retained sources.
+
+    Optional canonical digest pins must come from an independent review channel.
+    Matching content is not authenticated execution, freshness, or acceptance.
+    Callers must provide stable local JSON objects for the duration of the call.
+    """
+    errors = _pin_errors(expected_proof_sha256=expected_proof_sha256,
+                         expected_baseline_evidence_sha256=expected_baseline_evidence_sha256,
+                         expected_candidate_evidence_sha256=expected_candidate_evidence_sha256)
+    if errors:
+        return errors
+    errors = verify_continuous_proof(report, expected_proof_sha256=expected_proof_sha256)
+    if errors or report.get("proof_type") != DRIFT_TYPE:
+        return errors or ("two-source verification requires a drift report",)
+    results = []
+    for role, evidence, pin in (("baseline", baseline_evidence, expected_baseline_evidence_sha256),
+                                ("candidate", candidate_evidence, expected_candidate_evidence_sha256)):
+        errors = verify_snapshot_source(report[role], evidence, expected_evidence_sha256=pin)
+        results.extend(f"{role}: {error}" for error in errors)
+    return tuple(results)
+
+
+def _pin_errors(**pins) -> tuple[str, ...]:
+    """Validate caller expectations before native replay or referenced-file I/O."""
+    return tuple(f"{name} must be a lowercase SHA-256 digest"
+                 for name, value in pins.items()
+                 if value is not None and (type(value) is not str or not _digest(value)))
 
 
 def _verify_evidence(payload: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:

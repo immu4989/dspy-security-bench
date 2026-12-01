@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Reviewers can reverify both sides of a ContinuousProof drift in one offline
+  handoff check, with independent proof/source expectations and early rejection
+  of malformed nested reports. Integrity remains distinct from acceptance.
 - Repeated procurement, policy, incident, source, and authority evidence now feeds
   ContinuousProof's offline drift/controller workflow, including per-case changes
   and explicit review for measurement or conditional-population changes.

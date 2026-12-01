@@ -25,6 +25,12 @@ def main(argv: list[str] | None = None) -> int:
     verify = commands.add_parser("verify", help="verify a snapshot or drift report")
     verify.add_argument("path")
     verify.add_argument("--evidence", help="recompute a snapshot from retained native source evidence")
+    verify.add_argument("--baseline-evidence", help="recompute a drift report's baseline from retained source evidence")
+    verify.add_argument("--candidate-evidence", help="recompute a drift report's candidate from retained source evidence")
+    verify.add_argument("--expected-proof-sha256", help="independently retained canonical proof digest (not file bytes)")
+    verify.add_argument("--expected-evidence-sha256", help="expected canonical source digest; requires --evidence")
+    verify.add_argument("--expected-baseline-evidence-sha256", help="expected canonical baseline source digest")
+    verify.add_argument("--expected-candidate-evidence-sha256", help="expected canonical candidate source digest")
     controller = commands.add_parser(
         "controller", help="run the observe-only assurance controller and hash-chained timeline"
     )
@@ -67,13 +73,35 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "controller":
         return _controller(args)
     from dspy_security_bench.continuous.proof import (
+        DRIFT_TYPE,
+        SNAPSHOT_TYPE,
+        _pin_errors,
         build_evidence_snapshot,
         compare_evidence,
         verify_continuous_proof,
+        verify_drift_sources,
         verify_snapshot_source,
     )
 
     try:
+        if args.command == "verify":
+            pins = {name: getattr(args, name) for name in (
+                "expected_proof_sha256", "expected_evidence_sha256",
+                "expected_baseline_evidence_sha256", "expected_candidate_evidence_sha256",
+            )}
+            pin_errors = _pin_errors(**pins)
+            if pin_errors:
+                raise ValueError("; ".join(pin_errors))
+            paired = args.baseline_evidence is not None or args.candidate_evidence is not None
+            if paired and (args.baseline_evidence is None or args.candidate_evidence is None):
+                raise ValueError("both --baseline-evidence and --candidate-evidence are required")
+            if paired and args.evidence is not None:
+                raise ValueError("--evidence cannot be combined with two-source drift verification")
+            for pin_name, source_name in (("expected_evidence_sha256", "evidence"),
+                                          ("expected_baseline_evidence_sha256", "baseline_evidence"),
+                                          ("expected_candidate_evidence_sha256", "candidate_evidence")):
+                if pins[pin_name] is not None and getattr(args, source_name) is None:
+                    raise ValueError(f"{pin_name} requires its corresponding source evidence option")
         if args.command == "baseline":
             evidence = _read(args.evidence)
             payload = build_evidence_snapshot(evidence, label=args.label)
@@ -82,15 +110,31 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         payload = _read(args.path if args.command == "verify" else args.baseline)
         if args.command == "verify":
-            errors = verify_continuous_proof(payload)
+            errors = verify_continuous_proof(payload, expected_proof_sha256=args.expected_proof_sha256)
             if errors:
                 raise ValueError("; ".join(errors))
-            if args.evidence:
-                errors = verify_snapshot_source(payload, _read(args.evidence))
+            if args.evidence is not None:
+                if payload["proof_type"] != SNAPSHOT_TYPE:
+                    raise ValueError("--evidence requires a snapshot; use both source options for a drift")
+                errors = verify_snapshot_source(payload, _read(args.evidence),
+                                                expected_evidence_sha256=args.expected_evidence_sha256)
                 if errors:
                     raise ValueError("; ".join(errors))
+                print("[watch] snapshot recomputed from retained source evidence")
+            elif paired:
+                if payload["proof_type"] != DRIFT_TYPE:
+                    raise ValueError("two-source verification requires a drift report")
+                baseline_source, candidate_source = _read(args.baseline_evidence), _read(args.candidate_evidence)
+                errors = verify_drift_sources(payload, baseline_source, candidate_source,
+                    expected_baseline_evidence_sha256=args.expected_baseline_evidence_sha256,
+                    expected_candidate_evidence_sha256=args.expected_candidate_evidence_sha256)
+                if errors:
+                    raise ValueError("; ".join(errors))
+                print("[watch] both snapshots and drift recomputed from retained source evidence")
             else:
                 print("[watch] self-consistency only; retained source evidence was not supplied")
+            if any(value is not None for value in pins.values()):
+                print("[watch] supplied digest expectations matched; authenticity and acceptance are not established")
             print(f"[watch] verified {args.path}")
             return 0
         candidate = _read(args.candidate)
