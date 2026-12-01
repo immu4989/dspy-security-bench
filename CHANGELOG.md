@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Added optional recipient-controlled key/content pins for signed MissionPacks,
+  canonical catalog pins, and bounded catalog key allowlists. Matching pins never
+  replace signature verification, and allowlist rejection precedes referenced-file
+  I/O. A public-PEM fingerprint command computes canonical Ed25519 SPKI digests.
+  Defaults and signed formats remain unchanged; these checks do not implement
+  identity, content approval, revocation, freshness, or per-pack key delegation.
 - MissionPack Commons catalogs now validate a detached bounded snapshot before
   referenced-file access, reject ambiguous JSON and portable-path collisions,
   and capture each envelope once within individual/aggregate budgets. Malformed

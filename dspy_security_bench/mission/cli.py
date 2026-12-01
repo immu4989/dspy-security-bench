@@ -67,6 +67,8 @@ def build_parser() -> argparse.ArgumentParser:
     keygen = commands.add_parser("keygen", help="create an Ed25519 MissionPack signing keypair")
     keygen.add_argument("--private-key", required=True)
     keygen.add_argument("--public-key", required=True)
+    fingerprint = commands.add_parser("key-fingerprint", help="hash canonical Ed25519 SPKI from an independently obtained public PEM")
+    fingerprint.add_argument("public_key")
     sign = commands.add_parser("sign", help="create a self-contained signed MissionPack envelope")
     sign.add_argument("pack")
     sign.add_argument("--private-key", required=True)
@@ -74,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     sign.add_argument("--out", required=True)
     signature = commands.add_parser("verify-signature", help="verify a signed MissionPack envelope")
     signature.add_argument("envelope")
+    signature.add_argument("--expected-public-key-sha256", help="independently supplied canonical DER SPKI digest")
+    signature.add_argument("--expected-payload-sha256", help="independently supplied canonical MissionPack digest")
     catalog = commands.add_parser(
         "catalog-build", help="build a local catalog from signed envelopes"
     )
@@ -83,6 +87,8 @@ def build_parser() -> argparse.ArgumentParser:
         "catalog-verify", help="verify a catalog and its envelopes"
     )
     catalog_verify.add_argument("catalog")
+    catalog_verify.add_argument("--expected-catalog-sha256", help="independently supplied canonical catalog digest")
+    catalog_verify.add_argument("--allow-public-key-sha256", action="append", help="allowed canonical DER SPKI digest; repeat for multiple keys")
     return parser
 
 
@@ -117,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         return _bundle(args)
     if args.command == "verify":
         return _verify(args)
-    if args.command in {"keygen", "sign", "verify-signature", "catalog-build", "catalog-verify"}:
+    if args.command in {"keygen", "key-fingerprint", "sign", "verify-signature", "catalog-build", "catalog-verify"}:
         return _commons(args)
     return 2
 
@@ -127,6 +133,7 @@ def _commons(args) -> int:
         MAX_CATALOG_BYTES,
         build_mission_pack_catalog,
         generate_ed25519_keypair,
+        public_key_fingerprint,
         read_mission_pack_catalog,
         read_signed_mission_pack,
         sign_mission_pack,
@@ -135,6 +142,9 @@ def _commons(args) -> int:
     )
 
     try:
+        if args.command == "key-fingerprint":
+            print(public_key_fingerprint(args.public_key))
+            return 0
         if args.command == "keygen":
             private, public = generate_ed25519_keypair(args.private_key, args.public_key)
             print(f"[pack] created private key {private} (restrictive creation mode; check local ACLs)")
@@ -147,10 +157,13 @@ def _commons(args) -> int:
             return 0
         if args.command == "verify-signature":
             payload = read_signed_mission_pack(args.envelope)
-            errors = verify_signed_mission_pack(payload)
+            errors = verify_signed_mission_pack(payload, expected_public_key_sha256=args.expected_public_key_sha256,
+                                                expected_payload_sha256=args.expected_payload_sha256)
             if errors:
                 raise ValueError("; ".join(errors))
             print(f"[pack] verified Ed25519 signature {args.envelope}; trust remains unreviewed")
+            if args.expected_public_key_sha256 is not None or args.expected_payload_sha256 is not None:
+                print("[pack] supplied recipient digest constraints matched; identity and content approval remain separate")
             return 0
         if args.command == "catalog-build":
             catalog = build_mission_pack_catalog(args.envelopes)
@@ -160,10 +173,13 @@ def _commons(args) -> int:
         if args.command == "catalog-verify":
             path = Path(args.catalog)
             payload = read_mission_pack_catalog(path)
-            errors = verify_mission_pack_catalog(payload, path.parent)
+            errors = verify_mission_pack_catalog(payload, path.parent, expected_catalog_sha256=args.expected_catalog_sha256,
+                                                 allowed_public_key_sha256s=args.allow_public_key_sha256)
             if errors:
                 raise ValueError("; ".join(errors))
             print(f"[pack] verified catalog {path}; content review remains separate")
+            if args.expected_catalog_sha256 is not None or args.allow_public_key_sha256 is not None:
+                print("[pack] supplied recipient digest constraints matched; identity and content approval remain separate")
             return 0
     except (OSError, RuntimeError, TypeError, ValueError, json.JSONDecodeError) as exc:
         print(f"[pack] commons failed: {exc}", file=sys.stderr)

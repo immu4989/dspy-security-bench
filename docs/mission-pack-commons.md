@@ -32,6 +32,63 @@ normal key-management controls and never commit it. The envelope embeds the
 validated data-only pack, public key, signature, signer label, protocol digest,
 and its own canonical digest, so offline verification needs no key server.
 
+## Recipient-controlled key and content expectations
+
+The default verifier establishes a cryptographic relationship to the embedded key,
+not whether that is the key your organization intended to accept. On main, optional
+recipient constraints make those expectations executable without changing the
+envelope or catalog format:
+
+```bash
+# Obtain this public PEM through your independently governed publisher-key process.
+dspy-security-bench pack key-fingerprint reviewed-publisher-public.pem
+
+# Set these variables from reviewed configuration, NOT from the downloaded envelope.
+dspy-security-bench pack verify-signature incoming.signed.json \
+  --expected-public-key-sha256 "$REVIEWED_KEY_SHA256" \
+  --expected-payload-sha256 "$REVIEWED_PACK_SHA256"
+
+dspy-security-bench pack catalog-verify incoming-catalog.json \
+  --expected-catalog-sha256 "$REVIEWED_CATALOG_SHA256" \
+  --allow-public-key-sha256 "$REVIEWED_KEY_SHA256"
+```
+
+`key-fingerprint` prints only the lowercase SHA-256 of canonical Ed25519 **DER
+SubjectPublicKeyInfo**, not the hash of PEM text, a raw 32-byte public key, a
+certificate, or a file. It captures one ordinary non-symlink PEM file within
+16 KiB, rejects private/wrong-algorithm keys and multiple PEM blocks, and does
+not register the key as trusted. Whitespace/line-ending changes to the public
+PEM do not change this key-material fingerprint. Independent acquisition is an
+owner responsibility: copying the embedded fingerprint from an untrusted artifact
+back into `--expected-public-key-sha256` provides no independent assurance.
+
+The payload pin is the canonical MissionPack protocol digest. The catalog pin is
+its canonical `catalog_sha256`, **not a hash of the raw JSON file**. Formatting
+changes alone may leave canonical pins unchanged. Every supplied pin must be
+exactly 64 lowercase hexadecimal characters; empty values fail. A mismatch or
+invalid expectation returns CLI exit 2. Successful constrained verification still
+performs all structural, cryptographic, digest, and metadata checks and leaves
+trust/content status unreviewed. Omitting these options retains cryptographic-
+only behavior; the CLI prints a separate confirmation only when supplied
+constraints matched.
+
+For a catalog, repeat `--allow-public-key-sha256` to allow additional keys. The
+entire allowlist and all catalog entries are checked before any referenced
+envelope is opened. The Python API accepts 1–100 distinct digest strings in a
+list, tuple, set, or frozenset (`allowed_public_key_sha256s`); an empty collection
+is an error, not “allow every key.” The optional API parameters are
+`expected_public_key_sha256` / `expected_payload_sha256` for
+`verify_signed_mission_pack`, and `expected_catalog_sha256` /
+`allowed_public_key_sha256s` for `verify_mission_pack_catalog`.
+
+This is a global key allowlist, not per-pack delegation, threshold signing, or
+authenticated human identity. A signer label can change without invalidating the
+signature over the pack. Key pinning alone does not pin content, establish
+freshness, detect revocation, prevent acceptance of old signed content, or prove
+that an allowed key has not been compromised. A pinned catalog binds the expected
+entry/key/content mapping but does not supply expiry or a maintained trust root.
+Govern those concerns separately; this is not a TUF updater or a certification.
+
 ## Build a local catalog
 
 ```bash

@@ -385,3 +385,26 @@ This does not authenticate the catalog publisher or establish agency-approved
 content. Stable parent directories, hostile filesystem writers, output publication,
 independently governed key fingerprints, and domain-owner review remain separate
 responsibilities. Fail-fast errors do not certify that later entries are valid.
+
+## Independent recipient expectations — November 30, 2026
+
+The Commons workflow documented independent key governance but offered no direct
+way for its verifier to enforce a recipient-selected fingerprint. A valid signature
+with the same signer label under a different key remains cryptographically valid;
+that is not evidence it belongs to the intended publisher. [Cryptography's
+Ed25519 API](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/)
+verifies a signature/key relationship. [TUF's overview](https://theupdateframework.io/docs/overview/)
+separates trusted-key metadata, hashes, versions, and expiry in an update system;
+this local workflow should not imply those broader protections from a signature.
+
+Optional independently supplied public-key/payload/catalog pins and a bounded
+global catalog key allowlist now enforce recipient expectations. A public-PEM
+fingerprint utility hashes canonical DER SPKI, and CLI/API tests distinguish a
+wrong but valid signing key, wrong but valid signed content, forged fingerprint
+claims, matching constraints with invalid signatures, empty policies, and
+unauthenticated signer labels. Catalog policy rejection precedes referenced I/O.
+
+This is not a new trust-root lifecycle, TUF client, freshness/revocation service,
+per-pack delegation system, or key-compromise detector. Default calls remain
+cryptographic-only; all outputs remain unreviewed. Domain approval and independent
+acquisition/maintenance of expected values remain explicit owner responsibilities.

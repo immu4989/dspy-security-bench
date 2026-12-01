@@ -19,6 +19,8 @@ CATALOG_TYPE = "dspy-security-bench-mission-pack-commons"
 MAX_ENVELOPE_BYTES = 2_000_000
 MAX_PUBLIC_KEY_BYTES = 1024
 MAX_PRIVATE_KEY_BYTES = 16_384
+MAX_PUBLIC_KEY_FILE_BYTES = 16_384
+MAX_ALLOWED_PUBLIC_KEYS = 100
 MAX_CATALOG_BYTES = 1_000_000
 MAX_CATALOG_ENTRIES = 100
 MAX_CATALOG_ENVELOPE_BYTES = 32_000_000
@@ -166,7 +168,40 @@ def _canonical_base64(value: Any, *, maximum: int, exact: int | None = None) -> 
     return decoded
 
 
-def verify_signed_mission_pack(envelope: Mapping[str, Any]) -> tuple[str, ...]:
+def public_key_fingerprint(path: str | Path) -> str:
+    """Hash canonical Ed25519 DER SPKI from an independently obtained public PEM."""
+    _, public_type, serialization, _ = _crypto()
+    from cryptography.exceptions import UnsupportedAlgorithm
+    try:
+        raw = read_regular_bytes(Path(path), MAX_PUBLIC_KEY_FILE_BYTES)
+        if len(raw) > MAX_PUBLIC_KEY_FILE_BYTES:
+            raise ValueError("public key exceeds byte limit")
+        begin, end = b"-----BEGIN PUBLIC KEY-----", b"-----END PUBLIC KEY-----"
+        if (not raw.strip().startswith(begin) or not raw.strip().endswith(end)
+                or raw.count(begin) != 1 or raw.count(end) != 1):
+            raise ValueError("one public PEM block is required")
+        public = serialization.load_pem_public_key(raw)
+        if not isinstance(public, public_type):
+            raise ValueError("public key is not Ed25519")
+        der = public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    except (OSError, TypeError, ValueError, UnsupportedAlgorithm):
+        raise ValueError("could not fingerprint bounded ordinary-file Ed25519 public key") from None
+    return hashlib.sha256(der).hexdigest()
+
+
+def _expected_digest(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def verify_signed_mission_pack(
+    envelope: Mapping[str, Any], *, expected_public_key_sha256: str | None = None,
+    expected_payload_sha256: str | None = None,
+) -> tuple[str, ...]:
+    # Expectations must come from recipient-controlled configuration, not from
+    # the envelope being checked. Matching them never substitutes for crypto.
+    for label, expected in (("public key", expected_public_key_sha256), ("payload", expected_payload_sha256)):
+        if expected is not None and not _expected_digest(expected):
+            return (f"expected MissionPack {label} digest must be lowercase SHA-256",)
     # Never hash or dispatch a caller-controlled payload before bounded shape
     # checks. In particular, a string payload is not a filename to be loaded.
     try:
@@ -249,6 +284,10 @@ def verify_signed_mission_pack(envelope: Mapping[str, Any]) -> tuple[str, ...]:
         actual = None
     if claimed != actual:
         errors.append("envelope_sha256 does not match canonical envelope content")
+    if expected_public_key_sha256 is not None and expected_public_key_sha256 != envelope.get("public_key_sha256"):
+        errors.append("MissionPack public key does not match recipient expectation")
+    if expected_payload_sha256 is not None and expected_payload_sha256 != envelope.get("payload_sha256"):
+        errors.append("MissionPack payload does not match recipient expectation")
     return tuple(dict.fromkeys(errors))
 
 
@@ -295,12 +334,32 @@ def build_mission_pack_catalog(envelope_paths: list[str | Path]) -> dict[str, An
     return _admit_catalog(catalog)
 
 
-def verify_mission_pack_catalog(catalog: Mapping[str, Any], root: str | Path) -> tuple[str, ...]:
+def verify_mission_pack_catalog(
+    catalog: Mapping[str, Any], root: str | Path, *, expected_catalog_sha256: str | None = None,
+    allowed_public_key_sha256s: list[str] | tuple[str, ...] | set[str] | frozenset[str] | None = None,
+) -> tuple[str, ...]:
     """Fail closed before traversal, then verify one captured envelope per entry."""
+    if expected_catalog_sha256 is not None and not _expected_digest(expected_catalog_sha256):
+        return ("expected MissionPack catalog digest must be lowercase SHA-256",)
+    allowed = None
+    if allowed_public_key_sha256s is not None:
+        if (not isinstance(allowed_public_key_sha256s, (list, tuple, set, frozenset))
+                or not 1 <= len(allowed_public_key_sha256s) <= MAX_ALLOWED_PUBLIC_KEYS
+                or any(not _expected_digest(value) for value in allowed_public_key_sha256s)):
+            return ("recipient public-key allowlist must contain 1 to 100 lowercase SHA-256 digests",)
+        allowed = frozenset(allowed_public_key_sha256s)
+        if len(allowed) != len(allowed_public_key_sha256s):
+            return ("recipient public-key allowlist contains duplicate digests",)
     try:
         catalog = _admit_catalog(catalog)
     except ValueError as exc:
         return (str(exc),)
+    if expected_catalog_sha256 is not None and expected_catalog_sha256 != catalog["catalog_sha256"]:
+        return ("MissionPack catalog does not match recipient expectation",)
+    if allowed is not None:
+        for index, entry in enumerate(catalog["entries"]):
+            if entry["public_key_sha256"] not in allowed:
+                return (f"catalog entry {index}: public key is not in recipient allowlist",)
     try:
         directory = Path(root)
         check_directory(directory)

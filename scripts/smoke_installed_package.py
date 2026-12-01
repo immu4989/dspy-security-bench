@@ -397,6 +397,12 @@ if sys.argv[1:] == ["--version"]:
     malformed_catalog["catalog_sha256"] = canonical_sha256(malformed_catalog)
     if not verify_mission_pack_catalog(malformed_catalog, pathlib.Path.cwd()):
         raise RuntimeError("installed catalog verifier admitted malformed metadata")
+    if verify_mission_pack_catalog({}, pathlib.Path.cwd(), allowed_public_key_sha256s=[]) != (
+            "recipient public-key allowlist must contain 1 to 100 lowercase SHA-256 digests",):
+        raise RuntimeError("installed catalog verifier ignored an empty recipient allowlist")
+    if verify_signed_mission_pack({}, expected_public_key_sha256="not-a-digest") != (
+            "expected MissionPack public key digest must be lowercase SHA-256",):
+        raise RuntimeError("installed envelope verifier ignored an invalid recipient expectation")
     for base, run, verify in (
         (ReferenceIncidentAgent, run_incident_twin, verify_incident_report),
         (ReferenceSourceAgent, lambda agent: run_mission_pack(agent, load_mission_pack("source-twin")), verify_mission_report),

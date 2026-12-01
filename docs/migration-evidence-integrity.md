@@ -6,6 +6,14 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Optional recipient constraints:** `pack verify-signature` accepts expected
+canonical public-key and payload digests; `pack catalog-verify` accepts an expected
+canonical catalog digest and repeated allowed-key digests. Existing invocations
+retain cryptographic-only semantics. To adopt the constraints, obtain expectations
+from independent reviewed configuration, not from the incoming artifact. Empty,
+malformed, mismatching, and duplicate allowlist values fail. See the
+[recipient contract and limits](mission-pack-commons.md#recipient-controlled-key-and-content-expectations).
+
 **MissionPack catalogs:** malformed/unbounded metadata, ambiguous JSON, unsafe
 or case-colliding filenames, and oversized collections now fail before traversal.
 Limits are 1 MB for the catalog, 100 entries, 2 MB per envelope, and 32 MB aggregate

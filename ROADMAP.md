@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Recipients can independently pin expected publisher-key and pack digests,
+  pin catalog identities, and restrict catalog keys before traversal. Public-PEM
+  fingerprinting and mismatch controls make the distinction between signature
+  validity and recipient expectations executable; trust governance remains external.
+
 - Community catalog intake validates all metadata before traversal, bounds total
   envelope bytes, rejects ambiguous/path-dependent inputs, and reuses captured
   envelopes for signature and metadata checks. A portable authoring schema and

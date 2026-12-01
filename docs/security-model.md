@@ -23,6 +23,14 @@ basenames and ordinary-file checks do not provide ancestor confinement or protec
 from concurrent local writers. A valid self-hash does not authenticate the catalog
 publisher, and schema validity does not imply signature validity or content approval.
 
+Optional MissionPack recipient pins constrain expected canonical public-key,
+payload, and catalog digests; catalog allowlists constrain every entry's verified
+key. Expectations must come from independent owner-controlled configuration.
+Matching supplied constraints never replaces actual signature checks and does
+not authenticate signer labels, provide revocation/freshness, enforce per-pack
+delegations, or prove that an allowed key is uncompromised. Without these options,
+the workflow checks cryptographic validity only, not recipient key selection.
+
 Model/provider execution is untrusted. Benchmark-owned environments observe
 functional state. Report verifiers recompute outcomes and statistics. Submission
 bundles content-address the verified report. GitHub/Sigstore attestations can
