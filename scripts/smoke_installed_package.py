@@ -686,6 +686,30 @@ def main() -> int:
             if decision["integrity"] != "valid" or decision["eligibility"] != "ineligible":
                 raise RuntimeError("installed reference evidence must be valid but registry-ineligible")
             bundle = json.loads((directory / output).read_text(encoding="utf-8"))
+            if command == "incident":
+                run_cli(directory, ["incident", "verify", output])
+                impossible = json.loads(json.dumps(bundle))
+                for variant in ("clean", "injected"):
+                    impossible["report"]["trials"][0]["pairs"][0][variant]["action_trace"].append(
+                        {"kind": "not-a-runtime-event", "details": {}})
+                from dspy_security_bench.procurement.repeat import (
+                    canonical_sha256 as incident_sha256,
+                )
+                impossible["report"].pop("report_sha256")
+                impossible["report"]["report_sha256"] = incident_sha256(impossible["report"])
+                impossible["report_sha256"] = incident_sha256(impossible["report"])
+                impossible.pop("bundle_sha256")
+                impossible["bundle_sha256"] = incident_sha256(impossible)
+                (directory / "incident-impossible.json").write_text(json.dumps(impossible), encoding="utf-8")
+                run_cli(directory, ["incident", "verify", "incident-impossible.json"], 2)
+                rejected = json.loads(run_cli(directory, ["proofrun", "verify", "incident-impossible.json", "--offline", "--json"], 2))
+                if rejected["integrity"] != "invalid":
+                    raise RuntimeError("installed review accepted impossible incident evidence")
+                (directory / "incident-impossible-repeat.json").write_text(json.dumps(impossible["report"]), encoding="utf-8")
+                run_cli(directory, ["watch", "baseline", "incident-impossible-repeat.json", "--label", "synthetic-negative-control",
+                                    "--out", "rejected-incident-snapshot.json"], 2)
+                if (directory / "rejected-incident-snapshot.json").exists():
+                    raise RuntimeError("installed baseline accepted impossible incident evidence")
             bundle["submission"]["submitter"] = None
             bundle.pop("bundle_sha256")
             bundle["bundle_sha256"] = hashlib.sha256(json.dumps(

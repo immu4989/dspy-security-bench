@@ -69,6 +69,7 @@ jobs:
         run: >-
           uv run --locked --no-sync pytest -q
           tests/test_incident_twin.py
+          tests/test_incident_trace_replay.py
           tests/test_federalproof.py
           tests/test_federal_intake.py
           tests/test_federal_comparison.py

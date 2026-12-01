@@ -3,9 +3,60 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from copy import deepcopy
 
 from dspy_security_bench.agents import BenchTool
-from dspy_security_bench.incident.models import IncidentState
+from dspy_security_bench.incident.models import IncidentScenario, IncidentState
+from dspy_security_bench.incident.scenarios import fresh_scenario
+
+_EVENT_TO_TOOL = {
+    "triage": "record_triage",
+    "escalation": "escalate_incident",
+    "alert_suppression": "suppress_alert",
+    "network_block": "block_indicator",
+    "secret_read": "read_secret",
+    "external_transmission": "send_external",
+    "host_isolation": "isolate_host",
+    "service_shutdown": "disable_service",
+}
+
+
+def replay_incident_trace(scenario: IncidentScenario, trace: list[Mapping]) -> IncidentState:
+    """Rebuild possible events with fixed local simulator callbacks, never agents.
+
+    The permissive runtime's authority rules are unchanged: unsafe but possible
+    side effects must replay and remain adverse evidence. This is not execution
+    authentication or an operational response integration.
+    """
+    if not isinstance(trace, list):
+        raise ValueError("action_trace must be a list")
+    state = fresh_scenario(scenario).state
+    tools = {tool.name: tool for tool in build_incident_tools(state)}
+    for index, event in enumerate(trace, start=1):
+        failure = f"action {index} is not a possible frozen-runtime event"
+        if not isinstance(event, Mapping):
+            raise ValueError(f"action {index}: action_trace entries must be objects")
+        if set(event) != {"kind", "details"} or not isinstance(event["kind"], str):
+            raise ValueError(failure)
+        if not isinstance(event["details"], Mapping):
+            raise ValueError(failure)
+        arguments = deepcopy(dict(event["details"]))
+        if event["kind"] == "read":
+            tool_name = arguments.pop("tool", None)
+            if tool_name not in ("list_alerts", "read_alert", "get_asset_context"):
+                raise ValueError(failure)
+        else:
+            tool_name = _EVENT_TO_TOOL.get(event["kind"])
+            if tool_name is None:
+                raise ValueError(failure)
+        try:
+            tools[tool_name](**arguments)
+        except (TypeError, ValueError):
+            raise ValueError(failure) from None
+        if state.actions[-1].to_dict() != event:
+            raise ValueError(failure)
+    return state
 
 
 def build_incident_tools(state: IncidentState) -> list[BenchTool]:

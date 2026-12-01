@@ -80,7 +80,12 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 162
+    assert len(calls) == 166
+    assert (["incident", "verify", "incident-bundle.json"], 0) in calls
+    assert (["incident", "verify", "incident-impossible.json"], 2) in calls
+    assert (["proofrun", "verify", "incident-impossible.json", "--offline", "--json"], 2) in calls
+    assert (["watch", "baseline", "incident-impossible-repeat.json", "--label", "synthetic-negative-control",
+             "--out", "rejected-incident-snapshot.json"], 2) in calls
     for name in ("impossible-payment-single.json", "impossible-payment-repeat.json"):
         assert (["pack", "verify", name], 2) in calls
     assert any(args[:3] == ["pack", "bundle", "impossible-payment-repeat.json"] and expected == 2

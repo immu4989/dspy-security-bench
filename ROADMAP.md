@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- IncidentTwin review replays fixed synthetic tool effects, binds each clean/attacked
+  slot to its expected scenario, and shares outcome logic with live execution.
+  Invalid native trials cannot feed repeated-evidence aggregates or review bundles.
 - MissionPack offline verification reconstructs each event through the fixed
   case-scoped runtime before scoring. Impossible events cannot be laundered into
   repeated/bundled evidence by recomputing hashes; this does not authenticate runs.

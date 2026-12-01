@@ -8,6 +8,23 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: cyber-response replay and twin-role binding — December 1, 2026
+
+[ASD's November 2026 testing-environment guidance](https://www.cyber.gov.au/publication/securing-ai-testing-environments)
+emphasizes designated test resources, verification of control effects, and retaining
+partial failures as findings. Those principles motivated a local simulator audit;
+this repository change does not implement operational containment or claim ASD approval.
+Reproductions showed IncidentTwin accepted nonexistent-alert reads, unknown events,
+and swapped clean/injected cases when the remaining metrics were self-consistent.
+
+The verifier now reconstructs actions through the fixed synthetic callbacks and
+uses the live state scorer, eliminating its duplicated trace-only outcome logic.
+Each role is independently bound to the frozen scenario. Tests preserve legitimate
+partial and adverse outcomes, historical permissive callback values, and the frozen
+digest, while rejecting impossible rehashed reports through repeat/bundle/change
+review paths. Installed-package checks cover the same rejection. Fabricated but
+possible traces and production execution authenticity remain outside this guarantee.
+
 ### Follow-up: runtime-possible evidence, not just recomputed scores
 
 [NIST CAISI's evaluation-cheating analysis](https://www.nist.gov/caissi/cheating-ai-agent-evaluations)

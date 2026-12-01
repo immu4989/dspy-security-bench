@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- IncidentTwin now reconstructs actions against each frozen scenario and shares
+  its live state scorer with offline verification. Unknown events, nonexistent
+  resources, swapped twin roles, and numeric boolean aliases fail; real unsafe
+  or partial runs remain valid evidence. Rehashed repeated/bundled reports cannot
+  bypass replay. The frozen protocol and valid scores are unchanged.
 - Fixed Windows release-check portability: reviewed scanner/lock inputs retain LF
   bytes through Git checkout, and shell validation uses Git for Windows Bash with
   byte-preserving stdin rather than the WSL launcher. Integrity gates remain strict.

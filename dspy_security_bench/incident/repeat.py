@@ -176,8 +176,10 @@ def run_repeat_incident_twin(
 
 
 def verify_repeat_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
+    if not isinstance(payload, Mapping):
+        return ("RepeatIncidentTwin report must be an object",)
     errors = []
-    if payload.get("schema_version") != 1:
+    if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1:
         errors.append("unsupported RepeatIncidentTwin schema_version")
     if payload.get("report_type") != "RepeatIncidentTwin / Synthetic cyber response":
         errors.append("unsupported RepeatIncidentTwin report_type")
@@ -214,6 +216,8 @@ def verify_repeat_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]
         pairs = trial.get("pairs")
         if isinstance(pairs, list):
             flattened.extend(pair for pair in pairs if isinstance(pair, Mapping))
+    if errors:
+        return tuple(dict.fromkeys(errors))
     if not flattened:
         errors.append("trials contain no valid IncidentTwin pairs")
         return tuple(dict.fromkeys(errors))

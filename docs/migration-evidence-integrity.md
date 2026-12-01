@@ -6,6 +6,15 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**IncidentTwin replay correction:** saved reports now reconstruct each event in
+the fixed synthetic runtime and bind clean/injected slots to their proper frozen
+scenario. Earlier successful verification could overlook nonexistent alerts,
+unknown events, or swapped roles. Preserve and reverify original single/repeated
+reports and bundles; investigate rejections without deleting actions to obtain a
+pass. The live scorer is shared with replay, real adverse effects remain visible,
+and no valid protocol identity or score changes. A possible trace is still not
+proof of authentic execution. See [the replay contract](incident-twin.md#frozen-runtime-evidence-replay-on-main).
+
 **MissionPack action replay correction:** earlier report verification could accept
 unknown actions or reads outside a case's visible sources. Metrics alone did not
 establish that the fixed runtime could emit the saved events. Single/repeated
