@@ -74,6 +74,7 @@ jobs:
           tests/test_federal_comparison.py
           tests/test_procurement_admission.py
           tests/test_site_evidence_context.py
+          tests/test_continuous_repeated.py
           tests/test_federal_export.py
           tests/test_federal_profile_intake.py
           tests/test_federal_review.py

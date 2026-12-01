@@ -80,7 +80,13 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 140
+    assert len(calls) == 144
+    assert (["watch", "baseline", "control-repeat.json", "--label", "synthetic-policy-baseline",
+             "--out", "repeat-snapshot.json"], 0) in calls
+    assert (["watch", "verify", "repeat-snapshot.json", "--evidence", "control-repeat.json"], 0) in calls
+    assert (["watch", "compare", "repeat-snapshot.json", "repeat-snapshot.json",
+             "--out", "repeat-drift.json"], 0) in calls
+    assert (["watch", "verify", "repeat-drift.json"], 0) in calls
     assert (["pack", "verify-signature", "empty-signature.json"], 2) in calls
     assert any(args[:2] == ["federal", "profile-validate"] and "--json" in args and expected == 0
                for args, expected in calls)

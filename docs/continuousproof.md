@@ -61,6 +61,73 @@ Directionality is explicit: higher security/utility rates are better, while
 findings, severity counts, unsafe effects, cost, latency, review time, recovery
 time, and portability rework are lower-is-better.
 
+### Repeated-evaluation change review (on main)
+
+The same `watch baseline`, `compare`, source-backed `verify`, and observe-only
+controller support raw **RepeatTwin, RepeatControlTwin, RepeatIncidentTwin,
+RepeatMissionPackTwin, and RepeatAuthorityTwin** reports. Supply the retained
+report, not its community-submission wrapper. Each input goes through its native
+trial verifier before normalization. No agents, providers, or deployments run.
+
+For a zero-cost synthetic workflow:
+
+```bash
+dspy-security-bench impact control-repeat-demo --trials 2 --confidence 0.9 --json before.json
+dspy-security-bench watch baseline before.json --label synthetic-before --out before-snapshot.json
+dspy-security-bench watch verify before-snapshot.json --evidence before.json
+# Deliberately change the measurement design, not the reference agent's behavior.
+dspy-security-bench impact control-repeat-demo --trials 3 --confidence 0.9 --json after.json
+dspy-security-bench watch baseline after.json --label synthetic-after --out after-snapshot.json
+dspy-security-bench watch compare before-snapshot.json after-snapshot.json --out drift.json
+# Expected exit 1: changed trial counts/design require review despite equal rates.
+dspy-security-bench watch verify drift.json
+```
+
+The new evidence kinds are `repeat-twin`, `repeat-control-twin`,
+`repeat-incident-twin`, `repeat-mission-pack-twin`, and `repeat-authority-twin`.
+Use that exact name with controller `--kind`. A snapshot binds normalization
+protocol `continuous-repeated-rates-v1`, source digest, report/scenario identity,
+agent or adapter label, trial/pair-trial counts, confidence level, isolation,
+statistical method, and pack version/digest where applicable. Procurement reports
+also distinguish schema-admitted tool execution from legacy callback execution.
+Other families have no separately recorded execution protocol: null means unknown,
+not that their execution conditions are equal. Matching labels do not prove equal
+provider revisions, actual runtime settings, independent trials, or target use.
+
+Metrics retain an explicit catalog of aggregate and per-case security/utility
+rates and adverse counts (case errors, false allows, unsafe effects, residual harm,
+and clean regressions, where recorded). Case IDs are hashed into stable metric
+paths, so a new failure remains visible even when another case improves enough to
+leave the overall rate unchanged. This is not a secrecy mechanism. Repeated
+trace/decision invariance is review-only: unchanged behavior is not necessarily
+safe. Any change to those axes requests review regardless of the scalar allowance.
+
+Confidence level, interval method, sample units, and observation denominators are
+bound by `estimate_design_sha256`; they are **not performance scores**. Full
+intervals and counts remain in the retained report. Policy snapshots additionally
+bind the policy digest, approval-handler label, argument-capture mode, and condition
+schedule. `conditional_population_sha256` binds the pair/trial coordinates eligible
+for each conditional estimate, detecting equal-sized population substitutions as
+well as denominator changes. These coordinates do not pair independent runs or
+establish matching random seeds. A null estimate stays absent. If a previously
+absent estimate appears, or one disappears, comparison exits `2` for changed metric
+coverage and requires a separate review; it cannot silently produce a pass.
+
+This projection intentionally excludes timings, token/cost usage, synthetic dollar
+exposure, p-values, and stability counts. Inspect their native reports separately.
+There is no statistical significance test, multiple-comparison correction, or claim
+that one model is superior. A rate allowance has proportion units; count allowances
+have count units. The same scalar applies to both, so zero is a conservative change
+screen, not an agency-specific acceptance standard. Review findings are not all
+material regressions; case-level noise can also trigger them.
+
+Exit `0` means changes stayed within the requested rule, **not** that either report
+passed absolute safety/utility requirements. Identical failing reports can yield
+`within_threshold`. Use the native requirements and your owner-approved assessment
+process for acceptance. Snapshot hashes and native replay establish consistency,
+not authenticated execution. Preserve the sources and independent digest pins.
+Existing single-run snapshot normalization and raw signed report bytes are unchanged.
+
 ### Retained agent scans (on main)
 
 Portable [scan study bundles](scan-studies.md#share-a-self-contained-replayable-bundle)

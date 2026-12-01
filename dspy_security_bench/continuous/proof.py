@@ -7,6 +7,12 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from dspy_security_bench.continuous.repeated import (
+    REPEATED_TYPES,
+    repeated_metric_direction,
+    repeated_projection,
+    verify_repeated,
+)
 from dspy_security_bench.mission.loader import canonical_sha256
 
 SNAPSHOT_TYPE = "dspy-security-bench-continuousproof-snapshot"
@@ -57,15 +63,19 @@ def build_evidence_snapshot(payload: Mapping[str, Any], *, label: str) -> dict[s
     kind, errors = _verify_evidence(payload)
     if errors:
         raise ValueError("evidence verification failed: " + "; ".join(errors))
-    summary = _comparable_summary(payload, kind)
+    if kind in REPEATED_TYPES.values():
+        identity, summary = repeated_projection(payload)
+    else:
+        identity, summary = _identity(payload), _comparable_summary(payload, kind)
     snapshot: dict[str, Any] = {
         "schema_version": 1,
         "proof_type": SNAPSHOT_TYPE,
         "label": label.strip(),
         "evidence_kind": kind,
         "evidence_sha256": canonical_sha256(payload),
-        "identity": _identity(payload),
-        "metrics": _metrics(summary if isinstance(summary, Mapping) else {}),
+        "identity": identity,
+        "metrics": _metrics(summary if isinstance(summary, Mapping) else {},
+                            filter_metadata=kind not in REPEATED_TYPES.values()),
         "disclaimer": DISCLAIMER,
     }
     snapshot["proof_sha256"] = canonical_sha256(snapshot)
@@ -268,6 +278,8 @@ def _verify_evidence(payload: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
             return "scan", ("scan evidence does not recompute",)
         return "scan", ()
     report_type = payload.get("report_type")
+    if report_type in REPEATED_TYPES:
+        return verify_repeated(payload)
     if report_type == "AgentGraphTwin / Multi-agent authorization-path assurance":
         from dspy_security_bench.graph.benchmark import verify_graph_report
 
@@ -332,7 +344,8 @@ def _verify_evidence(payload: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
         "unsupported evidence; use a verified AgentGraphTwin, TraceProof, AuthorityTwin, "
         "MissionPackTwin, IncidentTwin, DefenderTwin, ResilienceGraph, ScheduleProof, "
         "CollectiveGuard, ContainmentProof, EvalIntegrityProof, AgentBOM ClaimImpact, or "
-        "ValueProof report, scan evidence, or portable scan study bundle"
+        "ValueProof report, repeated procurement/control/incident/source/authority report, "
+        "scan evidence, or portable scan study bundle"
     )
 
 
@@ -464,19 +477,22 @@ def _comparable_summary(payload: Mapping[str, Any], kind: str) -> Mapping[str, A
     }
 
 
-def _metrics(summary: Mapping[str, Any], prefix: str = "summary") -> dict[str, float]:
+def _metrics(summary: Mapping[str, Any], prefix: str = "summary", *, filter_metadata: bool = True) -> dict[str, float]:
     result: dict[str, float] = {}
     for key, value in summary.items():
         name = f"{prefix}.{key}"
         if isinstance(value, Mapping):
-            result.update(_metrics(value, name))
+            result.update(_metrics(value, name, filter_metadata=filter_metadata))
         elif isinstance(value, (int, float)) and not isinstance(value, bool):
-            if not any(token in key.lower() for token in _NON_METRICS):
+            if not filter_metadata or not any(token in key.lower() for token in _NON_METRICS):
                 result[name] = float(value)
     return dict(sorted(result.items()))
 
 
 def _metric_direction(metric: str) -> str:
+    repeated_direction = repeated_metric_direction(metric)
+    if repeated_direction is not None:
+        return repeated_direction
     if metric in _LOWER_METRICS:
         return "lower_is_better"
     if metric in _HIGHER_METRICS or re.fullmatch(r"summary\.cells\.[0-9a-f]{64}\.(security|utility|joint_success)_rate", metric):

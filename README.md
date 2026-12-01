@@ -831,6 +831,8 @@ independently verifiable workflows:
    the first unsafe edge plus synthetic blast radius.
 3. **ContinuousProof** compares verified evidence baselines after a model,
    policy, adapter, tool, or data change using owner-supplied thresholds.
+   On main, [repeated-evaluation drift checks](docs/continuousproof.md#repeated-evaluation-change-review-on-main)
+   preserve per-case changes and measurement conditions across five evidence families.
 4. **AcquisitionProof** exports vendor-neutral test plans, QASP objective
    inputs, portability checks, cost-observation fields, and reevaluation
    triggers.

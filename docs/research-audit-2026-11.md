@@ -478,3 +478,23 @@ legacy metadata, conditional denominators, HTML escaping, null/absent metadata,
 and the actual JavaScript renderer. Desktop/mobile checks use clearly labeled
 synthetic layout fixtures, not model-performance evidence. No deployed website or
 archived signed result is changed by this local work.
+
+## Repeated evidence in ongoing change review — November 30, 2026
+
+ContinuousProof accepted single-run incident/source/authority reports but none of
+the five repeated-evaluation formats used in the public evidence directories.
+Adopters therefore could not use their retained repeated reports directly in its
+offline regression/controller workflow. The
+[NIST AI RMF Measure Playbook](https://airc.nist.gov/airmf-resources/playbook/measure/)
+calls for documented measurement procedures, periodic evaluation, and attention to
+localized failures rather than relying only on averages. The playbook is guidance,
+not endorsement of this implementation or a government acceptance criterion.
+
+The new normalization replays native evidence and explicitly selects aggregate
+and per-case rates/adverse counts. It binds design and conditional population
+identity instead of treating confidence, sample counts, or p-values as performance
+scores. Native synthetic controls demonstrate a new case failure with unchanged
+aggregate resistance and a changed conditional population with unchanged sizes and
+rates. Both require review. Missing conditional estimates stay missing. This is a
+descriptive change screen: no statistical superiority, production-monitoring, or
+deployment-approval claim is made. Existing single-run normalization remains intact.

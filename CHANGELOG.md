@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- ContinuousProof now natively replays all five repeated evidence families and
+  compares aggregate and per-case rates. Measurement-design changes, legacy
+  execution scope, policy changes, and substituted conditional populations require
+  review. Missing conditional estimates remain absent, not zero or passing scores.
+  Existing single-run normalization is unchanged; this is not a significance test.
 - Corrected public evidence displays that hard-coded 95% confidence and discarded
   conditional sample counts. Five repeated-execution submission directories now
   preserve interval metadata, expose evaluation context and execution labels, and

@@ -574,6 +574,17 @@ def main() -> int:
         run_cli(directory, ["impact", "control-repeat-demo", "--trials", "2", "--confidence", "0.8",
                             "--json", "control-repeat.json"])
         run_cli(directory, ["impact", "control-repeat-verify", "control-repeat.json"])
+        run_cli(directory, ["watch", "baseline", "control-repeat.json", "--label", "synthetic-policy-baseline",
+                            "--out", "repeat-snapshot.json"])
+        run_cli(directory, ["watch", "verify", "repeat-snapshot.json", "--evidence", "control-repeat.json"])
+        run_cli(directory, ["watch", "compare", "repeat-snapshot.json", "repeat-snapshot.json",
+                            "--out", "repeat-drift.json"])
+        run_cli(directory, ["watch", "verify", "repeat-drift.json"])
+        repeated_snapshot = json.loads((directory / "repeat-snapshot.json").read_text(encoding="utf-8"))
+        if (repeated_snapshot["evidence_kind"] != "repeat-control-twin"
+                or repeated_snapshot["identity"]["confidence_level"] != 0.8
+                or not any(".cases." in metric for metric in repeated_snapshot["metrics"])):
+            raise RuntimeError("installed repeated-evidence normalization lost its measurement context")
         run_cli(directory, ["impact", "control-submit", "control-repeat.json", *submission,
                             "--policy-source", "https://example.com/synthetic-policy",
                             "--out", "control-bundle.json"])

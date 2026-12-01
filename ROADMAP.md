@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Repeated procurement, policy, incident, source, and authority evidence now feeds
+  ContinuousProof's offline drift/controller workflow, including per-case changes
+  and explicit review for measurement or conditional-population changes.
 - Shared evidence preserves its actual confidence/sample metadata and execution
   context, with readable responsive disclosures and non-ranking submission navigation.
 - FederalProof comparison now identifies mismatched or missing recorded evaluation
