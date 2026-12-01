@@ -495,6 +495,16 @@ def main() -> int:
                             "dspy_security_bench.mission.agents:build_bounded_source_reference", "--trials", "2",
                             "--report-out", "payment-repeat.json"])
         run_cli(directory, ["pack", "verify", "payment-repeat.json"])
+        source_args = ["--submitter", "Synthetic smoke tester", "--agent-source", "https://example.org/agent"]
+        run_cli(directory, ["pack", "bundle", "payment-repeat.json", "--out", "payment-bundle.json", *source_args])
+        run_cli(directory, ["pack", "verify", "payment-bundle.json"])
+        raw_payment = (directory / "payment-repeat.json").read_text(encoding="utf-8")
+        (directory / "ambiguous-payment.json").write_text(
+            '{"report_sha256":"conflicting first claim",' + raw_payment.lstrip()[1:], encoding="utf-8")
+        run_cli(directory, ["pack", "verify", "ambiguous-payment.json"], 2)
+        run_cli(directory, ["pack", "bundle", "ambiguous-payment.json", "--out", "rejected-payment.json", *source_args], 2)
+        if (directory / "rejected-payment.json").exists():
+            raise RuntimeError("installed bundle command wrote ambiguous evidence")
         run_cli(directory, ["watch", "baseline", "payment-repeat.json", "--label", "synthetic-payment-review",
                             "--out", "payment-snapshot.json"])
         run_cli(directory, ["watch", "verify", "payment-snapshot.json", "--evidence", "payment-repeat.json"])

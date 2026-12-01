@@ -151,6 +151,24 @@ checks cross-object references and semantic invariants the schema cannot express
 
 ### Bounded pack intake on main
 
+Saved evidence has a separate intake contract: `pack verify` JSON reports/bundles
+and `pack bundle` report inputs use the shared strict JSON reader, capped at
+50,000,000 bytes (plus a one-byte overflow probe). Files are read once; final
+symlinks and non-regular files are refused. Duplicate members, non-finite numbers,
+invalid UTF-8/Unicode scalars, numeric tokens over 128 characters, and nesting
+over 100 levels are rejected before native replay. Roots must be objects.
+Rejected input returns exit code 2; bundling does not create or replace output
+when input validation fails. Malformed native structures also fail closed.
+Ordinary valid evidence formats and their canonical hashes are unchanged.
+
+Parser/file-intake errors omit source values and paths. This is not a redaction
+guarantee for report contents or all native verifier diagnostics. Use stable,
+owner-controlled local files: the reader does not confine parent directories,
+reject hard links, freeze concurrent in-place writes, or bound filesystem latency.
+Successful verification means self-consistent evidence, not authenticated execution,
+production safety, or registry eligibility. Reference bundles can be valid while
+remaining ineligible for the community registry.
+
 Local pack files are read once, with a one-byte overflow probe. Final-component
 symlinks, directories, devices, and named pipes are refused. Packaged resources
 also use bounded reads. JSON files must actually contain JSON; they cannot fall

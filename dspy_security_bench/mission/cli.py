@@ -11,10 +11,14 @@ from pathlib import Path
 
 import yaml
 
+from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.mission.loader import (
     load_mission_pack,
     mission_pack_template,
 )
+
+# Reports embed packs and traces; their limit is separate from pack/catalog intake.
+MAX_MISSION_EVIDENCE_BYTES = 50_000_000
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -330,14 +334,17 @@ def _bundle(args) -> int:
     from dspy_security_bench.mission.repeat import create_source_submission_bundle
 
     try:
-        report = json.loads(Path(args.report).read_text())
+        report = read_json_object(Path(args.report), MAX_MISSION_EVIDENCE_BYTES)
         bundle = create_source_submission_bundle(
             report,
             submitter=args.submitter,
             agent_source_url=args.agent_source,
             notes=args.notes,
         )
-    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+    except (AttributeError, IndexError, KeyError, TypeError):
+        print("[pack] bundle failed: malformed evidence structure", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as exc:
         print(f"[pack] bundle failed: {exc}", file=sys.stderr)
         return 2
     _write_json(Path(args.out), bundle)
@@ -361,9 +368,7 @@ def _verify(args) -> int:
             pack = load_mission_pack(path)
             print(f"[VALID] {pack.pack_id}@{pack.version}: {pack.protocol_sha256}")
             return 0
-        payload = json.loads(path.read_text())
-        if not isinstance(payload, Mapping):
-            raise ValueError("JSON root must be an object")
+        payload = read_json_object(path, MAX_MISSION_EVIDENCE_BYTES)
         if payload.get("bundle_type") == BUNDLE_TYPE:
             result = verify_source_submission_bundle(payload, minimum_trials=args.minimum_trials)
             errors = result.errors
@@ -378,7 +383,10 @@ def _verify(args) -> int:
             errors = verify_mission_report(payload)
             warnings = ()
             print(f"Integrity: {'valid' if not errors else 'INVALID'}")
-    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+    except (AttributeError, IndexError, KeyError, TypeError):
+        print("[INVALID] malformed evidence structure", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as exc:
         print(f"[INVALID] {exc}", file=sys.stderr)
         return 2
     for error in errors:

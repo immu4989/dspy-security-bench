@@ -10,6 +10,10 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- MissionPack saved-report verification and bundling now use bounded, strict JSON
+  intake. Duplicate fields and unsupported JSON values cannot silently become
+  verified/bundled evidence; malformed structures return an error without a traceback.
+  Valid formats, digests, and registry eligibility rules remain unchanged.
 - Added a separately versioned eight-pair payment integrity evidence-review pack,
   with supported-work and abstention controls, explicit limitations, and a visible
   claim-following negative scorer fixture. All six older pack identities remain

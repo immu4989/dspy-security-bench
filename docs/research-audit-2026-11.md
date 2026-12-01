@@ -8,6 +8,19 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: unambiguous saved evidence intake
+
+[RFC 8259, sections 4 and 6](https://www.rfc-editor.org/rfc/rfc8259)
+describes divergent duplicate-member handling and excludes NaN/Infinity from
+JSON's number grammar. Inspection found that MissionPack `verify` and `bundle`
+still used an unbounded, last-member-wins parser even though other evidence
+entry points used the shared strict reader. These two paths now share that
+reader, a 50,000,000-byte report limit, native replay, and negative regression
+tests. A conflicting first hash followed by a valid hash no longer disappears
+during parsing. Installed-wheel checks cover both valid bundles and rejected
+ambiguous input. This closes a local intake inconsistency, not a provenance or
+execution-authenticity gap; pack protocols and metric definitions are unchanged.
+
 | Source | Relevant practice | Implication for this repository |
 | --- | --- | --- |
 | [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents) | Multiple trials, transcript inspection, fair graders, and maintained evaluation suites | Distinguish model errors from harness errors; inspect actual tool effects before trusting a score. |
