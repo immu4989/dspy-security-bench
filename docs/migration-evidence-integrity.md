@@ -209,6 +209,12 @@ upgrade. Current terminal and SARIF output also exposes it.
 
 ### Retained evidence checks
 
+Public repeated-execution directories no longer rank unlike submissions by score.
+Regenerate website projections/control cards to expose retained confidence/sample
+metadata and execution scope. Older projections missing interval metadata render as
+unavailable, not 95% by default. Original bundle bytes, scores, and scenario hashes
+remain unchanged. See the [public interpretation limits](control-evidence-registry.md#interpretation-limits).
+
 FederalProof comparisons now emit comparison schema **v2**, with recorded conditions,
 source/pack/profile digests, differences and missing fields, duplicate-source groups,
 and an explicit `deployment_comparability: not_established`. Existing evidence-pack

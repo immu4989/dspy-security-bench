@@ -456,3 +456,25 @@ with changed trial settings, changed missions/thresholds/policies, legacy execut
 labels, unknown metadata, failed outcomes under matching conditions, duplicated
 sources, plan bounds, and source replacement after verification. This is an offline
 review aid, not a model comparison study or government-approved procurement method.
+
+## Public presentation must retain measurement context — November 30, 2026
+
+The website's interval projection retained only rate/lower/upper and rendered a
+hard-coded 95% label. It also sorted independent submissions by confidence bounds
+without showing execution scope. This could misdescribe a valid non-default run
+and encourage comparisons across unlike experiments. The
+[NIST proportion-interval reference](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm)
+makes confidence level and sample size explicit inputs to interval construction;
+they cannot be replaced with a presentation default.
+
+The correction preserves confidence, successes/observations, and sampling unit
+from native-admitted estimates across five evidence families. Context disclosures
+show declared scenario/execution identity, isolation, statistical method, producer
+version, and bundle identity. Alphabetical submission navigation removes a global
+score/tier ranking without changing the separate frozen model leaderboard. A known
+legacy procurement report remains legacy; unrecorded execution scope remains unknown.
+Control SVGs now carry execution labels as well. Tests exercise native 90% runs,
+legacy metadata, conditional denominators, HTML escaping, null/absent metadata,
+and the actual JavaScript renderer. Desktop/mobile checks use clearly labeled
+synthetic layout fixtures, not model-performance evidence. No deployed website or
+archived signed result is changed by this local work.

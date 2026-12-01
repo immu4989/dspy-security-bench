@@ -45,6 +45,10 @@ jobs:
         if: matrix.python-version == '3.12'
         run: uv run --locked --no-sync ruff check dspy_security_bench/ tests/
 
+      - name: Check offline evidence rendering
+        if: matrix.python-version == '3.12'
+        run: node --test tests/site_evidence_render.test.cjs
+
   platform-smoke:
     name: ${{ matrix.os }} smoke
     timeout-minutes: 20
@@ -69,6 +73,7 @@ jobs:
           tests/test_federal_intake.py
           tests/test_federal_comparison.py
           tests/test_procurement_admission.py
+          tests/test_site_evidence_context.py
           tests/test_federal_export.py
           tests/test_federal_profile_intake.py
           tests/test_federal_review.py

@@ -22,6 +22,8 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Shared evidence preserves its actual confidence/sample metadata and execution
+  context, with readable responsive disclosures and non-ranking submission navigation.
 - FederalProof comparison now identifies mismatched or missing recorded evaluation
   conditions and duplicated source evidence, with an optional review gate and
   explicit limits on what matching declarations establish.

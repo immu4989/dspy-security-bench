@@ -1059,6 +1059,12 @@ verification for schema-v2 bundles that claim GitHub provenance. The public
 dashboard labels the evidence tier; it never renders a checksum as an identity
 claim. Valid control evidence does not need a favorable score.
 
+On main, the five repeated-execution submission directories are alphabetical,
+not cross-protocol performance rankings. Displayed intervals retain their actual
+confidence levels, sample counts, and sampling units. Expand a card's evaluation
+context to inspect scenario/execution identity, isolation, and bundle digest before
+comparing results. Matching metadata is not proof of deployment equivalence.
+
 Before submitting:
 
 ```bash

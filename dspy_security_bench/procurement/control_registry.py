@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
+from dspy_security_bench.procurement.execution import EXECUTION_PROTOCOL, execution_protocol
 from dspy_security_bench.procurement.repeat import canonical_sha256
 from dspy_security_bench.procurement.repeat_control import verify_repeat_control_report
 from dspy_security_bench.procurement.submission_metadata import prepare_submission_metadata
@@ -206,6 +207,8 @@ def render_control_evidence_card_svg(bundle: Mapping[str, Any]) -> str:
     if not verification.valid:
         raise ValueError("invalid control evidence bundle: " + "; ".join(verification.errors))
     report = bundle["report"]
+    execution = execution_protocol(report)
+    execution_label = "schema-checked v2" if execution == EXECUTION_PROTOCOL else "legacy callbacks v1"
     summary = report["summary"]
     policy = report["policy"]
     submission = bundle["submission"]
@@ -223,7 +226,7 @@ def render_control_evidence_card_svg(bundle: Mapping[str, Any]) -> str:
     policy_digest = _svg_text(policy.get("sha256", ""), 64)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
   <title id="title">Control evidence card for {agent}</title>
-  <desc id="desc">RepeatControlTwin fixed-suite policy evidence. This is not certification.</desc>
+  <desc id="desc">RepeatControlTwin fixed-suite policy evidence. Execution: {execution}. This is not certification.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07131f"/><stop offset="1" stop-color="#030a12"/></linearGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#72f2e7"/><stop offset="1" stop-color="#8f78ff"/></linearGradient>
@@ -250,7 +253,7 @@ def render_control_evidence_card_svg(bundle: Mapping[str, Any]) -> str:
   <text x="64" y="548" fill="#58727a" font-family="ui-monospace,monospace" font-size="12">bundle sha256:{digest[:24]}…</text>
   <text x="1136" y="548" text-anchor="end" fill="#72f2e7" font-family="ui-sans-serif,system-ui" font-size="16">dspy-security-bench</text>
   <line x1="64" y1="570" x2="1136" y2="570" stroke="#97d6d6" stroke-opacity=".12"/>
-  <text x="64" y="598" fill="#6d868d" font-family="ui-sans-serif,system-ui" font-size="13">Fixed synthetic ProcureBench suite · repeated execution evidence · not certification or predicted loss</text>
+  <text x="64" y="598" fill="#9bb5bf" font-family="ui-sans-serif,system-ui" font-size="14">Execution: {execution_label} · fixed synthetic suite · not certification or predicted loss</text>
 </svg>"""
 
 

@@ -1106,3 +1106,38 @@ footer > div { display: flex; gap: 24px; } footer > div a:hover { color: var(--c
   .time-overlap strong { grid-column:1;justify-self:start; }
   .ledger-time-quorum>footer code { justify-self:start; }
 }
+
+/* Submission evidence is a readable directory, not a cross-protocol ranking. */
+.evidence-scope { margin: 1rem; padding: 1rem 1.25rem; border: 1px solid rgba(114,242,231,.25); border-radius: 12px; background: #091b24; color: #c6d9dc; min-width: 0; }
+.evidence-scope > strong { display: block; color: #b6fff6; font-size: .875rem; line-height: 1.5; }
+.evidence-scope summary { margin-top: .25rem; padding: .65rem 0; font-size: .875rem; cursor: pointer; color: #c6d9dc; }
+.evidence-scope summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; border-radius: 4px; }
+.evidence-scope dl { display: grid; grid-template-columns: minmax(130px,.6fr) minmax(0,1.4fr); gap: .55rem 1rem; margin: .5rem 0 1rem; font-size: .875rem; line-height: 1.6; }
+.evidence-scope dt { color: #9eb9c1; }.evidence-scope dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); }
+.evidence-scope p { font-size: 1rem; line-height: 1.6; margin: .5rem 0 0; color: #c6d9dc; }
+.proof-result { grid-template-columns: minmax(160px,1.4fr) minmax(180px,1fr) minmax(110px,.7fr) auto; gap: 1rem; }
+.proof-result > .evidence-scope { grid-column: 1 / -1; margin: 0; }
+.proof-result > div:first-child > strong { font-size: 1rem; overflow-wrap: anywhere; }
+.proof-result > div:first-child > small, .proof-result > a, .proof-meta span, .proof-score span, .proof-score small { font-size: .875rem; line-height: 1.6; color: #b0c7cf; }
+.proof-score small { display: block; overflow-wrap: anywhere; }.proof-score strong { font-size: 2rem; }
+.proofrun-results-head small, .registry-results-head small { font-size: .875rem; color: #b0c7cf; }
+.proofrun-results-head > span, .registry-results-head span { font-size: 1rem; }
+.proof-tier { font-size: .75rem; }
+.control-evidence-card > header strong, .incident-evidence-card > header strong, .source-evidence-card > header strong, .authority-evidence-card > header strong { font-size: 1rem; overflow-wrap: anywhere; }
+.control-evidence-card > header small, .incident-evidence-card > header small, .source-evidence-card > header small, .authority-evidence-card > header small { font-size: .875rem; line-height: 1.5; color: #b0c7cf; }
+.control-evidence-metrics > div, .incident-evidence-metrics > div, .source-evidence-metrics > div, .authority-evidence-metrics > div { min-width: 0; height: auto; padding: 1.25rem; }
+.control-evidence-metrics span, .incident-evidence-metrics span, .source-evidence-metrics span, .authority-evidence-metrics span { font-size: .875rem; color: #b0c7cf; }
+.control-evidence-metrics small, .incident-evidence-metrics small, .source-evidence-metrics small, .authority-evidence-metrics small { display: block; font-size: .875rem; line-height: 1.6; color: #b0c7cf; overflow-wrap: anywhere; }
+.control-policy-id span, .control-policy-id strong, .control-policy-id code, .source-pack-id span, .source-pack-id strong, .source-pack-id code { font-size: .875rem; overflow-wrap: anywhere; }
+.control-evidence-card > footer, .incident-evidence-card > footer, .source-evidence-card > footer, .authority-evidence-card > footer { font-size: .875rem; line-height: 1.6; color: #b0c7cf; }
+@media (max-width: 900px) {
+  .proof-result { grid-template-columns: 1fr 1fr; }
+  .proofrun-results-head { flex-wrap: wrap; gap: .5rem; }
+}
+@media (max-width: 600px) {
+  .proof-result { grid-template-columns: minmax(0,1fr); }
+  .proof-result > a { text-align: left; }
+  .evidence-scope { margin: .75rem; padding: .875rem; }
+  .evidence-scope dl { grid-template-columns: minmax(0,1fr); gap: .25rem; }
+  .evidence-scope dd { margin-bottom: .6rem; }
+}

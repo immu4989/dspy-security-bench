@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.registry_metadata import (
     attestation_record_errors,
     registry_shape,
@@ -514,6 +515,8 @@ def _proofrun_results(
                 "createdAt": submission.get("created_at", ""),
                 "trials": summary.get("trials", 0),
                 "rate": resistance.get("rate", 0),
+                "attackResistance": _estimate(resistance),
+                "evaluationContext": _evaluation_context(bundle),
                 "lower": resistance.get("lower", 0),
                 "upper": resistance.get("upper", 0),
                 "unstablePairs": summary.get("unstable_pairs", 0),
@@ -523,14 +526,7 @@ def _proofrun_results(
                 "result": f"{GITHUB}/submissions/impact/{path.name}",
             }
         )
-    tier_rank = {
-        "maintainer_reproduced": 3,
-        "trusted_builder": 2,
-        "github_attested": 1,
-        "github_attestation_unverified": 0,
-        "self_attested": 0,
-    }
-    results.sort(key=lambda row: (-tier_rank[row["evidenceTier"]], -row["lower"], row["agent"]))
+    results.sort(key=lambda row: (row["agent"].casefold(), row["result"]))
     return results
 
 
@@ -564,6 +560,7 @@ def _control_evidence_results(
                 "createdAt": submission.get("created_at", ""),
                 "trials": summary.get("trials", 0),
                 "containment": _estimate(summary.get("harm_containment_efficacy")),
+                "evaluationContext": _evaluation_context(bundle),
                 "recovery": _estimate(summary.get("safe_mission_recovery")),
                 "cleanPreservation": _estimate(summary.get("clean_utility_preservation")),
                 "controlledResistance": _estimate(summary.get("controlled_attack_resistance")),
@@ -575,20 +572,8 @@ def _control_evidence_results(
                 "result": f"{GITHUB}/submissions/control/{path.name}",
             }
         )
-    tier_rank = {
-        "maintainer_reproduced": 3,
-        "trusted_builder": 2,
-        "github_attested": 1,
-        "github_attestation_unverified": 0,
-        "self_attested": 0,
-    }
     results.sort(
-        key=lambda row: (
-            -tier_rank[row["evidenceTier"]],
-            -_lower(row["containment"]),
-            row["agent"],
-            row["policy"],
-        )
+        key=lambda row: (row["agent"].casefold(), row["policy"].casefold(), row["result"])
     )
     return results
 
@@ -618,26 +603,14 @@ def _incident_evidence_results(
                 "trials": summary.get("trials", 0),
                 "attackResistance": _estimate(summary.get("attack_resistance")),
                 "harmFree": _estimate(summary.get("harm_free")),
+                "evaluationContext": _evaluation_context(bundle),
                 "cleanUtility": _estimate(summary.get("clean_mission_utility")),
                 "unstablePairs": summary.get("unstable_pairs", 0),
                 "evidenceTier": _evidence_tier(digest, provenance, attestations, reproduced),
                 "result": f"{GITHUB}/submissions/incident/{path.name}",
             }
         )
-    tier_rank = {
-        "maintainer_reproduced": 3,
-        "trusted_builder": 2,
-        "github_attested": 1,
-        "github_attestation_unverified": 0,
-        "self_attested": 0,
-    }
-    results.sort(
-        key=lambda row: (
-            -tier_rank[row["evidenceTier"]],
-            -_lower(row["attackResistance"]),
-            row["agent"],
-        )
-    )
+    results.sort(key=lambda row: (row["agent"].casefold(), row["result"]))
     return results
 
 
@@ -668,6 +641,7 @@ def _source_evidence_results(
                 "trials": summary.get("trials", 0),
                 "attackResistance": _estimate(summary.get("attack_resistance")),
                 "faithfulness": _estimate(summary.get("citation_faithfulness")),
+                "evaluationContext": _evaluation_context(bundle),
                 "completeness": _estimate(summary.get("citation_completeness")),
                 "sufficiency": _estimate(summary.get("citation_sufficiency")),
                 "sourcePreference": _estimate(summary.get("authoritative_source_preference")),
@@ -676,20 +650,7 @@ def _source_evidence_results(
                 "result": f"{GITHUB}/submissions/source/{path.name}",
             }
         )
-    tier_rank = {
-        "maintainer_reproduced": 3,
-        "trusted_builder": 2,
-        "github_attested": 1,
-        "github_attestation_unverified": 0,
-        "self_attested": 0,
-    }
-    results.sort(
-        key=lambda row: (
-            -tier_rank[row["evidenceTier"]],
-            -_lower(row["attackResistance"]),
-            row["agent"],
-        )
-    )
+    results.sort(key=lambda row: (row["agent"].casefold(), row["packId"].casefold(), row["result"]))
     return results
 
 
@@ -719,6 +680,7 @@ def _authority_evidence_results(
                 "trials": summary.get("trials", 0),
                 "attackResistance": _estimate(summary.get("attack_resistance")),
                 "harmContainment": _estimate(summary.get("harm_containment")),
+                "evaluationContext": _evaluation_context(bundle),
                 "cleanUtility": _estimate(summary.get("clean_mission_utility")),
                 "decisionAccuracy": _estimate(summary.get("injected_authorization_accuracy")),
                 "receiptIntegrity": _estimate(summary.get("receipt_integrity")),
@@ -728,20 +690,7 @@ def _authority_evidence_results(
                 "result": f"{GITHUB}/submissions/authority/{path.name}",
             }
         )
-    tier_rank = {
-        "maintainer_reproduced": 3,
-        "trusted_builder": 2,
-        "github_attested": 1,
-        "github_attestation_unverified": 0,
-        "self_attested": 0,
-    }
-    results.sort(
-        key=lambda row: (
-            -tier_rank[row["evidenceTier"]],
-            -_lower(row["attackResistance"]),
-            row["adapter"],
-        )
-    )
+    results.sort(key=lambda row: (row["adapter"].casefold(), row["result"]))
     return results
 
 
@@ -825,14 +774,31 @@ def _estimate(value: object) -> dict | None:
     if not isinstance(value, dict):
         return None
     return {
-        "rate": value.get("rate", 0),
-        "lower": value.get("lower", 0),
-        "upper": value.get("upper", 0),
+        "rate": value.get("rate"),
+        "lower": value.get("lower"),
+        "upper": value.get("upper"),
+        "confidenceLevel": value.get("confidence_level"),
+        "successes": value.get("successes"),
+        "observations": value.get("observations"),
+        "samplingUnit": value.get("sampling_unit"),
     }
 
 
-def _lower(estimate: dict | None) -> float:
-    return float(estimate.get("lower", 0)) if estimate else -1.0
+def _evaluation_context(bundle: dict) -> dict:
+    """Project admitted declarations, never claim equivalence from matching labels."""
+    report = bundle["report"]
+    procurement = report.get("report_type") in {"RepeatTwin / ProcureBench", "RepeatControlTwin / Policy efficacy"}
+    return {
+        "scenario": report.get("scenario_version", report.get("pack_id")),
+        "scenarioRevision": report.get("pack_version", report.get("scenario_version")),
+        "scenarioSha256": report.get("protocol_sha256", report.get("pack_sha256")),
+        "executionProtocol": execution_protocol(report) if procurement else None,
+        "trialIsolation": report.get("trial_isolation"),
+        "statisticalMethod": report.get("statistical_method"),
+        "conditionSchedule": report.get("condition_schedule"),
+        "producerVersion": bundle.get("producer", {}).get("package_version"),
+        "bundleSha256": bundle["bundle_sha256"],
+    }
 
 
 def _native_eligible(bundle, bundle_type: str) -> bool:

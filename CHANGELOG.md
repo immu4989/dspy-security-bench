@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Corrected public evidence displays that hard-coded 95% confidence and discarded
+  conditional sample counts. Five repeated-execution submission directories now
+  preserve interval metadata, expose evaluation context and execution labels, and
+  use alphabetical navigation instead of cross-protocol score ranking. Control
+  SVGs also identify execution scope. Raw results and signed evidence are unchanged.
 - FederalProof comparison schema v2 now exposes recorded-condition differences,
   missing scope, duplicate source evidence, and verified pack/profile/source identity.
   An opt-in matching-conditions gate supports automated reviews without treating

@@ -581,6 +581,8 @@ def main() -> int:
         card = (directory / "control-card.svg").read_text(encoding="utf-8")
         if card.count("80% Wilson") != 3 or "95% Wilson" in card:
             raise RuntimeError("installed card does not display its retained confidence level")
+        if "Execution: schema-checked v2" not in card or "procurement-schema-admitted-callbacks-v2" not in card:
+            raise RuntimeError("installed card omitted its execution scope")
         control = json.loads((directory / "control.json").read_text(encoding="utf-8"))
         control["pairs"][0]["policy_events"][0]["index"] = False
         control.pop("report_sha256")

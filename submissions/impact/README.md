@@ -7,6 +7,10 @@ statistics and rejects modified or underpowered bundles without making a model
 call. Eligible bundles must also record a fresh agent instance for every case,
 which the CLI does automatically from the supplied zero-argument factory.
 
+The public submission directory is alphabetical, not a performance ranking.
+Cards expose retained confidence/sample metadata and declared evaluation context;
+legacy execution labels are not silently upgraded to current ones.
+
 ## Submit a result
 
 ```bash

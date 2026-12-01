@@ -142,8 +142,9 @@ The public dashboard only compares bundles that pass all of these checks:
 
 There is deliberately no score threshold. A policy that contains 20% of harms,
 recovers no missions, or damages clean utility can still be valid registry
-evidence. The dashboard sorts by verified chain of custody first and a metric
-lower bound second; that ordering is navigation, not an endorsement.
+evidence. On main, the public submission directories are alphabetical by agent
+(then policy/pack where applicable), not ordered by score or evidence tier.
+Provenance badges remain visible without turning unlike experiments into a ranking.
 
 Use only synthetic data. Never submit credentials, customer records, restricted
 acquisition information, private prompts, or production tool output.
@@ -193,6 +194,22 @@ each verified estimate and its conditional success/observation counts. Earlier
 cards incorrectly printed “95%” even for non-default confidence levels; regenerate
 those SVGs from the original valid bundles. The interval endpoints and underlying
 evidence are unchanged. No eligible observations remains `N/A`, not a zero rate.
+
+The website now preserves those same confidence, success/observation-count, and
+sampling-unit fields for ImpactTwin, ControlTwin, IncidentTwin, MissionPack, and
+AuthorityTwin submissions. An older cached projection without these fields displays
+metadata as unavailable instead of inventing a 95% interval. Static reference-demo
+illustrations still use their actual default 95% confidence level.
+
+Every displayed submission includes expandable evaluation context: scenario digest,
+declared execution protocol, isolation, statistical method, applicable condition
+schedule, declared producer version, and full bundle digest. Procurement legacy
+reports remain labeled as legacy; other families without a separately recorded
+execution version say so. Control SVG cards carry the execution label too. These
+labels describe retained declarations, not independently observed runtime behavior.
+Matching labels do not prove comparable deployments or independent executions.
+Preserve original evidence and regenerate affected displays; no raw results,
+frozen scenario identities, or signed bundle bytes are rewritten by this correction.
 
 Offline bundle CLI checks print `[INVALID]` when native verification fails and
 `[NOT ELIGIBLE]` when the evidence is valid but does not meet registry admission

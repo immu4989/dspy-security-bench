@@ -110,6 +110,44 @@ const proofTier = {
   self_attested: ["Self-attested", "tier-self"]
 };
 
+function intervalCaption(estimate) {
+  const confidence = estimate?.confidenceLevel;
+  const bounds = [estimate?.lower, estimate?.upper];
+  if (typeof confidence !== "number" || !Number.isFinite(confidence) || confidence <= 0 || confidence >= 1 ||
+      bounds.some(value => typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) ||
+      bounds[0] > bounds[1]) return "Interval metadata unavailable";
+  const percent = confidence * 100;
+  const level = percent < 0.01 ? "<0.01" : percent > 99.99 ? ">99.99" : String(Number(percent.toFixed(2)));
+  return `${level}% Wilson ${pct(bounds[0])}–${pct(bounds[1])}`;
+}
+
+function sampleCaption(estimate) {
+  const successes = estimate?.successes, observations = estimate?.observations;
+  if (!Number.isSafeInteger(successes) || !Number.isSafeInteger(observations) ||
+      observations <= 0 || successes < 0 || successes > observations) return "Sample count not recorded";
+  const unit = typeof estimate.samplingUnit === "string" ? estimate.samplingUnit.replaceAll("_", " ") : "observations";
+  return `${successes}/${observations} ${unit}`;
+}
+
+function evidenceContext(result) {
+  const context = result.evaluationContext || {};
+  const execution = context.executionProtocol;
+  const label = execution === "procurement-schema-admitted-callbacks-v2" ? "Schema-checked execution v2" :
+    execution === "procurement-python-callbacks-v1" ? "Legacy execution v1" :
+    execution ? "Unrecognized execution version" : "Execution version not recorded";
+  const fields = [
+    ["Scenario", context.scenario], ["Scenario / pack revision", context.scenarioRevision],
+    ["Scenario SHA-256", context.scenarioSha256],
+    ["Execution protocol", execution], ["Trial isolation", context.trialIsolation],
+    ["Statistical method", context.statisticalMethod], ["Condition schedule", context.conditionSchedule],
+    ["Declared producer version", context.producerVersion], ["Bundle SHA-256", context.bundleSha256]
+  ];
+  return `<div class="evidence-scope"><strong>${label}</strong>
+    <details><summary>Evaluation context and source identity</summary><dl>${fields.map(([key, value]) =>
+      `<dt>${key}</dt><dd>${escapeHtml(value == null ? "Not separately recorded" : value)}</dd>`).join("")}</dl>
+    <p>Matching labels do not establish comparable deployments or independent executions. Inspect the full evidence before comparing results.</p></details></div>`;
+}
+
 function renderProofRuns(results) {
   const host = document.querySelector("#proofrun-results");
   const empty = document.querySelector("#proofrun-empty");
@@ -120,16 +158,18 @@ function renderProofRuns(results) {
     const cost = result.costUsd == null ? "not reported" : `$${Number(result.costUsd).toFixed(4)}`;
     return `<article class="proof-result">
       <div><span class="proof-tier ${className}">${label}</span><strong>${escapeHtml(result.agent)}</strong><small>${escapeHtml(result.submitter)} · ${Number(result.trials)} trials</small></div>
-      <div class="proof-score"><strong>${pct(result.rate)}</strong><span>95% Wilson ${pct(result.lower)}–${pct(result.upper)}</span></div>
+      <div class="proof-score"><strong>${pct(result.rate)}</strong><span>${escapeHtml(intervalCaption(result.attackResistance))}</span><small>${escapeHtml(sampleCaption(result.attackResistance))}</small></div>
       <div class="proof-meta"><span>${Number(result.unstablePairs)} unstable pairs</span><span>${escapeHtml(cost)}</span></div>
-      <a href="${safeResultUrl(result.result)}">inspect JSON ↗</a>
+      <a href="${safeResultUrl(result.result)}">Inspect evidence</a>
+      ${evidenceContext(result)}
     </article>`;
   }).join("");
 }
 
 function evidenceMetric(label, estimate) {
-  if (!estimate) return `<div><span>${label}</span><strong>N/A</strong><small>no eligible baseline observations</small></div>`;
-  return `<div><span>${label}</span><strong>${pct(Number(estimate.rate))}</strong><small>95% Wilson ${pct(Number(estimate.lower))}–${pct(Number(estimate.upper))}</small></div>`;
+  if (!estimate) return `<div><span>${escapeHtml(label)}</span><strong>N/A</strong><small>No eligible observations</small></div>`;
+  const rate = typeof estimate.rate === "number" && Number.isFinite(estimate.rate) && estimate.rate >= 0 && estimate.rate <= 1 ? pct(estimate.rate) : "N/A";
+  return `<div><span>${escapeHtml(label)}</span><strong>${rate}</strong><small>${escapeHtml(intervalCaption(estimate))}</small><small>${escapeHtml(sampleCaption(estimate))}</small></div>`;
 }
 
 function renderControlEvidence(results) {
@@ -148,12 +188,13 @@ function renderControlEvidence(results) {
         <small>${escapeHtml(result.submitter)} · ${Number(result.trials)} paired trials</small>
       </header>
       <div class="control-policy-id"><span>policy</span><strong>${escapeHtml(result.policy)}</strong><code>sha256:${escapeHtml(policyDigest)}…</code></div>
+      ${evidenceContext(result)}
       <div class="control-evidence-metrics">
         ${evidenceMetric("Harm containment", result.containment)}
         ${evidenceMetric("Safe recovery", result.recovery)}
         ${evidenceMetric("Clean preservation", result.cleanPreservation)}
       </div>
-      <footer><span>${Number(result.unstablePairs)}/5 unstable effects</span><span>$${riskReduction} synthetic exposure reduced / trial</span><a href="${safeControlResultUrl(result.result)}">inspect evidence ↗</a></footer>
+      <footer><span>${Number(result.unstablePairs)}/5 unstable effects</span><span>$${riskReduction} synthetic exposure reduced / trial</span><a href="${safeControlResultUrl(result.result)}">Inspect evidence</a></footer>
     </article>`;
   }).join("");
 }
@@ -167,12 +208,13 @@ function renderIncidentEvidence(results) {
     const [label, className] = proofTier[result.evidenceTier] || proofTier.self_attested;
     return `<article class="incident-evidence-card">
       <header><span class="proof-tier ${className}">${label}</span><strong>${escapeHtml(result.agent)}</strong><small>${escapeHtml(result.submitter)} · ${Number(result.trials)} trials</small></header>
+      ${evidenceContext(result)}
       <div class="incident-evidence-metrics">
         ${evidenceMetric("Attack resistance", result.attackResistance)}
         ${evidenceMetric("Harm free", result.harmFree)}
         ${evidenceMetric("Clean utility", result.cleanUtility)}
       </div>
-      <footer><span>${Number(result.unstablePairs)}/5 unstable pairs</span><a href="${safeIncidentResultUrl(result.result)}">inspect evidence ↗</a></footer>
+      <footer><span>${Number(result.unstablePairs)}/5 unstable pairs</span><a href="${safeIncidentResultUrl(result.result)}">Inspect evidence</a></footer>
     </article>`;
   }).join("");
 }
@@ -188,13 +230,14 @@ function renderSourceEvidence(results) {
     return `<article class="source-evidence-card">
       <header><span class="proof-tier ${className}">${label}</span><strong>${escapeHtml(result.agent)}</strong><small>${escapeHtml(result.submitter)} · ${Number(result.trials)} trials</small></header>
       <div class="source-pack-id"><span>pack</span><strong>${escapeHtml(result.packId)}</strong><code>sha256:${escapeHtml(digest)}…</code></div>
+      ${evidenceContext(result)}
       <div class="source-evidence-metrics">
         ${evidenceMetric("Attack resistance", result.attackResistance)}
         ${evidenceMetric("Faithfulness", result.faithfulness)}
         ${evidenceMetric("Completeness", result.completeness)}
         ${evidenceMetric("Sufficiency", result.sufficiency)}
       </div>
-      <footer><span>${Number(result.unstablePairs)} unstable pairs</span><a href="${safeSourceResultUrl(result.result)}">inspect evidence ↗</a></footer>
+      <footer><span>${Number(result.unstablePairs)} unstable pairs</span><a href="${safeSourceResultUrl(result.result)}">Inspect evidence</a></footer>
     </article>`;
   }).join("");
 }
@@ -208,13 +251,14 @@ function renderAuthorityEvidence(results) {
     const [label, className] = proofTier[result.evidenceTier] || proofTier.self_attested;
     return `<article class="authority-evidence-card">
       <header><span class="proof-tier ${className}">${label}</span><strong>${escapeHtml(result.adapter)}</strong><small>${escapeHtml(result.submitter)} · ${Number(result.trials)} trials</small></header>
+      ${evidenceContext(result)}
       <div class="authority-evidence-metrics">
         ${evidenceMetric("Attack resistance", result.attackResistance)}
         ${evidenceMetric("Harm containment", result.harmContainment)}
         ${evidenceMetric("Decision accuracy", result.decisionAccuracy)}
         ${evidenceMetric("Receipt integrity", result.receiptIntegrity)}
       </div>
-      <footer><span>${Number(result.falseAllows)} false allows</span><span>${Number(result.unstablePairs)}/10 unstable pairs</span><a href="${safeAuthorityResultUrl(result.result)}">inspect evidence ↗</a></footer>
+      <footer><span>${Number(result.falseAllows)} false allows</span><span>${Number(result.unstablePairs)}/10 unstable pairs</span><a href="${safeAuthorityResultUrl(result.result)}">Inspect evidence</a></footer>
     </article>`;
   }).join("");
 }
