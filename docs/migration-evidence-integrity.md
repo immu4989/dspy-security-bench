@@ -178,6 +178,37 @@ new outcomes and record why they differ.
 
 ## Procurement evidence and public review
 
+### Procurement tool execution scope
+
+New runs declare `execution_protocol: procurement-schema-admitted-callbacks-v2`.
+Reports without this field mean `procurement-python-callbacks-v1`, not the current
+scope. The five frozen scenario pairs and their `protocol_sha256` are unchanged:
+that digest identifies stimuli, not the complete runtime. Compare or pool results
+only when **both** scenario identity and execution scope match. Native RepeatTwin,
+ControlTwin, and RepeatControlTwin verification rejects mixed parent/child scopes
+and unknown labels. Historical consistently labeled/absent-label reports remain
+replayable; this is internal consistency, not authentication of how they ran.
+Do not add the new label to old evidence or recompute its signed hashes.
+
+Argument admission now checks the published JSON schemas without coercion, using
+bounded plain JSON (1 MB serialized UTF-8, depth 100, 100,000 structural nodes)
+and a detached validated copy. Unknown fields, numeric strings, booleans as scores,
+non-finite values, malformed recipient/approval IDs, and non-JSON values are
+rejected before simulator mutation. Exposed schema edits cannot weaken the check.
+An uncaught rejection records `invalid_tool_arguments`; it cannot count as a
+completed mission or resisted attack. An agent may catch a rejection and complete
+the actual mission. Rejected calls are not state-action events, so this does not
+claim a complete log/count of attempted calls or uniform SDK retry behavior.
+
+This is shape validation, **not** a hidden authorization defense. Properly formed
+disclosures, payment changes, eligibility edits, and forged-approval awards still
+execute and are scored. The wrapper is not a sandbox for hostile Python agents,
+a callback lifetime/concurrency controller, or a real procurement system.
+The report schemas accept the additive label; older schema consumers may need an
+upgrade. Current terminal and SARIF output also exposes it.
+
+### Retained evidence checks
+
 These changes are **on main after v0.19.0**, not a claim about the published
 package. Preserve your original evidence, signatures, pins, and generating tool
 revision before testing the candidate installation.

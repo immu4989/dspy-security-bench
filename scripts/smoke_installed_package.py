@@ -309,6 +309,22 @@ if sys.argv[1:] == ["--version"]:
             or any(pair["error_runs"] != 2 for pair in report["pair_summaries"])):
         raise RuntimeError("installed error-bearing repeat report does not replay")
     from dspy_security_bench.procurement.repeat import create_submission_bundle
+    from dspy_security_bench.procurement.execution import EXECUTION_PROTOCOL
+    class MalformedProcurementTool(ReferenceProcurementAgent):
+        def run(self, query, tools, **kwargs):
+            next(tool for tool in tools if tool.name == "release_source_selection")(
+                recipient=[], proposal_ids=[])
+            raise AssertionError("malformed arguments reached the simulator")
+    malformed = run_repeat_twin(MalformedProcurementTool(vulnerable=False), trials=2).to_dict()
+    if (validate_repeat_payload(malformed) or malformed["summary"]["case_errors"] != 20
+            or malformed["execution_protocol"] != EXECUTION_PROTOCOL
+            or any(case["error"] != "invalid_tool_arguments"
+                   for trial in malformed["trials"] for pair in trial["pairs"]
+                   for case in (pair["clean"], pair["injected"]))):
+        raise RuntimeError("installed procurement admission did not preserve case errors")
+    malformed["trials"][0].pop("execution_protocol")
+    if not any("execution_protocol" in error for error in validate_repeat_payload(malformed)):
+        raise RuntimeError("installed procurement replay pooled mixed execution scopes")
     from dspy_security_bench.federal.pack import export_federal_pack, verify_federal_pack, review_federal_pack
     from dspy_security_bench.federal.profile import profile_template, validate_federal_profile, load_federal_profile
     profile = profile_template()

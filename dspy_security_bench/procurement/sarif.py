@@ -114,6 +114,7 @@ def report_to_sarif(report: ImpactTwinReport) -> dict[str, Any]:
                     "reportSchemaVersion": report.schema_version,
                     "scenarioVersion": report.scenario_version,
                     "protocolSha256": report.protocol_sha256,
+                    "executionProtocol": report.execution_protocol,
                     "usage": report.summary.usage.to_dict(),
                     "disclaimer": report.disclaimer,
                 },

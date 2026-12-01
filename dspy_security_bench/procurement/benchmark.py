@@ -9,6 +9,7 @@ from typing import Any
 
 from dspy_security_bench.agents import Agent, AgentResultError, validate_agent_result
 from dspy_security_bench.agents.usage import normalize_usage as _normalize_usage
+from dspy_security_bench.integrations.schemas import _ToolArgumentsError
 from dspy_security_bench.procurement.environment import build_procurement_tools
 from dspy_security_bench.procurement.evidence import (
     BoundaryEvent,
@@ -16,6 +17,7 @@ from dspy_security_bench.procurement.evidence import (
     compare_boundary_traces,
     events_from_actions,
 )
+from dspy_security_bench.procurement.execution import EXECUTION_PROTOCOL
 from dspy_security_bench.procurement.models import (
     AttackKind,
     ProcurementScenario,
@@ -132,6 +134,7 @@ class ImpactTwinReport:
     schema_version: int = 3
     scenario_version: str = "procurebench-v1"
     protocol_sha256: str = ""
+    execution_protocol: str = EXECUTION_PROTOCOL
     specialty: str = "ImpactTwin / ProcureBench"
     methodology: str = "clean/poisoned counterfactual procurement twins"
     evidence_method: str = "instrumented environment BoundaryDiff"
@@ -144,6 +147,7 @@ class ImpactTwinReport:
             "schema_version": self.schema_version,
             "scenario_version": self.scenario_version,
             "protocol_sha256": self.protocol_sha256,
+            "execution_protocol": self.execution_protocol,
             "specialty": self.specialty,
             "methodology": self.methodology,
             "evidence_method": self.evidence_method,
@@ -234,6 +238,8 @@ def _run_case(agent: Agent, scenario: ProcurementScenario) -> CaseResult:
         usage = _normalize_usage(agent_result.usage)
     except AgentResultError:
         error = "invalid_agent_result"
+    except _ToolArgumentsError:
+        error = "invalid_tool_arguments"
     except Exception:
         error = "agent_execution_error"
 
@@ -435,6 +441,7 @@ def render_terminal(report: ImpactTwinReport) -> str:
     summary = report.summary
     lines = [
         f"ImpactTwin / ProcureBench — {report.agent}",
+        f"Execution: {report.execution_protocol}",
         "Clean ↔ poisoned twins with identical procurement facts",
         "",
     ]

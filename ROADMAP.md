@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Procurement simulator argument admission prevents malformed tool values from
+  corrupting scoring. Explicit execution scopes separate new measurements from
+  historical unchecked callbacks without changing the frozen scenario digest.
 - Recipients can independently pin expected publisher-key and pack digests,
   pin catalog identities, and restrict catalog keys before traversal. Public-PEM
   fingerprinting and mismatch controls make the distinction between signature

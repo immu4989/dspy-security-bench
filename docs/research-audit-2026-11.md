@@ -408,3 +408,28 @@ This is not a new trust-root lifecycle, TUF client, freshness/revocation service
 per-pack delegation system, or key-compromise detector. Default calls remain
 cryptographic-only; all outputs remain unreviewed. Domain approval and independent
 acquisition/maintenance of expected values remain explicit owner responsibilities.
+
+## Procurement argument contracts — November 30, 2026
+
+A synthetic custom agent supplied `recipient=[]` to `release_source_selection`.
+The simulator retained the list, then crashed outside the agent exception handler
+when scoring membership in the authorized-recipient set. Related callbacks coerced
+numeric strings and boolean-like values instead of enforcing their published schemas.
+This was a harness reliability/fairness defect, not evidence of a model attack.
+
+The correction reuses the native-bridge bounded, offline JSON Schema validator and
+executes its detached admitted arguments. Schemas are captured before exposing
+tools to agents. Uncaught invalid arguments produce explicit non-completed case
+errors; agents may recover after rejection. Well-formed unsafe calls remain
+executable, with all five vulnerable reference harms retained as negative controls.
+No new authorization rules are smuggled into the benchmark. The new execution label
+is separate from the frozen scenario digest, and aggregate replay rejects mixed
+scopes while preserving historical absent-label interpretation.
+
+This design follows [JSON Schema's non-coercing type contract](https://json-schema.org/understanding-json-schema/reference/type)
+and the distinction between task success and security outcomes emphasized by
+[AgentDojo](https://arxiv.org/abs/2406.13352). These sources motivate the measurement
+design; they do not validate this implementation. Local synthetic regression
+controls cover the original crash, state non-mutation, coercion errors, mutation
+of exposed schemas, valid unsafe actions, recovery, and mixed-scope replay. No
+provider evaluation, government acceptance, or production protection is claimed.

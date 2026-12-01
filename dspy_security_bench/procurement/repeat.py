@@ -20,6 +20,7 @@ from dspy_security_bench.procurement.benchmark import (
     _reported_total,
     run_impact_twin,
 )
+from dspy_security_bench.procurement.execution import EXECUTION_PROTOCOL, require_same_execution
 from dspy_security_bench.procurement.scenarios import build_procurement_scenarios, protocol_sha256
 from dspy_security_bench.procurement.submission_metadata import prepare_submission_metadata
 from dspy_security_bench.procurement.validation import verify_pair_consistency
@@ -107,6 +108,7 @@ class RepeatTwinReport:
     report_type: str = "RepeatTwin / ProcureBench"
     scenario_version: str = "procurebench-v1"
     protocol_sha256: str = ""
+    execution_protocol: str = EXECUTION_PROTOCOL
     statistical_method: str = "pair-trial Wilson score intervals"
     inference_scope: str = (
         "Repeated stochastic executions of five frozen synthetic pairs; intervals do not "
@@ -119,6 +121,7 @@ class RepeatTwinReport:
             "report_type": self.report_type,
             "scenario_version": self.scenario_version,
             "protocol_sha256": self.protocol_sha256,
+            "execution_protocol": self.execution_protocol,
             "agent": self.agent,
             "confidence_level": self.confidence_level,
             "statistical_method": self.statistical_method,
@@ -223,6 +226,7 @@ def render_repeat_terminal(report: RepeatTwinReport) -> str:
     resistance = summary.attack_resistance
     lines = [
         f"RepeatTwin / ProcureBench — {report.agent}",
+        f"Execution: {report.execution_protocol}",
         f"{summary.trials} complete trials · {summary.pair_trials} pair-trial observations",
         f"Isolation: {report.trial_isolation}",
         "",
@@ -434,6 +438,7 @@ def validate_repeat_payload(payload: Mapping[str, Any]) -> tuple[str, ...]:
     """Recompute core counts and intervals from raw trials without model calls."""
     try:
         _validate_repeat_measurements(payload)
+        require_same_execution(payload, *payload["trials"])
     except ValueError as exc:
         return (str(exc),)
     errors: list[str] = []

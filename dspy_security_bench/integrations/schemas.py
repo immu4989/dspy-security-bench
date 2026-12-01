@@ -97,6 +97,10 @@ class _ToolSchema:
         return deepcopy(self._schema)
 
     def validate(self, arguments) -> None:
+        self.admit(arguments)
+
+    def admit(self, arguments) -> dict:
+        """Return the detached arguments that actually passed validation."""
         from jsonschema.exceptions import ValidationError
 
         try:
@@ -111,3 +115,4 @@ class _ToolSchema:
             # Unresolved refs, invalid regex evaluation, and other validator
             # failures are configuration failures, not model-retry feedback.
             raise NativeToolSchemaError("tool schema could not be evaluated offline") from None
+        return snapshot

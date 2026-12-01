@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- ProcureBench now validates detached bounded tool arguments against its published
+  schemas before simulator mutation. Malformed calls no longer corrupt scoring;
+  uncaught rejections become explicit case errors, not resistance successes.
+  Well-formed unauthorized actions remain observable harms. New reports carry a
+  distinct execution protocol; repeat/control verification rejects mixed scopes
+  while retaining replay of historical reports without relabeling frozen stimuli.
 - Added optional recipient-controlled key/content pins for signed MissionPacks,
   canonical catalog pins, and bounded catalog key allowlists. Matching pins never
   replace signature verification, and allowlist rejection precedes referenced-file

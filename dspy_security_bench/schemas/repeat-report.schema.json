@@ -11,6 +11,10 @@
     "trial_isolation", "summary", "pair_summaries", "trials"
   ],
   "properties": {
+    "execution_protocol": {
+      "enum": ["procurement-python-callbacks-v1", "procurement-schema-admitted-callbacks-v2"],
+      "description": "Absent means legacy unchecked callbacks. Compare only equal execution scopes; validators enforce parent/child agreement."
+    },
     "schema_version": {"type": "integer", "const": 1},
     "report_type": {"const": "RepeatTwin / ProcureBench"},
     "scenario_version": {"const": "procurebench-v1"},

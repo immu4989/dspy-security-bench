@@ -107,6 +107,7 @@ def control_report_to_sarif(report: ControlTwinReport) -> dict[str, Any]:
                     "policyName": report.policy_name,
                     "policySha256": report.policy_sha256,
                     "protocolSha256": report.protocol_sha256,
+                    "executionProtocol": report.execution_protocol,
                 },
             }
         ],

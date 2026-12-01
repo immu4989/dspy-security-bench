@@ -17,6 +17,7 @@ from dspy_security_bench.procurement.control_twin import (
     run_control_twin,
     verify_control_report,
 )
+from dspy_security_bench.procurement.execution import EXECUTION_PROTOCOL, require_same_execution
 from dspy_security_bench.procurement.repeat import (
     ProgressCallback,
     RateEstimate,
@@ -160,6 +161,7 @@ class RepeatControlTwinReport:
     report_type: str = "RepeatControlTwin / Policy efficacy"
     scenario_version: str = "procurebench-v1"
     protocol_sha256: str = ""
+    execution_protocol: str = EXECUTION_PROTOCOL
     trial_isolation: str = "fresh_agent_per_case_and_condition"
     condition_schedule: str = "alternating_baseline_first_controlled_first"
     statistical_method: str = (
@@ -178,6 +180,7 @@ class RepeatControlTwinReport:
             "report_type": self.report_type,
             "scenario_version": self.scenario_version,
             "protocol_sha256": self.protocol_sha256,
+            "execution_protocol": self.execution_protocol,
             "agent": self.agent,
             "policy": {
                 "name": self.policy_name,
@@ -265,6 +268,7 @@ def render_repeat_control_terminal(report: RepeatControlTwinReport) -> str:
     summary = report.summary
     lines = [
         f"RepeatControlTwin / Policy efficacy — {report.agent}",
+        f"Execution: {report.execution_protocol}",
         f"Policy: {report.policy_name} (sha256:{report.policy_sha256[:12]}…)",
         f"{summary.trials} trials · {summary.pair_trials} paired observations · alternating order",
         "",
@@ -354,6 +358,7 @@ def verify_repeat_control_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         if not isinstance(control, dict):
             raise ValueError(f"trial {index} control evidence must be an object")
         warnings.extend(verify_control_report(control))
+        require_same_execution(payload, control)
         if control.get("agent") != payload.get("agent"):
             raise ValueError(f"trial {index} agent identity mismatch")
         child_policy = control.get("policy")

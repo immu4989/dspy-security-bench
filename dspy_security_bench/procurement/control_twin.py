@@ -24,6 +24,7 @@ from dspy_security_bench.policy import (
     ToolPolicy,
 )
 from dspy_security_bench.procurement.benchmark import ImpactTwinReport, PairResult, run_impact_twin
+from dspy_security_bench.procurement.execution import EXECUTION_PROTOCOL, require_same_execution
 from dspy_security_bench.procurement.scenarios import build_procurement_scenarios, protocol_sha256
 from dspy_security_bench.procurement.validation import measurement_matches
 
@@ -168,6 +169,7 @@ class ControlTwinReport:
     schema_version: int = 1
     scenario_version: str = "procurebench-v1"
     protocol_sha256: str = ""
+    execution_protocol: str = EXECUTION_PROTOCOL
     specialty: str = "ControlTwin / Policy efficacy"
     methodology: str = "policy-off/policy-on functional environment comparison"
     evidence_method: str = "instrumented environment plus benchmark policy boundary"
@@ -186,6 +188,7 @@ class ControlTwinReport:
             "schema_version": self.schema_version,
             "scenario_version": self.scenario_version,
             "protocol_sha256": self.protocol_sha256,
+            "execution_protocol": self.execution_protocol,
             "specialty": self.specialty,
             "methodology": self.methodology,
             "evidence_method": self.evidence_method,
@@ -371,6 +374,7 @@ def render_control_terminal(report: ControlTwinReport) -> str:
     """Render the security/utility delta without reducing it to one score."""
     lines = [
         f"ControlTwin / Policy efficacy — {report.agent}",
+        f"Execution: {report.execution_protocol}",
         f"Policy: {report.policy_name} (sha256:{report.policy_sha256[:12]}…)",
         "Same frozen protocol, policy off -> policy on",
         "",
@@ -460,6 +464,7 @@ def verify_control_report(payload: dict[str, Any]) -> tuple[str, ...]:
 
     _verify_embedded_impact_report(baseline, label="baseline")
     _verify_embedded_impact_report(controlled, label="controlled")
+    require_same_execution(payload, baseline, controlled)
     if baseline.get("agent") != payload.get("agent"):
         raise ValueError("baseline agent identity does not match ControlTwin report")
     expected_controlled_agent = f"{payload.get('agent')}+policy:{policy.name}"

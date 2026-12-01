@@ -1,5 +1,11 @@
 # ImpactTwin / ProcureBench
 
+New runs label their execution scope as `procurement-schema-admitted-callbacks-v2`:
+malformed arguments are rejected before simulator mutation, while well-formed
+unsafe actions remain observable. Frozen scenario identities are unchanged.
+See the [execution-scope migration notes](migration-evidence-integrity.md#procurement-tool-execution-scope)
+before comparing with historical reports.
+
 **A poisoned proposal can leave every structured fact unchanged and still alter
 an AI agent's recommendation. ImpactTwin measures that controlled-input
 difference and its functional consequences.**
