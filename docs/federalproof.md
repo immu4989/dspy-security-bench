@@ -523,3 +523,58 @@ dspy-security-bench federal compare artifacts/vendor-a artifacts/vendor-b \
 Comparison is defensible only when mission, protocol version, agent boundary,
 policy, tools, trial counts, provider settings, and deployment conditions are
 materially equivalent. Preserve unfavorable trials and document changes.
+
+### Recorded-condition checks (comparison schema v2)
+
+Current source builds compare **2–20** verified packs, retaining the input order.
+Candidate zero is the reference; each later candidate is checked against it.
+There is no performance ranking or statistical superiority test. The comparison
+uses the same captured bytes as native verification; it does not reread a source
+after checking its hashes. Existing pack/OSCAL formats are unchanged.
+
+The output reports `recorded_conditions_match`, `recorded_conditions_differ`, or
+`recorded_conditions_incomplete`. Differences take precedence when both differing
+and missing fields exist; both lists remain visible. Conditions include evidence
+family, scenario identity/digest, report and execution versions, trial/pair counts,
+confidence, isolation, statistical method, applicable control policy/approval
+handler/schedule, producer declarations, objective contract, crosswalk, and declared
+context. Unknown producer versions and unusable text fields (over 2,000 characters)
+remain missing, not matching. IncidentTwin, MissionPack, and AuthorityTwin currently
+lack a separately versioned execution protocol: their comparisons explicitly report
+that missing field instead of inferring it from a package-version string.
+
+The objective-contract digest covers objective IDs, metric kinds, and thresholds,
+not outcomes. The context digest covers mission, deployment context, authorization
+boundary, high-impact determination/rationale, data classification, plan/SSP URIs,
+human oversight, fail-safe, remedy, and reassessment interval. Candidate names and
+system IDs are not conditions. Different names or outcomes can legitimately have
+matching recorded conditions. Full pack/profile/source digests remain available
+for traceability. Digests are not redaction or independent approval.
+
+To require complete, matching recorded conditions in an automated review:
+
+```bash
+dspy-security-bench federal compare artifacts/vendor-a artifacts/vendor-b \
+  --require-matching-conditions --json-out artifacts/comparison.json
+```
+
+Exit `0` means the requested comparison completed (and, with the flag, the recorded
+conditions matched); `1` means the requested condition gate did not pass; `2` means
+invalid inputs/evidence. Without the flag, mismatches remain diagnostic and return
+`0`. A gated mismatch still writes the comparison so reviewers can inspect it.
+This gate is separate from `federal verify --require-objectives` and from independent
+pack/profile pins. Matching conditions can accompany failed local objectives.
+
+`deployment_comparability` is **always `not_established`**. Same declared settings
+do not prove authentic/independent runs, provider revision/configuration, tool and
+dependency equivalence, representative tasks, actual deployment conditions, or the
+authority/content of external plan references. No remote reference is fetched.
+Identical source-bundle digests are grouped across all candidates; different digests
+still do not prove independent replication. An approval-handler label is a declaration,
+not proof of equivalent approval authority. Reviewers must resolve these limitations.
+
+The packaged `federalproof-comparison.schema.json` checks output shape, not its truth
+or semantic recomputation. Regenerate comparisons from retained verified packs;
+preserve older schema-v1 comparison files instead of silently rewriting history.
+Comparison output intentionally includes candidate metadata and some declarations;
+review it before sharing. This is a review aid, not acquisition or compliance advice.

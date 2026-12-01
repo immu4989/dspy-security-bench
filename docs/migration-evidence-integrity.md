@@ -209,6 +209,15 @@ upgrade. Current terminal and SARIF output also exposes it.
 
 ### Retained evidence checks
 
+FederalProof comparisons now emit comparison schema **v2**, with recorded conditions,
+source/pack/profile digests, differences and missing fields, duplicate-source groups,
+and an explicit `deployment_comparability: not_established`. Existing evidence-pack
+and OSCAL formats remain unchanged. Update consumers of comparison schema v1; do not
+rewrite archived comparisons. `--require-matching-conditions` adds an opt-in exit-1
+gate for differing or incomplete recorded conditions, independent of objective and
+pin gates. Native comparison plans are bounded to 2–20 paths and frozen before I/O.
+See [FederalProof comparison semantics](federalproof.md#recorded-condition-checks-comparison-schema-v2).
+
 These changes are **on main after v0.19.0**, not a claim about the published
 package. Preserve your original evidence, signatures, pins, and generating tool
 revision before testing the candidate installation.

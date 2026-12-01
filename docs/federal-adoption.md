@@ -5,6 +5,13 @@ privacy, civil-rights, accessibility, cybersecurity, or authorization advice.
 
 ## Phase 0 — choose a bounded mission
 
+For comparing retained supplier evidence, use the
+[recorded-condition checks](federalproof.md#recorded-condition-checks-comparison-schema-v2)
+and optionally `federal compare --require-matching-conditions`. Different thresholds,
+trial settings, execution versions, or declared contexts must not disappear behind
+similar-looking scores. Matching recorded conditions remains a technical check,
+not proof that deployments are equivalent or approved.
+
 Start with an advisory workflow whose outputs receive human review. Name the
 affected people, intended benefit, disallowed outcomes, data boundary, tool
 authority, appeal/remedy path, and an accountable system and risk owner. Do not

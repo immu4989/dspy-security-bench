@@ -359,6 +359,24 @@ if sys.argv[1:] == ["--version"]:
     from dspy_security_bench.procurement.repeat import canonical_sha256
     from jsonschema import Draft202012Validator
     review_schema = json.loads(resources.joinpath("schemas", "federalproof-technical-review.schema.json").read_text())
+    from dspy_security_bench.federal.pack import compare_federal_packs
+    comparison_schema = json.loads(resources.joinpath("schemas", "federalproof-comparison.schema.json").read_text())
+    comparison = compare_federal_packs(["federal-pack", "federal-pack"])
+    Draft202012Validator(comparison_schema).validate(comparison)
+    if (comparison["comparability"]["status"] != "recorded_conditions_match"
+            or comparison["comparability"]["deployment_comparability"] != "not_established"
+            or comparison["comparability"]["duplicate_source_groups"] != [[0, 1]]):
+        raise RuntimeError("installed comparison confused recorded agreement with independent evidence")
+    alternate_profile = json.loads(json.dumps(profile))
+    alternate_profile["system"]["mission"] = "Different synthetic mission for mismatch control"
+    export_federal_pack(source, validate_federal_profile(alternate_profile), "federal-alternate-pack")
+    comparison = compare_federal_packs(["federal-pack", "federal-alternate-pack"])
+    Draft202012Validator(comparison_schema).validate(comparison)
+    if comparison["comparability"]["checks"][0]["differing_fields"] != ["declared_context_sha256"]:
+        raise RuntimeError("installed comparison did not detect changed declared mission")
+    from dspy_security_bench.federal.cli import main as federal_main
+    if federal_main(["compare", "federal-pack", "federal-alternate-pack", "--require-matching-conditions"]) != 1:
+        raise RuntimeError("installed comparison gate accepted different recorded conditions")
     review = review_federal_pack("federal-pack", expected_pack_sha256=original_digest,
         expected_profile_sha256=canonical_sha256(profile), require_objectives=True)
     Draft202012Validator(review_schema).validate(review)

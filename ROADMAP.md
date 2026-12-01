@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- FederalProof comparison now identifies mismatched or missing recorded evaluation
+  conditions and duplicated source evidence, with an optional review gate and
+  explicit limits on what matching declarations establish.
 - Procurement simulator argument admission prevents malformed tool values from
   corrupting scoring. Explicit execution scopes separate new measurements from
   historical unchecked callbacks without changing the frozen scenario digest.

@@ -433,3 +433,26 @@ design; they do not validate this implementation. Local synthetic regression
 controls cover the original crash, state non-mutation, coercion errors, mutation
 of exposed schemas, valid unsafe actions, recovery, and mixed-scope replay. No
 provider evaluation, government acceptance, or production protection is claimed.
+
+## Recorded conditions before supplier comparisons — November 30, 2026
+
+[NIST AI RMF Core](https://airc.nist.gov/airmf-resources/airmf/5-sec-core/)
+emphasizes interpreting measurements in their intended context and documenting
+evaluation methods. It does not turn matching benchmark scores into acquisition
+approval. The repository's FederalProof comparison previously verified packs but
+presented objectives side by side with only a general equivalence disclaimer.
+
+Comparison schema v2 now checks recorded conditions against candidate zero and
+lists mismatches/missing fields, while leaving deployment comparability explicitly
+unestablished. It includes execution scope, sample/confidence settings, policy,
+objective contracts, producer declarations, and declared context. No inference is
+made that equal labels imply equal implementations. Unversioned execution in other
+families remains missing; identical source bundles are grouped without treating
+different hashes as proof of independence. Source evidence is extracted from the
+same verified byte snapshot, preserving the prior replacement-race defense.
+
+Synthetic controls exercise all five supported evidence families, real reruns
+with changed trial settings, changed missions/thresholds/policies, legacy execution
+labels, unknown metadata, failed outcomes under matching conditions, duplicated
+sources, plan bounds, and source replacement after verification. This is an offline
+review aid, not a model comparison study or government-approved procurement method.

@@ -67,6 +67,8 @@ jobs:
           tests/test_incident_twin.py
           tests/test_federalproof.py
           tests/test_federal_intake.py
+          tests/test_federal_comparison.py
+          tests/test_procurement_admission.py
           tests/test_federal_export.py
           tests/test_federal_profile_intake.py
           tests/test_federal_review.py

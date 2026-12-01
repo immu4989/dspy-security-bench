@@ -16,6 +16,11 @@ from uuid import NAMESPACE_URL, uuid5
 
 from dspy_security_bench.authority.repeat import BUNDLE_TYPE as AUTHORITY_BUNDLE_TYPE
 from dspy_security_bench.authority.repeat import verify_authority_submission_bundle
+from dspy_security_bench.federal.comparison import (
+    MAX_COMPARISON_CANDIDATES,
+    compare_recorded_conditions,
+    recorded_conditions,
+)
 from dspy_security_bench.federal.profile import FederalProfile, validate_federal_profile
 from dspy_security_bench.incident.repeat import BUNDLE_TYPE as INCIDENT_BUNDLE_TYPE
 from dspy_security_bench.incident.repeat import verify_incident_submission_bundle
@@ -62,6 +67,7 @@ class FederalPackVerification:
     errors: tuple[str, ...]
     warnings: tuple[str, ...]
     pack_sha256: str | None
+    recorded_conditions: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -346,6 +352,7 @@ def _verified_federal_snapshot(path: str | Path) -> tuple[FederalPackVerificatio
         errors.append("invalid source evidence; source details withheld")
 
     catalog: dict[str, Any] | None = None
+    conditions = None
     try:
         catalog_payload = decode_json_object(contents["control-crosswalk.json"], PACK_FILE_LIMITS["control-crosswalk.json"])
         if not isinstance(catalog_payload, dict):
@@ -409,6 +416,10 @@ def _verified_federal_snapshot(path: str | Path) -> tuple[FederalPackVerificatio
                 )
             elif "poam.json" in contents:
                 errors.append("poam.json must not exist when the pack has no open items")
+            conditions = recorded_conditions(
+                view.report, view.evidence_kind, view.bundle.get("producer"),
+                profile, view.objectives, manifest["crosswalk_sha256"],
+            )
         except (KeyError, TypeError, ValueError, OverflowError, RecursionError):
             errors.append("could not recompute FederalProof objectives; source details withheld")
 
@@ -419,19 +430,26 @@ def _verified_federal_snapshot(path: str | Path) -> tuple[FederalPackVerificatio
         errors=tuple(dict.fromkeys(errors)),
         warnings=tuple(dict.fromkeys(warnings)),
         pack_sha256=actual_pack_digest if not errors else None,
+        recorded_conditions=conditions if not errors else None,
     )
     return verification, manifest if verification.valid else None
 
 
 def compare_federal_packs(paths: list[str | Path]) -> dict[str, Any]:
-    if len(paths) < 2:
-        raise ValueError("compare requires at least two FederalProof packs")
+    if type(paths) not in (list, tuple):
+        raise ValueError("compare requires 2 to 20 FederalProof pack paths")
+    paths = tuple(paths)
+    if not 2 <= len(paths) <= MAX_COMPARISON_CANDIDATES:
+        raise ValueError("compare requires 2 to 20 FederalProof pack paths")
+    if any(not isinstance(path, (str, Path)) for path in paths):
+        raise ValueError("comparison pack paths must be strings or Path objects")
     candidates = []
-    for path in paths:
+    for index, path in enumerate(paths):
         verification, manifest = _verified_federal_snapshot(path)
         if not verification.valid:
-            raise ValueError(f"invalid FederalProof pack {path}: {'; '.join(verification.errors)}")
+            raise ValueError(f"invalid FederalProof candidate {index}; source details withheld")
         assert manifest is not None
+        assert verification.recorded_conditions is not None
         candidates.append(
             {
                 "path": str(path),
@@ -440,21 +458,28 @@ def compare_federal_packs(paths: list[str | Path]) -> dict[str, Any]:
                 "evidence_kind": manifest["evidence_kind"],
                 "overall_result": manifest["overall_result"],
                 "source_bundle_sha256": manifest["source_bundle_sha256"],
+                "pack_sha256": verification.pack_sha256,
+                "profile_sha256": manifest["profile_sha256"],
+                "recorded_conditions": verification.recorded_conditions,
+                "recorded_conditions_sha256": canonical_sha256(verification.recorded_conditions),
                 "objectives": {
                     item["objective_id"]: {
-                        key: item[key] for key in ("label", "observed", "threshold", "status")
+                        key: item[key] for key in ("label", "metric_kind", "observed", "threshold", "status")
                     }
                     for item in manifest["objectives"]
                 },
             }
         )
     return {
-        "comparison_schema_version": 1,
+        "comparison_schema_version": 2,
         "comparison_type": "federalproof-vendor-neutral-comparison",
         "candidates": candidates,
+        "comparability": compare_recorded_conditions(candidates),
         "disclaimer": (
             "Candidates are only comparable when evaluated under materially equivalent "
             "missions, protocols, policies, trial counts, and deployment conditions."
+            " Matching recorded conditions is not deployment equivalence, authenticated execution,"
+            " independent replication, statistical superiority, or procurement approval."
         ),
     }
 

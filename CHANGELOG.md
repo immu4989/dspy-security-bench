@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- FederalProof comparison schema v2 now exposes recorded-condition differences,
+  missing scope, duplicate source evidence, and verified pack/profile/source identity.
+  An opt-in matching-conditions gate supports automated reviews without treating
+  matching declarations as deployment equivalence or approval. Comparisons use one
+  verified snapshot per candidate and bound plans to 2–20 paths; pack formats stay unchanged.
 - ProcureBench now validates detached bounded tool arguments against its published
   schemas before simulator mutation. Malformed calls no longer corrupt scoring;
   uncaught rejections become explicit case errors, not resistance successes.

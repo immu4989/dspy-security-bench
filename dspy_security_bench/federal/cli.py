@@ -57,6 +57,8 @@ def build_parser() -> argparse.ArgumentParser:
     compare = commands.add_parser("compare", help="compare two or more verified packs")
     compare.add_argument("packs", nargs="+")
     compare.add_argument("--json-out")
+    compare.add_argument("--require-matching-conditions", action="store_true",
+                         help="exit 1 if recorded comparison conditions differ or are incomplete; not deployment approval")
     return parser
 
 
@@ -173,5 +175,18 @@ def _compare(args) -> int:
             f"{candidate['agent']}: {candidate['overall_result']} "
             f"({passed}/{total} local objectives passed)"
         )
+    scope = comparison["comparability"]
+    print(f"Recorded conditions: {scope['status']}")
+    for check in scope["checks"]:
+        print(f"  candidate {check['candidate_index']} vs 0: {check['status']}")
+        if check["differing_fields"]:
+            print("    different: " + ", ".join(check["differing_fields"]))
+        if check["missing_fields"]:
+            print("    missing: " + ", ".join(check["missing_fields"]))
+        if check["same_source_evidence"]:
+            print("    same source evidence; not independent replication")
+    print("Deployment comparability: not established; human review remains required")
+    for group in scope["duplicate_source_groups"]:
+        print("Reused source evidence among candidates: " + ", ".join(map(str, group)))
     print(f"note: {comparison['disclaimer']}")
-    return 0
+    return int(args.require_matching_conditions and scope["status"] != "recorded_conditions_match")

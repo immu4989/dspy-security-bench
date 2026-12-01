@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/immu4989/dspy-security-bench/main/dspy_security_bench/schemas/federalproof-comparison.schema.json",
+  "title": "FederalProof recorded-condition comparison",
+  "description": "Output shape only. Regenerate from verified packs to check values. Matching declarations never establish deployment equivalence or approval.",
+  "type": "object", "additionalProperties": false,
+  "required": ["comparison_schema_version", "comparison_type", "candidates", "comparability", "disclaimer"],
+  "properties": {
+    "comparison_schema_version": {"type": "integer", "const": 2},
+    "comparison_type": {"const": "federalproof-vendor-neutral-comparison"},
+    "disclaimer": {"type": "string"},
+    "candidates": {"type": "array", "minItems": 2, "maxItems": 20, "items": {"$ref": "#/$defs/candidate"}},
+    "comparability": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "reference_candidate_index", "checks", "duplicate_source_groups", "deployment_comparability", "unverified_factors"],
+      "properties": {
+        "status": {"$ref": "#/$defs/status"},
+        "reference_candidate_index": {"type": "integer", "const": 0},
+        "duplicate_source_groups": {"type": "array", "items": {"type": "array", "minItems": 2, "uniqueItems": true, "items": {"type": "integer", "minimum": 0, "maximum": 19}}},
+        "deployment_comparability": {"const": "not_established"},
+        "unverified_factors": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "checks": {"type": "array", "minItems": 1, "maxItems": 19, "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["candidate_index", "status", "differing_fields", "missing_fields", "same_source_evidence"],
+          "properties": {
+            "candidate_index": {"type": "integer", "minimum": 1, "maximum": 19},
+            "status": {"$ref": "#/$defs/status"},
+            "differing_fields": {"$ref": "#/$defs/fields"},
+            "missing_fields": {"$ref": "#/$defs/fields"},
+            "same_source_evidence": {"type": "boolean"}
+          }
+        }}
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "status": {"enum": ["recorded_conditions_match", "recorded_conditions_differ", "recorded_conditions_incomplete"]},
+    "fields": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+    "candidate": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "system_id", "agent", "evidence_kind", "overall_result", "source_bundle_sha256", "pack_sha256", "profile_sha256", "recorded_conditions", "recorded_conditions_sha256", "objectives"],
+      "properties": {
+        "path": {"type": "string"}, "system_id": {"type": "string"}, "agent": {"type": "string"},
+        "evidence_kind": {"type": "string"}, "overall_result": {"enum": ["pass", "fail"]},
+        "source_bundle_sha256": {"$ref": "#/$defs/sha256"}, "pack_sha256": {"$ref": "#/$defs/sha256"},
+        "profile_sha256": {"$ref": "#/$defs/sha256"}, "recorded_conditions_sha256": {"$ref": "#/$defs/sha256"},
+        "recorded_conditions": {"$ref": "#/$defs/conditions"},
+        "objectives": {"type": "object", "additionalProperties": {
+          "type": "object", "additionalProperties": false,
+          "required": ["label", "metric_kind", "observed", "threshold", "status"],
+          "properties": {
+            "label": {"type": "string"}, "metric_kind": {"enum": ["integrity", "wilson-lower-bound", "maximum-count"]},
+            "observed": {"type": ["number", "string", "null"]}, "threshold": {"type": ["number", "string"]},
+            "status": {"enum": ["pass", "fail"]}
+          }
+        }}
+      }
+    },
+    "conditions": {
+      "type": "object", "additionalProperties": false,
+      "required": ["evidence_kind", "report_schema_version", "scenario_identity", "scenario_revision", "scenario_sha256", "execution_protocol", "trial_count", "pair_trials", "confidence_level", "trial_isolation", "statistical_method", "condition_schedule", "policy_sha256", "approval_handler", "objective_contract_sha256", "declared_context_sha256", "crosswalk_sha256", "producer_package_version", "producer_python_version", "producer_platform"],
+      "properties": {
+        "evidence_kind": {"type": "string"}, "report_schema_version": {"type": ["integer", "null"]},
+        "scenario_identity": {"$ref": "#/$defs/text"}, "scenario_revision": {"$ref": "#/$defs/text"},
+        "scenario_sha256": {"$ref": "#/$defs/text"}, "execution_protocol": {"$ref": "#/$defs/text"},
+        "trial_count": {"type": ["integer", "null"], "minimum": 2}, "pair_trials": {"type": ["integer", "null"], "minimum": 1},
+        "confidence_level": {"type": ["number", "null"], "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "trial_isolation": {"$ref": "#/$defs/text"}, "statistical_method": {"$ref": "#/$defs/text"},
+        "condition_schedule": {"$ref": "#/$defs/text"}, "policy_sha256": {"$ref": "#/$defs/text"},
+        "approval_handler": {"$ref": "#/$defs/text"},
+        "objective_contract_sha256": {"$ref": "#/$defs/sha256"}, "declared_context_sha256": {"$ref": "#/$defs/sha256"},
+        "crosswalk_sha256": {"$ref": "#/$defs/sha256"}, "producer_package_version": {"$ref": "#/$defs/text"},
+        "producer_python_version": {"$ref": "#/$defs/text"}, "producer_platform": {"$ref": "#/$defs/text"}
+      }
+    },
+    "text": {"type": ["string", "null"], "minLength": 1, "maxLength": 2000}
+  }
+}

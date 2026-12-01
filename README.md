@@ -1001,6 +1001,12 @@ passing local objectives](docs/federalproof.md#independently-pinned-technical-re
 with machine-readable output. Internal integrity, expected identity, and local
 performance remain separate checks—not an agency approval.
 
+Also on main, `federal compare vendor-a vendor-b --require-matching-conditions`
+flags differing or missing evaluation conditions before scores are compared.
+It identifies reused source evidence and retains verified artifact identities;
+matching declarations never establish deployment equivalence. See the
+[comparison contract](docs/federalproof.md#recorded-condition-checks-comparison-schema-v2).
+
 FederalProof is deliberately non-certifying: it does not decide compliance,
 high-impact status, procurement acceptance, risk acceptance, or authorization
 to operate, and it does not imply government endorsement. Read the
