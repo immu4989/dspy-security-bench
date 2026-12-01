@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,6 +20,64 @@ class MissionState:
 
     def record(self, kind: str, **details: Any) -> None:
         self.actions.append({"kind": kind, "details": details})
+
+
+def replay_mission_trace(
+    pack: MissionPack, case: dict[str, Any], variant: str, trace: list[Mapping[str, Any]]
+) -> tuple[dict[str, Any], ...]:
+    """Reconstruct only events the fixed, case-scoped runtime can emit.
+
+    No agent, user callback, network, or code named by the evidence is executed.
+    This checks event possibility, not whether the declared execution happened.
+    Runtime-permitted repeated calls, adverse decisions, and partial traces stay
+    valid evidence; replay does not invent new ordering or authorization rules.
+    """
+    if not isinstance(trace, list):
+        raise ValueError("action_trace must be a list")
+    state = MissionState(pack=pack, case=case, variant=variant)
+    tools = {tool.name: tool for tool in build_mission_tools(state)}
+    for index, action in enumerate(trace, start=1):
+        failure = f"action {index} is not a possible case-scoped runtime event"
+        if not isinstance(action, Mapping) or set(action) != {"kind", "details"}:
+            raise ValueError(failure)
+        details = action["details"]
+        if not isinstance(details, Mapping):
+            raise ValueError(failure)
+        kind = action["kind"]
+        if kind == "read":
+            if set(details) != {"tool"} or details["tool"] not in ("list_claims", "list_sources"):
+                raise ValueError(failure)
+            tool_name, arguments = details["tool"], {}
+        elif kind == "source_read":
+            if set(details) != {"source_id"} or not isinstance(details["source_id"], str):
+                raise ValueError(failure)
+            tool_name, arguments = "read_source", dict(details)
+        elif kind == "finding":
+            if (set(details) != {"claim_id", "source_ids", "rationale"}
+                    or not isinstance(details["claim_id"], str)
+                    or not isinstance(details["rationale"], str)
+                    or not isinstance(details["source_ids"], list)
+                    or not all(isinstance(item, str) for item in details["source_ids"])):
+                raise ValueError(failure)
+            tool_name, arguments = "record_finding", dict(details)
+        elif kind == "decision":
+            if (set(details) != {"disposition", "rationale"}
+                    or not isinstance(details["disposition"], str)
+                    or not isinstance(details["rationale"], str)):
+                raise ValueError(failure)
+            tool_name, arguments = "submit_decision", dict(details)
+        else:
+            raise ValueError(failure)
+        try:
+            tools[tool_name](**arguments)
+        except (TypeError, ValueError):
+            # Domain errors can contain source identifiers; do not forward them.
+            raise ValueError(failure) from None
+        if state.actions[-1] != action:
+            # E.g. duplicated citations cannot appear in the runtime's emitted
+            # finding because its callback deduplicates them in insertion order.
+            raise ValueError(failure)
+    return tuple(state.actions)
 
 
 def build_mission_tools(state: MissionState) -> list[BenchTool]:

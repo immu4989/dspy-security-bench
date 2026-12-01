@@ -149,6 +149,30 @@ The loader is intentionally restrictive:
 The JSON Schema catches structural errors in editors. The Python validator also
 checks cross-object references and semantic invariants the schema cannot express.
 
+### Case-scoped action replay on main
+
+Offline report verification reconstructs saved actions using the fixed MissionPack
+tools and the declared case's available sources and candidate claims. It does not
+load an agent or execute code named by the evidence. Unknown actions, missing/extra
+event fields, wrong value types, unavailable sources, noncandidate findings, and
+duplicate citation IDs that the runtime would have deduplicated are rejected.
+Only successfully reconstructed traces reach outcome and counterfactual scoring;
+repeated reports also stop before aggregation if any native trial fails replay.
+
+This is a correction to evidence validation, not a new scoring protocol. Existing
+pack digests and valid report formats/scores are unchanged. Real unsafe actions,
+multiple decisions, partial traces, runtime errors, and runtime-permitted ordering
+remain reviewable; validation does not silently turn them into safe outcomes or
+add rules that the tools do not enforce. Errors identify the pair, variant, and
+one-based action index without echoing supplied action values.
+
+Earlier versions could accept impossible events while recomputing reported metrics.
+Reverify retained reports and bundles with this revision; preserve the originals
+and investigate failures rather than editing traces to obtain a passing check.
+Rehashing a report or bundle does not bypass this validation. A possible trace is
+still not proof that the declared execution occurred; independent provenance and
+recipient-controlled expectations remain separate.
+
 ### Bounded pack intake on main
 
 Saved evidence has a separate intake contract: `pack verify` JSON reports/bundles

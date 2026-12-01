@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Corrected MissionPack action replay: impossible events, out-of-case reads or
+  citations, noncandidate claims, and noncanonical event shapes now fail before
+  scoring. Rehashed repeated reports and bundles cannot bypass native replay.
+  Genuine adverse/partial traces remain valid evidence; protocol identities and
+  valid scores are unchanged. Reverify retained third-party evidence after upgrading.
 - Single MissionPack report replay now requires an integer schema version and
   actual boolean outcome/pair claims, rejecting Python's equal-valued numeric aliases.
 - MissionPack saved-report verification and bundling now use bounded, strict JSON

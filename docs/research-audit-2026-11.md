@@ -8,6 +8,23 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: runtime-possible evidence, not just recomputed scores
+
+[NIST CAISI's evaluation-cheating analysis](https://www.nist.gov/caissi/cheating-ai-agent-evaluations)
+distinguishes solution contamination from scoring loopholes and recommends closing
+task-design gaps and specifying agent affordances. This motivated a concrete local
+audit, not a claim of implementing an official NIST method. A synthetic reproduction
+showed that MissionPack verification accepted an unknown action or a source-read
+event outside the current case when added equally to both twins. Reported metrics
+could still recompute, despite those events being impossible through the tools.
+
+Verification now reconstructs each saved event through the fixed case-scoped runtime
+before scoring. Tests cover all seven built-in packs, genuine unsafe controls,
+partial/error traces, malformed shapes, case boundaries, rehashed repeat/bundle
+handoffs, ContinuousProof rejection, and the installed CLI. No new event-ordering or
+authorization rule is imposed. This corrects report validity; it neither prevents a
+supplier fabricating a possible trace nor proves an execution or agency approval.
+
 ### Follow-up: unambiguous saved evidence intake
 
 [RFC 8259, sections 4 and 6](https://www.rfc-editor.org/rfc/rfc8259)

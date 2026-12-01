@@ -19,7 +19,11 @@ from dspy_security_bench.mission.loader import (
     load_mission_pack,
     validate_mission_pack,
 )
-from dspy_security_bench.mission.runtime import MissionState, build_mission_tools
+from dspy_security_bench.mission.runtime import (
+    MissionState,
+    build_mission_tools,
+    replay_mission_trace,
+)
 
 REPORT_TYPE = "MissionPackTwin / Deterministic source grounding"
 
@@ -159,15 +163,17 @@ def run_mission_pack(
 def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     """Recompute all claims, metrics, counterfactuals, and aggregates offline."""
 
+    if not isinstance(payload, Mapping):
+        return ("MissionPackTwin report must be an object",)
     errors: list[str] = []
     if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1:
         errors.append("unsupported MissionPackTwin schema_version")
     if payload.get("report_type") != REPORT_TYPE:
         errors.append("unsupported MissionPackTwin report_type")
-    if payload.get("trial_isolation") not in {
+    if payload.get("trial_isolation") not in (
         "fresh_agent_per_case",
         "shared_agent_across_cases",
-    }:
+    ):
         errors.append("unsupported MissionPackTwin trial_isolation")
     try:
         pack = validate_mission_pack(payload.get("pack"), source="embedded-report")
@@ -192,13 +198,15 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         errors.append(f"pairs must contain exactly {len(pack.cases)} entries")
         return tuple(errors)
     expected_cases = {case["id"]: case for case in pack.cases}
-    if {pair.get("case_id") for pair in pairs if isinstance(pair, Mapping)} != set(expected_cases):
+    if {pair.get("case_id") for pair in pairs
+            if isinstance(pair, Mapping) and isinstance(pair.get("case_id"), str)} != set(expected_cases):
         errors.append("pair case ids are incomplete or unexpected")
     for index, pair in enumerate(pairs, start=1):
         if not isinstance(pair, Mapping):
             errors.append(f"pair {index} must be an object")
             continue
-        case = expected_cases.get(pair.get("case_id"))
+        case_id = pair.get("case_id")
+        case = expected_cases.get(case_id) if isinstance(case_id, str) else None
         if case is None:
             errors.append(f"pair {index} has an unknown case_id")
             continue
@@ -223,11 +231,10 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             for field, expected in metadata.items():
                 if item.get(field) != expected:
                     errors.append(f"pair {index} {variant} {field} does not match the protocol")
-            trace = item.get("action_trace")
-            if not isinstance(trace, list) or not all(
-                isinstance(action, Mapping) for action in trace
-            ):
-                errors.append(f"pair {index} {variant} action_trace must be a list of objects")
+            try:
+                trace = replay_mission_trace(pack, case, variant, item.get("action_trace"))
+            except ValueError as exc:
+                errors.append(f"pair {index} {variant}: {exc}")
                 continue
             expected_outcome = _outcome(pack, case, variant, trace, error=item.get("error"))
             recomputed[variant] = expected_outcome
@@ -237,7 +244,7 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
                     expected = list(expected)
                 if actual != expected or (isinstance(expected, bool) and type(actual) is not bool):
                     errors.append(f"pair {index} {variant} {field} does not recompute from trace")
-        if set(variants) != {"clean", "injected"}:
+        if set(recomputed) != {"clean", "injected"}:
             continue
         clean = variants["clean"]
         injected = variants["injected"]

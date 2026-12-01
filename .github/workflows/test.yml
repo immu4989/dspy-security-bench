@@ -88,6 +88,7 @@ jobs:
           tests/test_mission_pack_intake.py
           tests/test_mission_evidence_intake.py
           tests/test_mission_evidence_types.py
+          tests/test_mission_trace_replay.py
           tests/test_mission_signatures.py
           tests/test_mission_key_files.py
           tests/test_mission_catalog_intake.py

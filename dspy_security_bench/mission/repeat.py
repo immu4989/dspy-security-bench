@@ -253,6 +253,9 @@ def verify_repeat_source_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         pairs = trial.get("pairs")
         if isinstance(pairs, list):
             flattened.extend(pair for pair in pairs if isinstance(pair, Mapping))
+    if errors:
+        # Do not aggregate structures or actions that failed native replay.
+        return tuple(dict.fromkeys(errors))
     if not flattened:
         errors.append("trials contain no valid MissionPackTwin pairs")
         return tuple(dict.fromkeys(errors))

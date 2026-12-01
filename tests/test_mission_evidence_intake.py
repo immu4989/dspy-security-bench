@@ -130,5 +130,6 @@ def test_structurally_malformed_native_report_returns_error_without_traceback(tm
     path.write_text(json.dumps(malformed), encoding="utf-8")
     assert cli.main(arguments(command, path, output)) == 2
     captured = capsys.readouterr()
-    assert "malformed evidence structure" in captured.err and "PRIVATE" not in captured.err
+    assert "unknown case_id" in captured.out + captured.err
+    assert "PRIVATE" not in captured.out + captured.err
     assert not output.exists()

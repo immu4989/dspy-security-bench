@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- MissionPack offline verification reconstructs each event through the fixed
+  case-scoped runtime before scoring. Impossible events cannot be laundered into
+  repeated/bundled evidence by recomputing hashes; this does not authenticate runs.
 - Eight synthetic payment evidence-review twins now cover ambiguous matches,
   missing data, stale/duplicate/conflicting records, scope transfer, unsupported
   allegations, and suppressed useful work, with positive and negative scorer controls.

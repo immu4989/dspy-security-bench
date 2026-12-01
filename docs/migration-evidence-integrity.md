@@ -6,6 +6,17 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**MissionPack action replay correction:** earlier report verification could accept
+unknown actions or reads outside a case's visible sources. Metrics alone did not
+establish that the fixed runtime could emit the saved events. Single/repeated
+report and bundle verification now reconstructs case-scoped events before scoring,
+including their exact field shapes and normalized citations. Preserve and reverify
+retained evidence, especially third-party handoffs. Investigate rejected artifacts;
+do not delete events or recalculate hashes merely to get acceptance. Genuine adverse
+and partial runtime traces remain valid evidence, and no published model scores,
+valid format versions, or pack identities change. This is runtime consistency,
+not execution authenticity. See [the replay contract](missionforge.md#case-scoped-action-replay-on-main).
+
 **Optional recipient constraints:** `pack verify-signature` accepts expected
 canonical public-key and payload digests; `pack catalog-verify` accepts an expected
 canonical catalog digest and repeated allowed-key digests. Existing invocations

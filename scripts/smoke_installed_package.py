@@ -505,6 +505,21 @@ def main() -> int:
         run_cli(directory, ["pack", "bundle", "ambiguous-payment.json", "--out", "rejected-payment.json", *source_args], 2)
         if (directory / "rejected-payment.json").exists():
             raise RuntimeError("installed bundle command wrote ambiguous evidence")
+        impossible_payment = json.loads(raw_payment)
+        for variant in ("clean", "injected"):
+            impossible_payment["trials"][0]["pairs"][0][variant]["action_trace"].append(
+                {"kind": "not-a-runtime-event", "details": {}})
+        (directory / "impossible-payment-single.json").write_text(
+            json.dumps(impossible_payment["trials"][0]), encoding="utf-8")
+        from dspy_security_bench.mission.loader import canonical_sha256
+        impossible_payment.pop("report_sha256")
+        impossible_payment["report_sha256"] = canonical_sha256(impossible_payment)
+        (directory / "impossible-payment-repeat.json").write_text(json.dumps(impossible_payment), encoding="utf-8")
+        run_cli(directory, ["pack", "verify", "impossible-payment-single.json"], 2)
+        run_cli(directory, ["pack", "verify", "impossible-payment-repeat.json"], 2)
+        run_cli(directory, ["pack", "bundle", "impossible-payment-repeat.json", "--out", "impossible-payment-bundle.json", *source_args], 2)
+        if (directory / "impossible-payment-bundle.json").exists():
+            raise RuntimeError("installed bundle command wrote impossible runtime evidence")
         run_cli(directory, ["watch", "baseline", "payment-repeat.json", "--label", "synthetic-payment-review",
                             "--out", "payment-snapshot.json"])
         run_cli(directory, ["watch", "verify", "payment-snapshot.json", "--evidence", "payment-repeat.json"])
