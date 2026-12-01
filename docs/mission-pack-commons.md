@@ -25,7 +25,9 @@ dspy-security-bench pack sign my-mission-pack.yaml \
 dspy-security-bench pack verify-signature my-mission-pack.signed.json
 ```
 
-The private key is created with mode `0600`. Protect it using the organization's
+Both PEM files are created exclusively with POSIX mode `0600` from the first
+open (further restricted by the process umask); Windows deployments must configure
+and inspect their own ACLs. Protect the unencrypted private key using the organization's
 normal key-management controls and never commit it. The envelope embeds the
 validated data-only pack, public key, signature, signer label, protocol digest,
 and its own canonical digest, so offline verification needs no key server.
@@ -107,3 +109,33 @@ authorization policy. The self-digest is not a signature, and no key becomes
 trusted merely because its signature verifies. Govern expected fingerprints and
 content approval independently. This correction does not establish government
 approval, FIPS status, production suitability, or whether prior misuse occurred.
+
+## Key-file lifecycle hardening on main
+
+Earlier key generation wrote before restricting permissions and could overwrite
+the private key with public bytes when both destinations were identical. It now
+preflights both destinations before generating material or creating directories,
+rejects existing entries (including dangling links), identical/nested paths,
+parent traversal, linked parents, and reserved device/stream output filenames.
+Each file uses exclusive creation: a destination appearing after preflight fails
+instead of being overwritten. New parent directories request POSIX mode `0700`;
+existing directory permissions are not changed. Use ordinary, stable,
+owner-controlled paths, not symlink aliases such as `/tmp` on some platforms.
+
+The two writes are **not an atomic transaction**. A failed write or second-file
+collision can leave a private key, a partial file, and/or newly created directories.
+The command returns failure and reports this possibility without source path or
+parser details. Inspect both requested destinations under your key-management
+procedure; do not assume that failure means no secret was created. The tool does
+not delete partial outputs, overwrite on retry, or promise durable storage after
+a crash. Choose two unused paths for a new attempt.
+
+Signing captures an ordinary non-symlink private-key file once with a 16 KiB
+limit plus an overflow probe, then parses the captured bytes. Directories, named
+pipes, oversized input, malformed PEM, encrypted PEM (password input is not
+implemented), and non-Ed25519 keys fail. Do not interpret this as HSM support,
+secure erasure, FIPS validation, or protection from compromised owner-controlled
+processes. Ancestor replacement, concurrent in-place writes, hard-link policies,
+filesystem latency, ACL design, rotation, revocation, and backup custody remain
+deployment responsibilities. Existing valid unencrypted Ed25519 PEM files and
+signature messages remain compatible; no keys are migrated or rotated automatically.

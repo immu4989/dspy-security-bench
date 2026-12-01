@@ -1147,7 +1147,9 @@ def _demo(out_dir: Path, *, force: bool) -> None:
     quorum_demo(quorum_root, force=True)
     quorum_report = _read_json(quorum_root / "quorum-satisfied.report.json")
     with tempfile.TemporaryDirectory(prefix="assurance-ledger-demo-") as temp:
-        key_root = Path(temp)
+        # Normalize our own newly created temp directory (e.g. macOS /var alias),
+        # without silently resolving user-supplied key destinations.
+        key_root = Path(temp).resolve(strict=True)
         key_paths: dict[str, Path] = {}
         descriptors = {}
         identities = (

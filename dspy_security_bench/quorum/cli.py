@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "keygen":
             private, public = generate_ed25519_keypair(args.private_key, args.public_key)
-            print(f"[quorum] wrote {private} (0600) and {public}")
+            print(f"[quorum] wrote {private} and {public} (restrictive creation mode; check local ACLs)")
             return 0
         if args.command == "policy-init":
             report = _read_json(Path(args.assurance_report))
@@ -186,7 +186,9 @@ def _demo(out_dir: Path, *, force: bool) -> None:
         "independent-reviewer",
     )
     with tempfile.TemporaryDirectory(prefix="assurance-quorum-demo-") as temp:
-        key_root = Path(temp)
+        # This directory was created by this process, not supplied as a key
+        # destination. Resolve platform temp aliases before strict key admission.
+        key_root = Path(temp).resolve(strict=True)
         reviewers = []
         private_paths: dict[str, Path] = {}
         for index, role in enumerate(roles):

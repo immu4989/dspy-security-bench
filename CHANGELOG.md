@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- MissionPack key generation now preflights both outputs and creates PEM files
+  exclusively with restrictive POSIX permissions from the first open, closing
+  same-path overwrite and write-before-chmod defects. Partial failures retain
+  outputs with explicit recovery guidance; Windows ACLs remain owner-managed.
+  Signing reads one bounded ordinary-file key snapshot and omits parser/path
+  details from errors. Existing key material and signature messages are unchanged.
 - **Security correction:** signed MissionPack verification could accept empty
   key/signature material when ordinary hashes matched, because the cryptographic
   check was skipped. Verification now requires canonical nonempty Ed25519 key

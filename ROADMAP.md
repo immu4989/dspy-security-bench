@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- MissionPack signing-key files now use exclusive restrictive creation, two-path
+  preflight, explicit partial-failure handling, and bounded ordinary-file intake.
+  This prevents accidental overwrite and write-before-permission exposure; it is
+  not managed key custody, an atomic two-file transaction, or Windows ACL setup.
+
 - Corrected a signed-MissionPack verification bypass: internally consistent
   hashes cannot replace a missing cryptographic check. Empty/malformed signatures,
   unavailable runtimes, and substituted payloads/keys fail closed; envelope intake

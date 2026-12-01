@@ -5,19 +5,20 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.jsonio import read_json_object, read_regular_bytes
 from dspy_security_bench.mission.loader import _pack_snapshot, canonical_sha256, load_mission_pack
+from dspy_security_bench.outputio import check_directory, write_new_file
 
 ENVELOPE_TYPE = "dspy-security-bench-signed-mission-pack"
 CATALOG_TYPE = "dspy-security-bench-mission-pack-commons"
 MAX_ENVELOPE_BYTES = 2_000_000
 MAX_PUBLIC_KEY_BYTES = 1024
+MAX_PRIVATE_KEY_BYTES = 16_384
 DISCLAIMER = (
     "A valid signature establishes byte integrity and possession of the corresponding private "
     "key; it does not establish author identity, agency authorship, source accuracy, safety, "
@@ -29,25 +30,69 @@ DISCLAIMER = (
 def generate_ed25519_keypair(
     private_path: str | Path, public_path: str | Path
 ) -> tuple[Path, Path]:
+    """Create new local PEM files; partial failures retain files for owner review.
+
+    Parents must be stable and owner-controlled. No pair-level atomicity, ACL
+    configuration, secure erasure, or hardware-backed key custody is provided.
+    """
+    try:
+        private_target, public_target = Path(private_path), Path(public_path)
+        targets = (private_target.absolute(), public_target.absolute())
+        if (targets[0] == targets[1] or targets[0] in targets[1].parents
+                or targets[1] in targets[0].parents or any(".." in p.parts for p in targets)):
+            raise ValueError("key output paths must be distinct non-nested paths without parent traversal")
+        missing: set[Path] = set()
+        # Admit both paths before generating a key or creating directories.
+        for target in targets:
+            name = target.name
+            reserved = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+                        *(f"COM{i}" for i in "0123456789¹²³"), *(f"LPT{i}" for i in "0123456789¹²³")}
+            if (not name or name.endswith((".", " "))
+                    or any(ord(c) < 32 or c in '<>:"/\\|?*' for c in name)
+                    or name.split(".")[0].rstrip(" ").upper() in reserved):
+                raise ValueError("key output must be an ordinary portable filename")
+            try:
+                target.lstat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise FileExistsError("key output already exists; choose two unused paths")
+            for parent in target.parents:
+                try:
+                    check_directory(parent)
+                except FileNotFoundError:
+                    missing.add(parent)
+    except FileExistsError:
+        raise FileExistsError("key output already exists; choose two unused paths") from None
+    except (OSError, TypeError, ValueError):
+        raise ValueError("key outputs require distinct new paths under ordinary local directories") from None
     Ed25519PrivateKey, _, serialization, _ = _crypto()
-    private = Ed25519PrivateKey.generate()
-    private_bytes = private.private_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PrivateFormat.PKCS8,
-        encryption_algorithm=serialization.NoEncryption(),
-    )
-    public_bytes = private.public_key().public_bytes(
-        encoding=serialization.Encoding.PEM,
-        format=serialization.PublicFormat.SubjectPublicKeyInfo,
-    )
-    private_target, public_target = Path(private_path), Path(public_path)
-    for target in (private_target, public_target):
-        if target.exists():
-            raise FileExistsError(f"kept existing {target}; choose new paths")
-        target.parent.mkdir(parents=True, exist_ok=True)
-    private_target.write_bytes(private_bytes)
-    os.chmod(private_target, 0o600)
-    public_target.write_bytes(public_bytes)
+    from cryptography.exceptions import UnsupportedAlgorithm
+    try:
+        private = Ed25519PrivateKey.generate()
+        private_bytes = private.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        public_bytes = private.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+    except (UnsupportedAlgorithm, TypeError, ValueError):
+        raise ValueError("Ed25519 key generation is unavailable") from None
+    try:
+        for parent in sorted(missing, key=lambda p: (len(p.parts), str(p))):
+            parent.mkdir(mode=0o700)
+        # The shared helper uses exclusive creation with POSIX mode 0600 from
+        # the first open; never write broadly and chmod afterward.
+        write_new_file(targets[0], private_bytes)
+        write_new_file(targets[1], public_bytes)
+    except (OSError, ValueError):
+        raise ValueError(
+            "key output creation failed; partial files/directories may remain; "
+            "inspect both destinations and choose unused paths before retrying"
+        ) from None
     return private_target, public_target
 
 
@@ -64,12 +109,14 @@ def sign_mission_pack(
     except UnicodeError:
         raise ValueError("signer must be valid Unicode") from None
     Ed25519PrivateKey, _, serialization, _ = _crypto()
+    from cryptography.exceptions import UnsupportedAlgorithm
     try:
-        private = serialization.load_pem_private_key(
-            Path(private_key_path).read_bytes(), password=None
-        )
-    except (OSError, TypeError, ValueError) as exc:
-        raise ValueError(f"could not load Ed25519 private key: {exc}") from exc
+        raw = read_regular_bytes(Path(private_key_path), MAX_PRIVATE_KEY_BYTES)
+        if len(raw) > MAX_PRIVATE_KEY_BYTES:
+            raise ValueError("private key exceeds byte limit")
+        private = serialization.load_pem_private_key(raw, password=None)
+    except (OSError, TypeError, ValueError, UnsupportedAlgorithm):
+        raise ValueError("could not load bounded ordinary-file Ed25519 private key") from None
     if not isinstance(private, Ed25519PrivateKey):
         raise ValueError("MissionPack signing requires an Ed25519 private key")
     pack = load_mission_pack(pack_source)

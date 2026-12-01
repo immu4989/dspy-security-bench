@@ -135,7 +135,7 @@ def _commons(args) -> int:
     try:
         if args.command == "keygen":
             private, public = generate_ed25519_keypair(args.private_key, args.public_key)
-            print(f"[pack] created private key {private} (mode 0600)")
+            print(f"[pack] created private key {private} (restrictive creation mode; check local ACLs)")
             print(f"[pack] created public key {public}")
             return 0
         if args.command == "sign":

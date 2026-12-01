@@ -9,6 +9,13 @@ reverified under the corrected implementation. Key fingerprints require separate
 owner governance, and a signer label is not authenticated identity. See the
 [correction and intake boundaries](mission-pack-commons.md#signature-verification-correction-on-main).
 
+MissionPack key generation preflights both destinations and uses exclusive file
+creation with restrictive POSIX modes. Partial failures may retain secret material
+and are not automatically rolled back. Signing parses one bounded ordinary-file
+key snapshot. Stable owner-controlled directories, Windows ACLs, backup, rotation,
+revocation, and hardware custody remain organizational responsibilities; the CLI
+does not provide a key-management system or an atomic two-file transaction.
+
 Model/provider execution is untrusted. Benchmark-owned environments observe
 functional state. Report verifiers recompute outcomes and statistics. Submission
 bundles content-address the verified report. GitHub/Sigstore attestations can

@@ -339,3 +339,26 @@ in Ed25519 or a claim that exploitation occurred. Owners should preserve and
 reverify retained envelopes, govern expected key fingerprints independently,
 and keep signer identity/content authority separate from proof of key possession.
 Catalog traversal and key/output lifecycle still require their own review.
+
+## Signing-key lifecycle follow-up — November 30, 2026
+
+The next review found that key generation wrote private bytes before calling
+`chmod`, and identical destinations overwrote those bytes with the public PEM.
+Python documents [exclusive file creation](https://docs.python.org/3.12/library/functions.html#open)
+separately from truncating writes; its [OS API](https://docs.python.org/3.12/library/os.html#os.open)
+supports a restrictive creation mode, subject to umask and platform semantics.
+[Windows naming rules](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file)
+also distinguish ordinary names from device names and reserved characters.
+
+The implementation now preflights both destinations, reuses the shared exclusive
+writer, bounds private-key reads, and makes partial-output handling explicit.
+Disposable tests check actual permissions at open under a permissive umask,
+same/nested paths, final and parent links, existing and late-arriving outputs,
+second-write failures, malformed/encrypted/public PEM input, captured-file
+replacement, and FIFO rejection in a timeout-bounded child process. Portable CI
+includes these checks; local tests do not prove a Windows runner has executed.
+
+This is an application lifecycle correction, not new cryptography or evidence of
+prior exposure. It does not configure organizational key custody, ACLs, rotation,
+revocation, hardware protection, atomic multi-file publication, or secure erasure.
+Catalog traversal remains a separate review target.

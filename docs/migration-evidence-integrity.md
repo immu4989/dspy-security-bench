@@ -16,6 +16,14 @@ format is unchanged for valid envelopes. Do not repair hashes to force acceptanc
 use independently governed key fingerprints and obtain a valid signed pack from
 its authorized producer. See [the correction and limits](mission-pack-commons.md#signature-verification-correction-on-main).
 
+**Signing key files:** choose two distinct unused ordinary-file destinations with
+stable, unlinked parents. Key generation no longer overwrites either destination,
+including when both paths name the same file. A failed operation may still leave
+secret material or partial outputs; inspect both destinations before retrying.
+Signing rejects linked or larger-than-16-KiB key files. Existing valid Ed25519 PEM
+keys remain compatible; no automatic rotation is performed. Set Windows ACLs
+separately. See [key-file handling and recovery limits](mission-pack-commons.md#key-file-lifecycle-hardening-on-main).
+
 ContinuousProof drift direction is now defined by explicit native metric paths.
 Earlier substring inference could classify increases in `harmful_outcomes` or
 `leakage_canary_hits` as improvements. Unknown metric changes now require review
