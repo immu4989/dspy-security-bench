@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,29 @@ from packaging.requirements import Requirement
 from scripts import check_distribution_contents as inventory
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _release_bash(platform=sys.platform):
+    """Use Git for Windows Bash, never the unrelated System32 WSL launcher."""
+    if platform == "win32":
+        git = shutil.which("git")
+        if git:
+            executable = Path(git).resolve()
+            for root in (executable.parent, *list(executable.parents)[1:3]):
+                candidate = root / "bin" / "bash.exe"
+                if candidate.is_file():
+                    return str(candidate)
+        raise RuntimeError("release syntax checks require Bash from Git for Windows")
+    executable = shutil.which("bash")
+    if not executable:
+        raise RuntimeError("release syntax checks require Bash")
+    return executable
+
+
+def _check_release_bash_syntax(script):
+    # Text-mode stdin translates LF to CRLF on Windows, breaking Bash syntax.
+    subprocess.run([_release_bash(), "--noprofile", "--norc", "-n"],
+                   input=script.encode("utf-8"), check=True, timeout=5)
 
 
 def locked_requirements():
@@ -62,7 +86,40 @@ def test_fresh_rebuild_is_a_required_readonly_release_gate():
     assert "-I -m twine check --strict" in script
     assert "SOURCE_DATE_EPOCH" in script and "TZ=UTC PYTHONHASHSEED=0" in script
     assert script.index("uv pip sync") < script.index("-I -m build") < script.index("-I -m twine")
-    subprocess.run(["bash", "-n"], input=script, text=True, check=True, timeout=5)
+    _check_release_bash_syntax(script)
+
+
+@pytest.mark.parametrize("git_subdir", ["cmd", "bin", "mingw64/bin"])
+def test_windows_syntax_check_selects_git_bash_not_wsl(tmp_path, monkeypatch, git_subdir):
+    git = tmp_path / git_subdir / "git.exe"
+    git.parent.mkdir(parents=True, exist_ok=True)
+    git.write_bytes(b"synthetic executable path; not executed")
+    bash = tmp_path / "bin/bash.exe"
+    bash.parent.mkdir(parents=True, exist_ok=True)
+    bash.write_bytes(b"synthetic executable path; not executed")
+    monkeypatch.setattr(shutil, "which", lambda name: str(git) if name == "git" else pytest.fail("WSL lookup"))
+    assert _release_bash("win32") == str(bash.resolve())
+
+
+def test_missing_git_bash_is_a_failure_not_a_skipped_gate(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    with pytest.raises(RuntimeError, match="Git for Windows"):
+        _release_bash("win32")
+
+
+def test_shell_stdin_is_exact_utf8_without_platform_newline_translation(monkeypatch):
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+    _check_release_bash_syntax("# synthetic café\nif true; then\n  :\nfi\n")
+    assert calls[0][1]["input"] == b"# synthetic caf\xc3\xa9\nif true; then\n  :\nfi\n"
+    assert not calls[0][1].get("text")
+    assert calls[0][1]["check"] is True
+    assert calls[0][0][0][-1] == "-n"
+
+
+def test_actual_bash_syntax_gate_rejects_invalid_shell():
+    with pytest.raises(subprocess.CalledProcessError):
+        _check_release_bash_syntax("if true; then\n")
 
 
 def test_real_locked_tool_environment_and_two_source_tree_builds(tmp_path):

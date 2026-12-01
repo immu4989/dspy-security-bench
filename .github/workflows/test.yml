@@ -84,6 +84,7 @@ jobs:
           tests/test_oscal_document_set.py
           tests/test_release_inventory.py
           tests/test_release_build.py
+          tests/test_release_checkout.py
           tests/test_missionforge.py
           tests/test_mission_pack_intake.py
           tests/test_mission_evidence_intake.py

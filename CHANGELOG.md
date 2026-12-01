@@ -10,6 +10,9 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Fixed Windows release-check portability: reviewed scanner/lock inputs retain LF
+  bytes through Git checkout, and shell validation uses Git for Windows Bash with
+  byte-preserving stdin rather than the WSL launcher. Integrity gates remain strict.
 - Corrected MissionPack action replay: impossible events, out-of-case reads or
   citations, noncandidate claims, and noncanonical event shapes now fail before
   scoring. Rehashed repeated reports and bundles cannot bypass native replay.

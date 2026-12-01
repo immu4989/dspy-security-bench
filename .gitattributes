@@ -1,0 +1,4 @@
+# Exact-byte reviewed inputs must not change during Windows checkout.
+/.github/syft-release.yaml text eol=lf
+/scripts/release-tools.lock text eol=lf
+/uv.lock text eol=lf

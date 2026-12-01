@@ -70,6 +70,13 @@ def test_exact_bindings_verify_and_do_not_claim_runtime_dependencies(sample):
     assert "complete-spdx-conformance" in result["not_checked"]
 
 
+def test_crlf_config_is_not_normalized_to_match_reviewed_pin(sample):
+    path = sample[1] / inventory.CONFIG_NAME
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    with pytest.raises(ValueError, match="reviewed inventory profile"):
+        inventory.build_manifest(*sample, VERSION, COMMIT)
+
+
 @pytest.mark.parametrize("mutate", [
     lambda d: d.update(spdxVersion="SPDX-3.0"),
     lambda d: d.update(dataLicense="PRIVATE"),

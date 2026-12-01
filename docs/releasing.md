@@ -6,6 +6,22 @@ attestations, and publishes the original checked artifacts with PyPI Trusted
 Publishing. No long-lived PyPI token is stored in GitHub. Two runners under the
 same GitHub trust domain are not independent organizational reproduction.
 
+### Cross-platform checkout and syntax checks
+
+The reviewed scanner configuration and release/project dependency locks have
+explicit LF checkout attributes. This preserves pinned bytes even with Windows
+`core.autocrlf=true`; the verifier does not normalize or accept alternate digests.
+Regression tests perform actual temporary Git checkouts with three conversion
+settings and an unprotected-text control. See [Git's attribute contract](https://git-scm.com/docs/gitattributes).
+
+Release shell syntax tests use Git for Windows Bash on Windows, not the unrelated
+System32 WSL launcher. Script input is UTF-8 bytes to avoid text-mode newline
+translation. Missing Bash or malformed shell syntax fails the gate rather than
+skipping it. This supports cross-platform source testing; the release recipe and
+its independent-runner rebuild remain Linux-based. After upgrading an existing
+Windows checkout, preserve local edits and use a fresh checkout if the pinned
+configuration still has converted line endings; do not weaken its hash check.
+
 ## One-time repository setup
 
 1. On PyPI, add a Trusted Publisher for project `dspy-security-bench` with
