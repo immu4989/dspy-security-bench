@@ -10,6 +10,8 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Single MissionPack report replay now requires an integer schema version and
+  actual boolean outcome/pair claims, rejecting Python's equal-valued numeric aliases.
 - MissionPack saved-report verification and bundling now use bounded, strict JSON
   intake. Duplicate fields and unsupported JSON values cannot silently become
   verified/bundled evidence; malformed structures return an error without a traceback.

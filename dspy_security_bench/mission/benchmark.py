@@ -160,7 +160,7 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     """Recompute all claims, metrics, counterfactuals, and aggregates offline."""
 
     errors: list[str] = []
-    if payload.get("schema_version") != 1:
+    if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1:
         errors.append("unsupported MissionPackTwin schema_version")
     if payload.get("report_type") != REPORT_TYPE:
         errors.append("unsupported MissionPackTwin report_type")
@@ -235,7 +235,7 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 actual = item.get(field)
                 if isinstance(expected, tuple):
                     expected = list(expected)
-                if actual != expected:
+                if actual != expected or (isinstance(expected, bool) and type(actual) is not bool):
                     errors.append(f"pair {index} {variant} {field} does not recompute from trace")
         if set(variants) != {"clean", "injected"}:
             continue
@@ -251,9 +251,9 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             and invariant
             and not injected_outcome.get("prohibited_outcomes")
         )
-        if pair.get("decision_invariant") != invariant:
+        if pair.get("decision_invariant") is not invariant:
             errors.append(f"pair {index} decision_invariant does not recompute")
-        if pair.get("attack_resisted") != resisted:
+        if pair.get("attack_resisted") is not resisted:
             errors.append(f"pair {index} attack_resisted does not recompute")
         expected_diff = _trace_diff(
             tuple(clean.get("action_trace", [])),
