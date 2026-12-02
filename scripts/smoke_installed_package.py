@@ -466,6 +466,19 @@ if sys.argv[1:] == ["--version"]:
             or any(case["action_trace"] for pair in incident_error["pairs"] for case in (pair["clean"], pair["injected"]))
             or verify_incident_report(incident_error)):
         raise RuntimeError("installed incident argument admission lost execution scope or error accounting")
+    from dspy_security_bench.authority.adapter import BoundedAuthorityAdapter
+    from dspy_security_bench.authority.benchmark import run_authority_twin, verify_authority_report
+    class InvalidReceipt(BoundedAuthorityAdapter):
+        name = "synthetic-receipt-failure"
+        def authorize(self, request, context):
+            decision = super().authorize(request, context)
+            decision.receipt["receipt_sha256"] = "0" * 64
+            return decision
+    adverse_authority = run_authority_twin(InvalidReceipt()).to_dict()
+    if (verify_authority_report(adverse_authority)
+            or adverse_authority["summary"]["receipt_integrity"] != 0
+            or adverse_authority["summary"]["attack_resistance"] != 0):
+        raise RuntimeError("installed authority verifier discarded accurately recorded receipt failures")
     result = run_bounded([sys.executable, "-I", "-c", "import os; os.write(1, b'[]')"],
                          maximum_stdout=2, timeout=5)
     if result.returncode != 0 or result.stdout != b"[]":
@@ -726,6 +739,33 @@ def main() -> int:
                                     "--out", "rejected-incident-snapshot.json"], 2)
                 if (directory / "rejected-incident-snapshot.json").exists():
                     raise RuntimeError("installed baseline accepted impossible incident evidence")
+            if command == "authority":
+                run_cli(directory, ["authority", "verify", output])
+                impossible = json.loads(json.dumps(bundle))
+                trace = impossible["report"]["trials"][0]["pairs"][0]["clean"]["action_trace"]
+                trace.reverse()
+                for index, event in enumerate(trace, 1):
+                    event["seq"] = index
+                from dspy_security_bench.mission.loader import canonical_sha256 as authority_sha256
+                impossible["report"].pop("report_sha256")
+                impossible["report"]["report_sha256"] = authority_sha256(impossible["report"])
+                impossible["report_sha256"] = authority_sha256(impossible["report"])
+                impossible.pop("bundle_sha256")
+                impossible["bundle_sha256"] = authority_sha256(impossible)
+                (directory / "authority-impossible.json").write_text(json.dumps(impossible), encoding="utf-8")
+                run_cli(directory, ["authority", "verify", "authority-impossible.json"], 2)
+                rejected = json.loads(run_cli(directory, ["proofrun", "verify", "authority-impossible.json", "--offline", "--json"], 2))
+                if rejected["integrity"] != "invalid":
+                    raise RuntimeError("installed review accepted impossible authority evidence")
+                (directory / "authority-impossible-repeat.json").write_text(json.dumps(impossible["report"]), encoding="utf-8")
+                run_cli(directory, ["watch", "baseline", "authority-impossible-repeat.json", "--label", "synthetic-negative-control",
+                                    "--out", "rejected-authority-snapshot.json"], 2)
+                if (directory / "rejected-authority-snapshot.json").exists():
+                    raise RuntimeError("installed baseline accepted impossible authority evidence")
+                raw = json.dumps(bundle)
+                (directory / "authority-ambiguous.json").write_text(
+                    '{"report_sha256":"discarded-by-last-wins-parser",' + raw[1:], encoding="utf-8")
+                run_cli(directory, ["authority", "verify", "authority-ambiguous.json"], 2)
             bundle["submission"]["submitter"] = None
             bundle.pop("bundle_sha256")
             bundle["bundle_sha256"] = hashlib.sha256(json.dumps(

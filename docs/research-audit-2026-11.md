@@ -79,6 +79,26 @@ execution-authenticity gap; pack protocols and metric definitions are unchanged.
 | [UK AI Security Institute / Meridian Labs: Inspect sandboxing](https://inspect.aisi.org.uk/sandboxing.html) | Explicit sandbox environments for tools and evaluators | Isolate any future executable community workloads; Python callback guards are not an OS sandbox. |
 | [NIST AI 800-5](https://www.nist.gov/publications/summary-analysis-responses-request-information-regarding-security-considerations-ai) | RFI respondents identify agent-security adoption barriers and needs for guidance and information sharing | Publish bounded, reusable implementation evidence rather than promising certification or agency approval. |
 
+### Follow-up: authority evidence validity and adverse receipts (December 1)
+
+[Anthropic's evaluation guidance](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+distinguishes transcripts from outcomes and encourages inspecting both.
+[NIST's transcript-analysis research](https://www.nist.gov/blogs/caissi-research-blog/analyzing-transcripts-ai-agent-evaluations)
+emphasizes validating review tools iteratively. Applying these principles locally
+reproduced accepted reversed authority traces, accepted integer substitutes for
+boolean effects, and malformed identifiers that crashed native verification.
+It also found that accurately recorded receipt failures could not be shared as
+valid adverse reports, despite the score-neutral registry policy.
+
+The correction enforces the existing runner's exact event grammar and typed
+claims, distinguishes receipt-validation findings from corrupted evidence,
+and uses strict bounded intake for saved verification/bundling. Regression
+controls enumerate valid/invalid orderings, retain unsafe effects and failed
+receipt metrics, and exercise rehashed evidence through downstream handoffs.
+These checks improve this synthetic benchmark's internal consistency; they
+do not reproduce the execution, validate production policy, establish signer
+trust, or imply endorsement by the cited organizations.
+
 ## Repository findings and ranked work
 
 The repository already has repeated trials, paired control experiments, portable

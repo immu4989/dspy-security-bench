@@ -17,6 +17,9 @@ from dspy_security_bench.authority.protocol import (
     policy_sha256,
     protocol_sha256,
 )
+from dspy_security_bench.jsonio import read_json_object
+
+MAX_AUTHORITY_EVIDENCE_BYTES = 50_000_000
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -464,14 +467,17 @@ def _bundle(args) -> int:
     from dspy_security_bench.authority.repeat import create_authority_submission_bundle
 
     try:
-        report = json.loads(Path(args.report).read_text())
+        report = read_json_object(Path(args.report), MAX_AUTHORITY_EVIDENCE_BYTES)
         bundle = create_authority_submission_bundle(
             report,
             submitter=args.submitter,
             adapter_source_url=args.adapter_source,
             notes=args.notes,
         )
-    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+    except (AttributeError, IndexError, KeyError, TypeError):
+        print("[authority] bundle failed: malformed evidence structure", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as exc:
         print(f"[authority] bundle failed: {exc}", file=sys.stderr)
         return 2
     _write_json(Path(args.out), bundle)
@@ -490,7 +496,7 @@ def _verify(args) -> int:
     )
 
     try:
-        payload = json.loads(Path(args.path).read_text())
+        payload = read_json_object(Path(args.path), MAX_AUTHORITY_EVIDENCE_BYTES)
         if not isinstance(payload, Mapping):
             raise ValueError("JSON root must be an object")
         warnings: tuple[str, ...] = ()
@@ -506,7 +512,10 @@ def _verify(args) -> int:
         else:
             errors = verify_authority_report(payload)
             print(f"Integrity: {'valid' if not errors else 'INVALID'}")
-    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+    except (AttributeError, IndexError, KeyError, TypeError):
+        print("[INVALID] malformed evidence structure", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as exc:
         print(f"[INVALID] {exc}", file=sys.stderr)
         return 2
     for error in errors:

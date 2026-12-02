@@ -210,6 +210,39 @@ The verifier does not trust claimed booleans or summary values. It independently
 A hash alone is not provenance. ProofRun's evidence tiers remain separate:
 self-attested, GitHub-attested, trusted builder, and maintainer-reproduced.
 
+### Exact trace and intake checks on main
+
+The fixed runner emits `request → decision → effect → receipt_validation` for
+an allow, omits the effect for deny/review, or emits `request → error` when the
+adapter fails. Verification now requires that exact ordering and event fields,
+not merely contiguous sequence numbers and the presence of each event kind.
+JSON booleans cannot be replaced by numeric aliases. Repeated evidence also
+checks typed aggregates and matching trial isolation, and refuses invalid native
+trials before calculating aggregate statistics. Recomputing outer hashes does
+not bypass these checks, including through ProofRun, ContinuousProof, or FederalProof.
+
+**Report integrity and receipt integrity are different.** A receipt with a wrong
+digest, wrong request binding, or unsupported fields is a failed measurement.
+If its validation findings and resulting outcomes are accurately recorded, the
+report remains valid evidence: receipt integrity and mission completion fail,
+and any unauthorized simulated effects remain counted. Removing the findings or
+promoting the receipt to valid makes the report invalid. This makes adverse
+receipt evidence shareable without converting it into a successful result.
+
+`authority verify` and `authority bundle` now read saved JSON once through the
+shared strict reader. Each input is limited to 50,000,000 bytes and depth 100;
+duplicate keys, nonfinite numbers, oversized numeric tokens, malformed UTF-8,
+and nonregular/final-symlink files are rejected. Parser diagnostics omit input
+content. These bounds do not establish filesystem confinement, freeze concurrent
+writes, bound total verification time, or redact all valid report fields.
+Use stable, owner-controlled evidence and review content before sharing.
+
+Preserve and reverify retained third-party reports after upgrading. Do not delete
+events or relabel failures to regain acceptance. The frozen protocol and policy
+digests, valid report formats, and live outcome definitions are unchanged.
+Checking whether a trace is possible does not prove that it was executed or
+authenticate an adapter, principal, receipt issuer, or production authorization.
+
 ## Public evidence registry
 
 Community evidence belongs in [`submissions/authority/`](../submissions/authority/).

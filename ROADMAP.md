@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- AuthorityTwin review distinguishes exact runner traces from rearranged or
+  type-aliased claims, rejects ambiguous saved inputs, and retains accurately
+  recorded receipt failures as shareable adverse evidence rather than hiding them.
 - Checked IncidentTwin callbacks reject malformed values before simulator mutation;
   explicit execution scopes preserve legacy replay and prevent cross-scope evidence
   pooling or silent like-for-like comparisons. Procurement shares the same validator.

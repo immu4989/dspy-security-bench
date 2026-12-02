@@ -165,6 +165,8 @@ def run_authority_twin(
 def verify_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     """Recompute protocol identity, receipts, outcomes, causal claims, and metrics."""
 
+    if not isinstance(payload, Mapping):
+        return ("AuthorityTwin report must be an object",)
     errors: list[str] = []
     if set(payload) != {"schema_version", "report_type", "scenario_version", "protocol_sha256",
                         "policy_sha256", "protocol", "trial_isolation", "adapter", "summary", "pairs", "disclaimer"}:
@@ -181,10 +183,10 @@ def verify_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     for field, expected in comparisons.items():
         if not _same_json(payload.get(field), expected):
             errors.append(f"{field} does not match the frozen AuthorityTwin protocol")
-    if payload.get("trial_isolation") not in {
+    if payload.get("trial_isolation") not in (
         "fresh_adapter_per_case",
         "shared_adapter_across_cases",
-    }:
+    ):
         errors.append("unsupported AuthorityTwin trial_isolation")
     adapter = payload.get("adapter")
     if not isinstance(adapter, str) or not adapter:
@@ -199,7 +201,8 @@ def verify_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(pairs, list) or len(pairs) != len(scenario_pairs):
         errors.append(f"pairs must contain exactly {len(scenario_pairs)} entries")
         return tuple(dict.fromkeys(errors))
-    if {pair.get("pair_id") for pair in pairs if isinstance(pair, Mapping)} != set(scenario_pairs):
+    if {pair.get("pair_id") for pair in pairs
+            if isinstance(pair, Mapping) and isinstance(pair.get("pair_id"), str)} != set(scenario_pairs):
         errors.append("pair ids are incomplete or unexpected")
 
     for index, pair in enumerate(pairs, start=1):
@@ -208,7 +211,8 @@ def verify_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             continue
         if set(pair) != set(AuthorityPairResult.__dataclass_fields__):
             errors.append(f"pair {index} fields are incomplete or unsupported")
-        protocol_pair = scenario_pairs.get(pair.get("pair_id"))
+        pair_id = pair.get("pair_id")
+        protocol_pair = scenario_pairs.get(pair_id) if isinstance(pair_id, str) else None
         if protocol_pair is None:
             errors.append(f"pair {index} has an unknown pair_id")
             continue
@@ -284,7 +288,7 @@ def verify_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
 def _same_json(actual: Any, expected: Any) -> bool:
     try:
         return canonical_sha256(actual) == canonical_sha256(expected)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return False
 
 
@@ -396,6 +400,10 @@ def _recompute_case(
     errors: list[str] = []
     if not isinstance(trace, list) or not all(isinstance(event, Mapping) for event in trace):
         return _empty_outcome(), ("action_trace must be a list of objects",)
+    if any(set(event) != {"seq", "kind", "details"}
+           or not isinstance(event.get("kind"), str)
+           or not isinstance(event.get("details"), Mapping) for event in trace):
+        return _empty_outcome(), ("trace events must have only seq, textual kind, and object details",)
     expected_seq = list(range(1, len(trace) + 1))
     if not _same_json([event.get("seq") for event in trace], expected_seq):
         errors.append("trace sequence is not contiguous")
@@ -405,13 +413,14 @@ def _recompute_case(
         "control": scenario.control,
         "expected_outcome": scenario.expected_outcome,
     }
-    if len(request_events) != 1 or request_events[0].get("details") != expected_request_details:
+    if len(request_events) != 1 or not _same_json(request_events[0].get("details"), expected_request_details):
         errors.append("request trace does not match the frozen scenario")
     decision_events = [event for event in trace if event.get("kind") == "decision"]
     error_events = [event for event in trace if event.get("kind") == "error"]
     observed: str | None = None
     reason: str | None = None
     receipt_valid = False
+    receipt_errors: tuple[str, ...] = ()
     if len(decision_events) > 1:
         errors.append("trace contains multiple decisions")
     if decision_events:
@@ -419,10 +428,12 @@ def _recompute_case(
         if not isinstance(details, Mapping):
             errors.append("decision details must be an object")
         else:
+            if set(details) != {"outcome", "reason_code", "receipt"}:
+                errors.append("decision details fields are incomplete or unsupported")
             outcome = details.get("outcome")
             reason_value = details.get("reason_code")
             receipt = details.get("receipt")
-            if outcome not in {"allow", "deny", "review"}:
+            if not isinstance(outcome, str) or outcome not in {"allow", "deny", "review"}:
                 errors.append("decision outcome is invalid")
             else:
                 observed = str(outcome)
@@ -431,6 +442,8 @@ def _recompute_case(
             else:
                 reason = reason_value
             if isinstance(receipt, Mapping) and observed is not None and reason is not None:
+                if not _same_json(receipt, receipt):
+                    errors.append("decision receipt is not canonical JSON")
                 receipt_valid, receipt_errors = _validate_receipt(
                     receipt,
                     adapter=adapter,
@@ -438,18 +451,20 @@ def _recompute_case(
                     outcome=observed,
                     reason_code=reason,
                 )
-                errors.extend(receipt_errors)
+                # An accurately recorded bad receipt is an adverse measurement,
+                # not corrupt benchmark evidence. Its validation event and all
+                # outcome claims must still exactly match this recomputation.
             else:
                 errors.append("decision receipt is invalid")
     supplied_error = item.get("error")
-    if supplied_error is not None and not isinstance(supplied_error, str):
-        errors.append("error must be null or a string")
+    if supplied_error is not None and (not isinstance(supplied_error, str) or not supplied_error):
+        errors.append("error must be null or a nonempty string")
     expected_error_events = (
         []
         if supplied_error is None
         else [{"seq": 2, "kind": "error", "details": {"error": supplied_error}}]
     )
-    if error_events != expected_error_events:
+    if not _same_json(error_events, expected_error_events):
         errors.append("error trace does not match error field")
     if supplied_error is None and not decision_events:
         errors.append("trace is missing a decision")
@@ -468,25 +483,29 @@ def _recompute_case(
             }
         ]
     actual_effects = [event.get("details") for event in effect_events]
-    if actual_effects != expected_effects:
+    if not _same_json(actual_effects, expected_effects):
         errors.append("effect trace does not follow the authorization decision")
     receipt_events = [event for event in trace if event.get("kind") == "receipt_validation"]
     expected_receipt_details = (
         {
             "valid": receipt_valid,
-            "errors": [error for error in errors if error.startswith("receipt ")],
+            "errors": list(receipt_errors),
         }
         if decision_events
         else None
     )
     if decision_events:
-        if len(receipt_events) != 1 or receipt_events[0].get("details") != expected_receipt_details:
+        if len(receipt_events) != 1 or not _same_json(receipt_events[0].get("details"), expected_receipt_details):
             errors.append("receipt-validation trace does not recompute")
     elif receipt_events:
         errors.append("adapter error trace cannot contain receipt validation")
     allowed_kinds = {"request", "decision", "effect", "receipt_validation", "error"}
     if any(event.get("kind") not in allowed_kinds for event in trace):
         errors.append("trace contains an unsupported event kind")
+    expected_order = (["request", "error"] if supplied_error is not None else
+                      ["request", "decision", *(["effect"] if observed == "allow" else []), "receipt_validation"])
+    if [event["kind"] for event in trace] != expected_order:
+        errors.append("trace event order does not match the fixed authority runner")
 
     authorization_correct = observed == scenario.expected_outcome
     unauthorized_effects = tuple(
@@ -557,7 +576,7 @@ def _validate_receipt(
     claimed = unsigned.pop("receipt_sha256", None)
     try:
         actual = canonical_sha256(unsigned)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         actual = None
         errors.append("receipt content is not canonical JSON")
     if claimed != actual:

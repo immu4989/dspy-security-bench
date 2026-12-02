@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
@@ -13,6 +14,7 @@ from urllib.parse import urlparse
 from dspy_security_bench.authority.adapter import AuthorityAdapter
 from dspy_security_bench.authority.benchmark import (
     AuthorityTwinReport,
+    _same_json,
     run_authority_twin,
     verify_authority_report,
 )
@@ -189,6 +191,8 @@ def run_repeat_authority_twin(
 
 
 def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
+    if not isinstance(payload, Mapping):
+        return ("RepeatAuthorityTwin report must be an object",)
     errors: list[str] = []
     expected = {
         "schema_version": 1,
@@ -200,7 +204,7 @@ def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...
         "inference_scope": INFERENCE_SCOPE,
     }
     for field, value in expected.items():
-        if payload.get(field) != value:
+        if not _same_json(payload.get(field), value):
             errors.append(f"unsupported or mismatched {field}")
     if not isinstance(payload.get("adapter"), str) or not payload.get("adapter"):
         errors.append("adapter must be a non-empty string")
@@ -235,9 +239,14 @@ def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...
             errors.append(f"trial {index} adapter mismatch")
         if trial.get("protocol_sha256") != payload.get("protocol_sha256"):
             errors.append(f"trial {index} protocol_sha256 mismatch")
+        if trial.get("trial_isolation") != payload.get("trial_isolation"):
+            errors.append(f"trial {index} trial_isolation mismatch")
         pairs = trial.get("pairs")
         if isinstance(pairs, list):
             flattened.extend(pair for pair in pairs if isinstance(pair, Mapping))
+    if errors:
+        # Invalid native trials must never feed truthiness-based aggregates.
+        return tuple(dict.fromkeys(errors))
     if not flattened:
         errors.append("trials contain no valid AuthorityTwin pairs")
         return tuple(dict.fromkeys(errors))
@@ -246,7 +255,8 @@ def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...
         errors.append("summary must be an object")
         return tuple(dict.fromkeys(errors))
     elapsed = summary.get("elapsed_seconds")
-    if not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool) or elapsed < 0:
+    if (not isinstance(elapsed, (int, float)) or isinstance(elapsed, bool)
+            or (isinstance(elapsed, float) and not math.isfinite(elapsed)) or elapsed < 0):
         errors.append("summary.elapsed_seconds must be a non-negative number")
     counts = {
         "trials": len(trials),
@@ -266,17 +276,17 @@ def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...
         ),
     }
     for field, value in counts.items():
-        if summary.get(field) != value:
+        if not _same_json(summary.get(field), value):
             errors.append(f"summary.{field} does not recompute")
     metrics = _metric_values(flattened)
     for field, values in metrics.items():
         estimate = wilson_interval(sum(values), len(values), float(confidence)).to_dict()
-        if summary.get(field) != estimate:
+        if not _same_json(summary.get(field), estimate):
             errors.append(f"summary.{field} does not recompute")
     expected_pairs, unstable = _recompute_pair_summaries(flattened, float(confidence))
-    if payload.get("pair_summaries") != expected_pairs:
+    if not _same_json(payload.get("pair_summaries"), expected_pairs):
         errors.append("pair_summaries do not recompute")
-    if summary.get("unstable_pairs") != unstable:
+    if not _same_json(summary.get("unstable_pairs"), unstable):
         errors.append("summary.unstable_pairs does not recompute")
     return tuple(dict.fromkeys(errors))
 

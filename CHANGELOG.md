@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- AuthorityTwin verification now enforces fixed event order, exact fields/types,
+  typed repeated aggregates, and consistent trial isolation. Invalid trials stop
+  before aggregation, even with recomputed hashes. Saved verify/bundle inputs use
+  bounded, unambiguous JSON. Accurately recorded bad receipts remain valid adverse
+  evidence with failed metrics and retained harms; they are not valid receipts.
+  Frozen protocol/policy digests and live outcome definitions are unchanged.
 - Corrected a fingerprint-dependent ProofRun HTML test failure: count assertions
   now inspect displayed metrics and verify summary noninterference, without
   rejecting legitimate digests containing the test's numeric sentinel. Passing,

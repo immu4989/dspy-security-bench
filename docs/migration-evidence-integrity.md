@@ -6,6 +6,16 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**AuthorityTwin evidence correction:** native verification now requires the fixed
+runner's event order and exact fields/types; repeated reports reject numeric
+aliases and inconsistent trial isolation before aggregation. Saved `authority
+verify`/`bundle` inputs use bounded, unambiguous JSON. Preserve and reverify prior
+reports and bundles; rehashing or deleting events is not a repair. Accurately
+recorded invalid receipts are now accepted as adverse evidence, with failed
+receipt/mission metrics and retained unsafe effects, not promoted to valid
+receipts. Protocol/policy identities and live scores are unchanged. See
+[trace and intake checks](authority-twin.md#exact-trace-and-intake-checks-on-main).
+
 **IncidentTwin execution v2:** new simulator runs validate tool arguments before
 state mutation and record `incident-schema-admitted-callbacks-v2`. Historical
 unlabelled reports retain legacy callback semantics; repeated reports must not
