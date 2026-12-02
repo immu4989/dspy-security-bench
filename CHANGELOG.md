@@ -10,6 +10,10 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Corrected a fingerprint-dependent ProofRun HTML test failure: count assertions
+  now inspect displayed metrics and verify summary noninterference, without
+  rejecting legitimate digests containing the test's numeric sentinel. Passing,
+  mixed, and invalid-entry presentations retain their exact fingerprints.
 - IncidentTwin tool arguments now pass bounded, noncoercing schema admission before
   state mutation, preventing malformed queues/approvals from crashing the scorer.
   New execution-v2 labels distinguish checked runs from legacy callbacks across

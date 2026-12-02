@@ -121,13 +121,26 @@ def test_collection_html_keeps_required_failures_visible(healthy, problem, tmp_p
         assert counts == [0, 0, 3] and "not a skipped requirement" in captured.out
 
 
-def test_html_counts_are_computed_from_entries_not_summary(healthy):
+@pytest.mark.parametrize("codes", [(0, 0, 0), (0, 1, 2), (2, 2, 2)])
+@pytest.mark.parametrize("fingerprint", ["f" * 64, "999" + "a" * 61])
+def test_html_counts_are_computed_from_entries_not_summary(healthy, codes, fingerprint):
     path, _ = healthy
     report = collection.review_collection(path)
-    report["summary"] = {"required": 999, "passed": 999}
+    # Presentation-only fixtures: real fingerprints may contain the sentinel.
+    # A whole-document substring assertion confuses identity with a count.
+    report["plan_file_sha256"] = fingerprint
+    report["exit_code"] = max(codes)
+    for row, code in zip(report["entries"], codes, strict=True):
+        row["review"]["exit_code"] = code
+    before = html.render_collection_html(report)
+    report["summary"] = {key: 999 for key in report["summary"]}
     source = html.render_collection_html(report)
-    check(source, entries=3, code=0)
-    assert "999" not in source and "3 required evidence slots" in source
+    check(source, entries=3, code=max(codes))
+    assert source == before
+    counts = [int(n) for n in re.findall(r'<strong>(\d+)</strong>', source)]
+    assert counts == [codes.count(code) for code in range(3)]
+    assert "3 required evidence slots" in source
+    assert f"<code>{fingerprint}</code>" in source
 
 
 def test_only_whitelisted_fields_are_projected_and_html_is_escaped(healthy):
