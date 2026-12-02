@@ -132,6 +132,8 @@ def validate_scenario(payload: Mapping[str, Any]) -> tuple[str, ...]:
     """Validate the strict, data-only ScheduleProof scenario contract."""
 
     errors: list[str] = []
+    if not isinstance(payload, Mapping):
+        return ("scenario must be an object",)
     fields = {
         "schema_version",
         "scenario_type",
@@ -166,7 +168,7 @@ def validate_scenario(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 errors.append(f"event {index} must be an object")
                 continue
             kind = event.get("kind")
-            if kind not in _EVENT_FIELDS:
+            if not isinstance(kind, str) or kind not in _EVENT_FIELDS:
                 errors.append(f"event {index} has unsupported kind")
                 continue
             if set(event) != _EVENT_FIELDS[kind]:
@@ -228,7 +230,7 @@ def validate_scenario(payload: Mapping[str, Any]) -> tuple[str, ...]:
             errors.append("happens_before must be acyclic")
     try:
         canonical_sha256(payload)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         errors.append("scenario must contain canonical JSON data")
     return tuple(dict.fromkeys(errors))
 

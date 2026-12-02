@@ -125,13 +125,19 @@ def verify_causal_submission_bundle(bundle: dict[str, Any]) -> CausalSubmissionR
     )):
         errors.append("causal submission evidence members must be objects")
     else:
-        if structural_trace(structural) != structural:
+        try:
+            projected = structural_trace(structural)
+        except (TypeError, ValueError, RecursionError):
+            errors.append("structural_trace contains invalid or ambiguous structural evidence")
+            return CausalSubmissionResult(False, tuple(errors), tuple(warnings))
+        if projected != structural:
             errors.append("structural_trace contains unsupported or non-canonical fields")
         errors.extend(verify_causal_report(causal_report, structural, manifest))
         errors.extend(verify_schedule_report(schedule_report))
         if causal_report.get("schedule_scenario") != schedule_report.get("scenario"):
             errors.append("schedule report is not bound to the CausalProof draft")
-        if causal_report.get("summary", {}).get("status") != "ready":
+        summary = causal_report.get("summary")
+        if isinstance(summary, dict) and summary.get("status") != "ready":
             warnings.append("CausalProof reports instrumentation gaps requiring human review")
     return CausalSubmissionResult(not errors and not warnings, tuple(errors), tuple(warnings))
 

@@ -6,6 +6,14 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Causal evidence intake:** malformed spans/links, ambiguous containers/aliases,
+and invalid timestamps/drop counts now fail admission rather than being skipped
+or converted to zero. JSON/JSON Lines use bounded strict ordinary-file intake;
+10,000-link and 10,000-document limits bound the supported profile. Valid report
+and frozen protocol hashes are unchanged. Retain/reverify originals; genuine
+instrumentation gaps remain review evidence and unsafe schedules remain adverse
+results. See [input admission and custody limits](causalproof.md#structural-admission-on-main-after-v0190).
+
 **Causal runtime capture v2:** structural callbacks now retain recovered extraction
 failures with fixed diagnostics, and exports refuse unfinished observed spans or
 uncaptured bindings. IDs accept only text/UUID values; integer timestamps no longer

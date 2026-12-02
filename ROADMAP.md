@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Causal evidence intake rejects malformed structure instead of producing a
+  ready report from a surviving subset. Strict bounded trace reading and public
+  bundle review preserve valid instrumentation-gap and unsafe-schedule evidence.
 - Runtime backups and private recovery maps are guarded against accidental Git
   staging, excluded from wheel/source builds, and rejected by release inventory
   checks even if force-tracked. This does not sanitize final output or old history.

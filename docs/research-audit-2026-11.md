@@ -8,6 +8,23 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: malformed structural evidence must not become absence — December 1, 2026
+
+The [OTLP specification](https://opentelemetry.io/docs/specs/otlp/) defines a typed
+telemetry interchange, while the [OpenTelemetry trace API](https://opentelemetry.io/docs/specs/otel/trace/api/)
+distinguishes span structure and links. Local adversarial tests found that an
+extra malformed span, invalid link, invalid dropped-record count, or conflicting
+alias could each leave CausalProof reporting `ready`. The old file reader checked
+size before an unbounded read and used permissive JSON parsing.
+
+Input admission now rejects malformed structural data and ambiguous aliases,
+uses strict bounded JSON/JSON Lines intake, and bounds traversal/documents/links.
+The valid reference report and frozen protocol hashes remain unchanged. Tests
+retain legitimate gaps/drops as review evidence and unsafe schedules as adverse
+results, while malformed rehashed submissions fail both family and downstream
+structural review. This strengthens an evidence-review boundary; it does not
+prove authenticity, complete instrumentation, or full OTLP conformance.
+
 ### Follow-up: private recovery must stay out of ordinary publication — December 1, 2026
 
 [Git's ignore rules](https://git-scm.com/docs/gitignore) apply to untracked paths,

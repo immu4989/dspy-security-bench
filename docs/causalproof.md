@@ -65,6 +65,51 @@ links, duplicate span identities, dropped OTLP records, and invalid combined
 causal graphs. `--fail-on-unsafe` and `--require-complete` pass the generated scenario
 through ScheduleProof and enforce the owner's bounded safety gates.
 
+## Structural admission on main after v0.19.0
+
+Malformed structural records are rejected rather than silently skipped or
+converted to zeros. This is a correction to input admission, not a new causal
+scoring protocol. The frozen protocol and valid reference report hashes are
+unchanged; these changes are not in the published v0.19.0 wheel.
+
+- Trace files use a bounded ordinary-file read (50 MiB plus one overflow-probe
+  byte) and strict UTF-8 JSON/JSON Lines parsing. Duplicate keys, nonfinite JSON
+  numbers, invalid Unicode, excessive nesting/numeric tokens, non-object roots,
+  symlinks, directories, and named pipes are rejected. File hashes still identify
+  the exact original bytes, including LF versus CRLF. Limits shared with the JSON
+  reader are 100 nesting levels and 128 characters per JSON numeric token.
+- A document selects exactly one grouped or flat span container. JSON Lines
+  cannot mix them, including empty containers. At most 10,000 nonblank JSON Lines
+  documents are admitted. CamelCase and legacy snake_case spellings remain
+  supported individually; supplying both aliases for a structural field fails.
+- Every supplied resource group, scope group, span, and link must have a valid
+  structural shape. Invalid link identities and malformed extra spans cannot be
+  silently omitted. Traversal stops at 10,000 spans or 10,000 total links. Link and
+  document limits are admission guards, not new frozen protocol digest fields.
+- Timestamps/counters accept exact unsigned 64-bit integers or decimal digit
+  strings of at most 20 characters. Floats, booleans, negative values, and malformed
+  text are not converted. Missing/null optional numbers remain zero/unset, and
+  missing/null optional repeated fields remain empty. Reversed nonzero span
+  timestamps and overflowing per-span aggregate dropped-record counts fail.
+  This bounded structural profile is **not** full OTLP/Protobuf conformance.
+- Malformed manifest roots, version types, assertion endpoints, and event kinds
+  return validation errors. Malformed saved reports and public bundles fail
+  verification instead of crashing or accepting a surviving subset.
+
+Missing bound spans, duplicate span identities, and genuine positive dropped
+counts remain valid observations requiring review, not malformed-input errors.
+Well-recorded unsafe schedules remain valid adverse evidence. Wall-clock hints,
+generic links, and operator assertions retain their existing provenance classes.
+Ignored application fields remain ignored for causal interpretation; strict file
+parsing still requires the complete JSON document to be valid.
+
+Preserve and reverify old captures before comparing them. Do not repair a rejection
+by deleting malformed events, rewriting original bytes, or relabeling their
+digests. Source hashes demonstrate byte identity, not authenticity or completeness.
+Stable owner-controlled files remain required: hard-link aliases, changing parent
+directories, concurrent mutation, filesystem latency, and global RAM/time bounds
+are not covered by this reader.
+
 ## Binding manifest
 
 OTLP describes execution structure; it does not know that one span means an

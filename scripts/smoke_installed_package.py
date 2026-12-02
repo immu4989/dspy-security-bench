@@ -1010,6 +1010,28 @@ def smoke_structural_reviews(directory: Path) -> None:
     run_cli(directory, ["causal", "init", "--trace-out", "causal-trace.json", "--manifest-out", "causal-manifest.json"])
     run_cli(directory, ["causal", "bundle", "causal-trace.json", "causal-manifest.json",
                         *metadata, "--out", "causal-bundle.json"])
+    run_cli(directory, ["causal", "run", "causal-trace.json", "causal-manifest.json", "--report-out", "causal-report.json"])
+    run_cli(directory, ["causal", "verify", "causal-report.json", "causal-trace.json", "causal-manifest.json"])
+    retained = (directory / "causal-report.json").read_bytes()
+    (directory / "ambiguous-causal.json").write_bytes(b'{"spans":[],"spans":[]}')
+    run_cli(directory, ["causal", "run", "ambiguous-causal.json", "causal-manifest.json",
+                        "--report-out", "causal-report.json"], 2)
+    if (directory / "causal-report.json").read_bytes() != retained:
+        raise RuntimeError("installed causal intake replaced a report after rejecting ambiguous JSON")
+    invalid = json.loads((directory / "causal-bundle.json").read_text(encoding="utf-8"))
+    invalid["structural_trace"]["spans"].append(None)
+    (directory / "malformed-causal.json").write_text(json.dumps(invalid["structural_trace"]), encoding="utf-8")
+    run_cli(directory, ["causal", "bundle", "malformed-causal.json", "causal-manifest.json",
+                        *metadata, "--out", "must-not-create-causal-bundle.json"], 2)
+    if (directory / "must-not-create-causal-bundle.json").exists():
+        raise RuntimeError("installed causal bundler silently discarded malformed spans")
+    invalid.pop("bundle_sha256")
+    invalid["bundle_sha256"] = hashlib.sha256(json.dumps(
+        invalid, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+    ).encode()).hexdigest()
+    (directory / "invalid-causal-bundle.json").write_text(json.dumps(invalid), encoding="utf-8")
+    run_cli(directory, ["causal", "verify-submission", "invalid-causal-bundle.json"], 1)
+    run_cli(directory, ["proofrun", "verify", "invalid-causal-bundle.json", "--structural", "--offline"], 2)
     run_cli(directory, ["collective", "plane", "init", "--out", "collective-scenario.json"])
     run_cli(directory, ["collective", "plane", "bundle", "collective-scenario.json", *metadata,
                         "--deployment-class", "synthetic", "--out", "collective-bundle.json"])

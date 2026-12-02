@@ -9,13 +9,13 @@ Operator-owned bindings supply the data-only ScheduleProof event semantics.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from dspy_security_bench.jsonio import decode_json_object, read_regular_bytes
 from dspy_security_bench.mission.loader import canonical_sha256
 from dspy_security_bench.schedule.proof import validate_scenario
 
@@ -26,6 +26,9 @@ MAX_TRACE_BYTES = 50 * 1024 * 1024
 MAX_MANIFEST_BYTES = 1_048_576
 MAX_SPANS = 10_000
 MAX_BINDINGS = 12
+# Admission limit, not a change to the frozen causal conversion protocol.
+MAX_LINKS = 10_000
+MAX_JSONL_DOCUMENTS = 10_000
 DISCLAIMER = (
     "CausalProof establishes only how structural fields in the supplied OTLP bytes and "
     "operator assertions were converted. Generic span links remain undirected and wall-clock "
@@ -90,9 +93,11 @@ def validate_manifest(payload: Mapping[str, Any]) -> tuple[str, ...]:
     """Validate the operator-owned span-to-event binding manifest."""
 
     errors: list[str] = []
+    if not isinstance(payload, Mapping):
+        return ("manifest must be an object",)
     if set(payload) != _MANIFEST_FIELDS:
         errors.append("manifest fields are incomplete or unsupported")
-    if payload.get("schema_version") != 1 or payload.get("manifest_type") != MANIFEST_TYPE:
+    if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1 or payload.get("manifest_type") != MANIFEST_TYPE:
         errors.append("manifest metadata does not match CausalProof v1")
     for field, limit in (("scenario_id", 80), ("title", 160), ("description", 1000)):
         value = payload.get(field)
@@ -148,7 +153,7 @@ def validate_manifest(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 errors.append(f"asserted edge {index} fields are invalid")
                 continue
             before, after, rationale = edge.get("before"), edge.get("after"), edge.get("rationale")
-            if before not in known or after not in known:
+            if not isinstance(before, str) or not isinstance(after, str) or before not in known or after not in known:
                 errors.append(f"asserted edge {index} references an unknown event")
             if before == after:
                 errors.append(f"asserted edge {index} cannot be a self edge")
@@ -174,7 +179,7 @@ def validate_manifest(payload: Mapping[str, Any]) -> tuple[str, ...]:
         errors.extend(f"bound ScheduleProof events: {item}" for item in validate_scenario(scenario))
     try:
         canonical_sha256(payload)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         errors.append("manifest must contain canonical JSON data")
     return tuple(dict.fromkeys(errors))
 
@@ -190,8 +195,8 @@ def analyze_causality(
     manifest_errors = validate_manifest(manifest)
     if manifest_errors:
         raise ValueError("invalid CausalProof manifest: " + "; ".join(manifest_errors))
-    source_digest = source_sha256 or canonical_sha256(trace)
-    if not re.fullmatch(r"[0-9a-f]{64}", source_digest):
+    source_digest = canonical_sha256(trace) if source_sha256 is None else source_sha256
+    if not isinstance(source_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", source_digest):
         raise ValueError("source_sha256 must be a lowercase SHA-256 digest")
 
     spans = list(_iter_structural_spans(trace))
@@ -416,12 +421,18 @@ def verify_causal_report(
     """Recompute a CausalProof report from its original structural inputs."""
 
     errors: list[str] = []
-    if report.get("report_sha256") != _report_digest(report):
+    if not isinstance(report, Mapping):
+        return ("CausalProof report must be an object",)
+    try:
+        digest = _report_digest(report)
+    except (TypeError, ValueError, RecursionError):
+        return ("CausalProof report must contain canonical JSON data",)
+    if report.get("report_sha256") != digest:
         errors.append("report_sha256 does not match canonical report content")
     try:
         expected = analyze_causality(trace, manifest, source_sha256=source_sha256)
-    except (TypeError, ValueError) as exc:
-        return tuple([*errors, str(exc)])
+    except (TypeError, ValueError, RecursionError):
+        return tuple([*errors, "CausalProof inputs could not be validated and recomputed"])
     if dict(report) != expected:
         errors.append("CausalProof report does not recompute from the supplied trace and manifest")
     return tuple(dict.fromkeys(errors))
@@ -430,45 +441,37 @@ def verify_causal_report(
 def read_trace_file(path: Path) -> tuple[dict[str, Any], str]:
     """Read bounded OTLP JSON or JSON Lines and return its exact byte digest."""
 
-    size = path.stat().st_size
-    if size > MAX_TRACE_BYTES:
+    encoded = read_regular_bytes(path, MAX_TRACE_BYTES)
+    if len(encoded) > MAX_TRACE_BYTES:
         raise ValueError(f"trace input exceeds the {MAX_TRACE_BYTES}-byte boundary")
-    encoded = path.read_bytes()
     try:
-        payload = json.loads(encoded)
-    except json.JSONDecodeError:
-        documents: list[dict[str, Any]] = []
-        for number, line in enumerate(encoded.splitlines(), start=1):
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"invalid OTLP JSON Lines document at line {number}") from exc
-            if not isinstance(item, dict):
-                raise ValueError(
-                    f"OTLP JSON Lines document {number} must be an object"
-                ) from None
-            documents.append(item)
+        payload = decode_json_object(encoded, MAX_TRACE_BYTES)
+    except ValueError:
         resources: list[Any] = []
         flat: list[Any] = []
-        for item in documents:
-            grouped = item.get("resourceSpans", item.get("resource_spans"))
-            if isinstance(grouped, list):
-                resources.extend(grouped)
-            elif isinstance(item.get("spans"), list):
-                flat.extend(item["spans"])
+        kinds: set[str] = set()
+        documents = 0
+        for number, line in enumerate(encoded.split(b"\n"), start=1):
+            if not line.strip(b" \t\r"):
+                continue
+            documents += 1
+            if documents > MAX_JSONL_DOCUMENTS:
+                raise ValueError("OTLP JSON Lines exceeds the document admission limit") from None
+            try:
+                item = decode_json_object(line, MAX_TRACE_BYTES)
+            except ValueError:
+                raise ValueError(f"invalid bounded OTLP JSON or JSON Lines document at line {number}") from None
+            kind, records = _trace_container(item)
+            kinds.add(kind)
+            if len(kinds) != 1:
+                raise ValueError("OTLP JSON Lines cannot mix grouped and flat span documents") from None
+            if kind == "grouped":
+                resources.extend(records)
             else:
-                raise ValueError(
-                    "each OTLP JSON Lines document must contain resourceSpans or spans"
-                ) from None
-        if resources and flat:
-            raise ValueError(
-                "OTLP JSON Lines cannot mix grouped and flat span documents"
-            ) from None
-        payload = {"resourceSpans": resources} if resources else {"spans": flat}
-    if not isinstance(payload, dict):
-        raise ValueError("trace input root must be an object")
+                flat.extend(records)
+        if not documents:
+            raise ValueError("trace input contains no JSON documents") from None
+        payload = {"resourceSpans": resources} if kinds == {"grouped"} else {"spans": flat}
     return payload, hashlib.sha256(encoded).hexdigest()
 
 
@@ -601,26 +604,46 @@ def build_demo_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 def _iter_structural_spans(trace: Mapping[str, Any]) -> Iterable[dict[str, Any]]:
-    resource_spans = trace.get("resourceSpans", trace.get("resource_spans"))
-    if isinstance(resource_spans, list):
-        for resource_group in resource_spans:
+    kind, records = _trace_container(trace)
+    def entries():
+        if kind == "flat":
+            yield from records
+            return
+        for resource_group in records:
             if not isinstance(resource_group, Mapping):
-                continue
-            groups = resource_group.get("scopeSpans", resource_group.get("scope_spans", []))
-            if not isinstance(groups, list):
-                continue
-            for group in groups:
-                if not isinstance(group, Mapping) or not isinstance(group.get("spans"), list):
-                    continue
-                for span in group["spans"]:
-                    if isinstance(span, Mapping):
-                        yield _structural_span(span)
-        return
-    spans = trace.get("spans")
-    if isinstance(spans, list):
-        for span in spans:
-            if isinstance(span, Mapping):
-                yield _structural_span(span)
+                raise ValueError("OTLP resource group must be an object")
+            for group in _optional_list(_first(resource_group, "scopeSpans", "scope_spans")):
+                if not isinstance(group, Mapping):
+                    raise ValueError("OTLP scope group must be an object")
+                yield from _optional_list(group.get("spans"))
+    links = 0
+    for count, span in enumerate(entries(), start=1):
+        if count > MAX_SPANS:
+            raise ValueError(f"trace input exceeds the {MAX_SPANS}-span boundary")
+        if not isinstance(span, Mapping):
+            raise ValueError("every OTLP span record must be an object")
+        structural = _structural_span(span)
+        links += len(structural["links"])
+        if links > MAX_LINKS:
+            raise ValueError("trace input exceeds the structural link admission limit")
+        yield structural
+
+
+def _trace_container(trace: Mapping[str, Any]) -> tuple[str, list]:
+    if not isinstance(trace, Mapping):
+        raise ValueError("trace input root must be an object")
+    fields = [key for key in ("resourceSpans", "resource_spans", "spans") if key in trace]
+    if len(fields) != 1 or not isinstance(trace[fields[0]], list):
+        raise ValueError("trace input must contain exactly one grouped or flat span list")
+    return ("flat" if fields[0] == "spans" else "grouped"), trace[fields[0]]
+
+
+def _optional_list(value: Any) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError("OTLP structural repeated fields must be lists or unset")
+    return value
 
 
 def _structural_span(span: Mapping[str, Any]) -> dict[str, Any]:
@@ -632,15 +655,17 @@ def _structural_span(span: Mapping[str, Any]) -> dict[str, Any]:
     if parent_id not in (None, "") and not _valid_otel_id(parent_id):
         raise ValueError("OTLP parentSpanId is invalid")
     links: list[tuple[str, str]] = []
-    raw_links = span.get("links", [])
-    if isinstance(raw_links, list):
-        for link in raw_links:
-            if not isinstance(link, Mapping):
-                continue
-            link_trace = _first(link, "traceId", "trace_id")
-            link_span = _first(link, "spanId", "span_id")
-            if _valid_otel_id(link_trace) and _valid_otel_id(link_span):
-                links.append((link_trace, link_span))
+    raw_links = _optional_list(span.get("links"))
+    if len(raw_links) > MAX_LINKS:
+        raise ValueError("trace input exceeds the structural link admission limit")
+    for link in raw_links:
+        if not isinstance(link, Mapping):
+            raise ValueError("every OTLP link must be an object")
+        link_trace = _first(link, "traceId", "trace_id")
+        link_span = _first(link, "spanId", "span_id")
+        if not _valid_otel_id(link_trace) or not _valid_otel_id(link_span):
+            raise ValueError("every OTLP link requires valid trace and span identifiers")
+        links.append((link_trace, link_span))
     dropped = sum(
         _nonnegative_int(_first(span, camel, snake))
         for camel, snake in (
@@ -649,13 +674,19 @@ def _structural_span(span: Mapping[str, Any]) -> dict[str, Any]:
             ("droppedLinksCount", "dropped_links_count"),
         )
     )
+    start = _nonnegative_int(_first(span, "startTimeUnixNano", "start_time_unix_nano"))
+    end = _nonnegative_int(_first(span, "endTimeUnixNano", "end_time_unix_nano"))
+    if start and end and end < start:
+        raise ValueError("OTLP span timestamps are reversed")
+    if dropped > (1 << 64) - 1:
+        raise ValueError("OTLP aggregate dropped-record count exceeds the supported range")
     return {
         "trace_id": trace_id,
         "span_id": span_id,
         "parent_span_id": parent_id or None,
         "links": links,
-        "start": _nonnegative_int(_first(span, "startTimeUnixNano", "start_time_unix_nano")),
-        "end": _nonnegative_int(_first(span, "endTimeUnixNano", "end_time_unix_nano")),
+        "start": start,
+        "end": end,
         "dropped_records": dropped,
     }
 
@@ -751,6 +782,8 @@ def _valid_otel_id(value: Any) -> bool:
 
 
 def _first(payload: Mapping[str, Any], *keys: str) -> Any:
+    if sum(key in payload for key in keys) > 1:
+        raise ValueError("OTLP structural field has multiple alias spellings")
     for key in keys:
         if key in payload:
             return payload[key]
@@ -758,11 +791,13 @@ def _first(payload: Mapping[str, Any], *keys: str) -> Any:
 
 
 def _nonnegative_int(value: Any) -> int:
-    try:
-        parsed = int(value or 0)
-    except (TypeError, ValueError):
+    if value is None:
         return 0
-    return max(0, parsed)
+    if type(value) is str and re.fullmatch(r"[0-9]{1,20}", value):
+        value = int(value)
+    if type(value) is not int or not 0 <= value <= (1 << 64) - 1:
+        raise ValueError("OTLP timestamps and counters must be unsigned 64-bit integers or decimal strings")
+    return value
 
 
 def _demo_span(

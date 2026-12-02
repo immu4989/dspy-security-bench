@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- CausalProof rejects malformed spans/links, ambiguous aliases/containers, and
+  invalid timestamp/drop counters instead of silently losing evidence. Trace
+  files use bounded strict JSON/JSON Lines intake with traversal/link/document
+  limits. Valid frozen hashes and adverse/review outcomes remain unchanged;
+  malformed rehashed bundles fail offline review without unhashable-field crashes.
 - Private runtime recovery directories receive a Git ignore guard before any
   payloads or destination maps. Failure-injected real Git tests cover ordinary
   staging; package exclusions and release audits reject recovery material even
