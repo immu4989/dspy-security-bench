@@ -1,4 +1,4 @@
-"""Staged replacement for one or two owner-controlled runtime artifacts.
+"""Staged replacement for up to three owner-controlled evidence artifacts.
 
 Individual replacements are atomic, not a multi-file transaction or a durability
 guarantee. Parent directories must remain stable and owned by the caller.
@@ -18,6 +18,7 @@ from dspy_security_bench.jsonio import read_regular_bytes
 from dspy_security_bench.outputio import write_new_file
 
 MAX_RUNTIME_ARTIFACT_BYTES = 50 * 1024 * 1024
+MAX_RUNTIME_ARTIFACTS = 3
 
 
 class RuntimeArtifactExportError(OSError):
@@ -44,8 +45,8 @@ def _state(path: Path):
 def runtime_destinations(paths) -> tuple[Path, ...]:
     """Resolve parents, reject known aliases/links, and do not create anything."""
     paths = tuple(Path(path) for path in paths)
-    if not 1 <= len(paths) <= 2:
-        raise ValueError("runtime export requires one or two destinations")
+    if not 1 <= len(paths) <= MAX_RUNTIME_ARTIFACTS:
+        raise ValueError("runtime export requires one through three destinations")
     resolved = tuple(path.parent.resolve() / path.name for path in paths)
     # Conservative on case-sensitive filesystems so a pair also works on Windows
     # and common macOS filesystems. Do not follow a final-component link.
@@ -55,8 +56,10 @@ def runtime_destinations(paths) -> tuple[Path, ...]:
     if any(left in right.parents for left in resolved for right in resolved if left != right):
         raise ValueError("one runtime artifact cannot be another artifact's parent")
     states = [_state(path) for path in resolved]
-    if len(states) == 2 and all(states) and states[0][1] and states[0][:2] == states[1][:2]:
-        raise ValueError("runtime artifact destinations must not be hard-link aliases")
+    for index, left in enumerate(states):
+        for right in states[index + 1:]:
+            if left and right and left[1] and left[:2] == right[:2]:
+                raise ValueError("runtime artifact destinations must not be hard-link aliases")
     return resolved
 
 

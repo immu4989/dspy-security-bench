@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Causal command-line assessments protect input evidence from output aliases,
+  recover failed multi-file publications, and fail explicit safety/completeness
+  gates when no schedule exists instead of treating missing analysis as a pass.
 - Causal evidence intake rejects malformed structure instead of producing a
   ready report from a surviving subset. Strict bounded trace reading and public
   bundle review preserve valid instrumentation-gap and unsafe-schedule evidence.

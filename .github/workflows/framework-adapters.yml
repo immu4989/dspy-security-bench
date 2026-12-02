@@ -28,6 +28,7 @@ on:
       - "tests/test_integrations.py"
       - "tests/test_causal_runtime.py"
       - "tests/test_causal_intake.py"
+      - "tests/test_causal_exports.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/framework-adapters.yml"
@@ -58,6 +59,7 @@ on:
       - "tests/test_integrations.py"
       - "tests/test_causal_runtime.py"
       - "tests/test_causal_intake.py"
+      - "tests/test_causal_exports.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/framework-adapters.yml"
@@ -120,3 +122,4 @@ jobs:
           tests/test_callback_async.py tests/test_integrations.py
           tests/test_trace_runtime_lifecycle.py
           tests/test_runtime_exports.py tests/test_causal_runtime.py tests/test_causal_intake.py
+          tests/test_causal_exports.py

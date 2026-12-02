@@ -6,6 +6,14 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Causal CLI publication and gates:** commands now prepare complete output sets
+before recoverable publication, reject output/input aliases, and retain prior
+sets when requested schedule artifacts cannot be generated. Up to three outputs
+share the existing bounded rollback mechanism. Report-only `--fail-on-unsafe` and
+`--require-complete` now fail when no schedule exists instead of silently passing.
+Unsafe but valid analyses still export their evidence with gate exit `1`.
+See [output preservation and limits](causalproof.md#cli-artifact-preservation-on-main-after-v0190).
+
 **Causal evidence intake:** malformed spans/links, ambiguous containers/aliases,
 and invalid timestamps/drop counts now fail admission rather than being skipped
 or converted to zero. JSON/JSON Lines use bounded strict ordinary-file intake;

@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Causal CLI exports preserve their input files, prepare complete report sets
+  before publication, and use bounded rollback for up to three artifacts. Missing
+  requested schedule outputs leave prior sets untouched, and explicit safety or
+  completeness gates no longer pass when a schedule cannot be generated. Unsafe
+  but valid results remain exportable; frozen scoring and report contents are unchanged.
 - CausalProof rejects malformed spans/links, ambiguous aliases/containers, and
   invalid timestamp/drop counters instead of silently losing evidence. Trace
   files use bounded strict JSON/JSON Lines intake with traversal/link/document

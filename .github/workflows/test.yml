@@ -136,6 +136,7 @@ jobs:
           tests/test_runtime_exports.py
           tests/test_causal_runtime.py
           tests/test_causal_intake.py
+          tests/test_causal_exports.py
           tests/test_result_protocol_scopes.py
           tests/test_pytest_diagnostics.py
           tests/test_pytest_ids.py

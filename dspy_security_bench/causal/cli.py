@@ -16,6 +16,7 @@ from dspy_security_bench.causal.proof import (
     verify_causal_report,
 )
 from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.runtimeio import runtime_destinations, write_runtime_artifacts
 from dspy_security_bench.schedule.proof import analyze_scenario
 
 
@@ -72,6 +73,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 0
+    try:
+        return _execute(args)
+    except (OSError, TypeError, ValueError) as exc:
+        print(f"[causal] failed: {exc}", file=sys.stderr)
+        return 2
+
+
+def _execute(args: argparse.Namespace) -> int:
     if args.command == "describe":
         payload = protocol_payload()
         if args.as_json:
@@ -98,93 +107,100 @@ def main(argv: list[str] | None = None) -> int:
         from dspy_security_bench.causal.runtime import integration_scaffold
 
         destination = Path(args.out)
+        _outputs([destination])
         if destination.exists() and not args.force:
             print("[causal] kept existing scaffold (use --force to replace)", file=sys.stderr)
             return 2
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(integration_scaffold(args.framework), encoding="utf-8")
+        write_runtime_artifacts([(destination, integration_scaffold(args.framework).encode("utf-8"))])
         print(f"[causal] wrote {args.framework} bridge to {destination}")
         return 0
     if args.command in {"demo", "init"}:
         trace, manifest = build_demo_inputs()
         if args.command == "init":
             destinations = (Path(args.trace_out), Path(args.manifest_out))
+            _outputs(destinations)
             if not args.force and any(path.exists() for path in destinations):
                 print("[causal] kept existing starter file (use --force to replace)", file=sys.stderr)
                 return 2
-            _write(destinations[0], trace)
-            _write(destinations[1], manifest)
+            _write_many([(destinations[0], trace), (destinations[1], manifest)])
             print(f"[causal] wrote {destinations[0]} and {destinations[1]}")
             return 0
         report = analyze_causality(trace, manifest)
         schedule_report = analyze_scenario(report["schedule_scenario"])
         if args.out_dir:
             directory = Path(args.out_dir)
-            _write(directory / "causalproof.report.json", report)
-            _write(directory / "scheduleproof.scenario.json", report["schedule_scenario"])
-            _write(directory / "scheduleproof.report.json", schedule_report)
+            _write_many([
+                (directory / "causalproof.report.json", report),
+                (directory / "scheduleproof.scenario.json", report["schedule_scenario"]),
+                (directory / "scheduleproof.report.json", schedule_report),
+            ])
         _print_summary(report, schedule_report)
         return 0
-    try:
-        if args.command == "verify-submission":
-            from dspy_security_bench.causal.registry import verify_causal_submission_bundle
+    if args.command == "verify-submission":
+        from dspy_security_bench.causal.registry import verify_causal_submission_bundle
 
-            result = verify_causal_submission_bundle(
-                _read(Path(args.path), MAX_MANIFEST_BYTES * 8)
-            )
-            for warning in result.warnings:
-                print(f"[causal] note: {warning}", file=sys.stderr)
-            if result.errors:
-                print("[causal] submission invalid: " + "; ".join(result.errors), file=sys.stderr)
-                return 1
-            print(f"[causal] verified community submission {args.path}")
-            return 0
-        if args.command == "bundle":
-            from dspy_security_bench.causal.registry import build_causal_submission_bundle
+        result = verify_causal_submission_bundle(
+            _read(Path(args.path), MAX_MANIFEST_BYTES * 8)
+        )
+        for warning in result.warnings:
+            print(f"[causal] note: {warning}", file=sys.stderr)
+        if result.errors:
+            print("[causal] submission invalid: " + "; ".join(result.errors), file=sys.stderr)
+            return 1
+        print(f"[causal] verified community submission {args.path}")
+        return 0
+    if args.command == "bundle":
+        from dspy_security_bench.causal.registry import build_causal_submission_bundle
 
-            trace, _ = read_trace_file(Path(args.trace))
-            manifest = _read(Path(args.manifest), MAX_MANIFEST_BYTES)
-            payload = build_causal_submission_bundle(
-                trace,
-                manifest,
-                submitter=args.submitter,
-                runtime=args.runtime,
-                source_repository=args.source_repository,
-                known_gaps=args.known_gap or None,
-            )
-            _write(Path(args.out), payload)
-            print(f"[causal] wrote content-free community submission {args.out}")
-            return 0
-        if args.command == "verify":
-            trace, source_digest = read_trace_file(Path(args.trace))
-            manifest = _read(Path(args.manifest), MAX_MANIFEST_BYTES)
-            report = _read(Path(args.report), MAX_MANIFEST_BYTES * 4)
-            errors = verify_causal_report(
-                report, trace, manifest, source_sha256=source_digest
-            )
-            if errors:
-                print("[causal] verification failed: " + "; ".join(errors), file=sys.stderr)
-                return 1
-            print(f"[causal] verified {args.report}")
-            return 0
+        sources = (Path(args.trace), Path(args.manifest))
+        _outputs([Path(args.out)], protected=sources)
+        trace, _ = read_trace_file(Path(args.trace))
+        manifest = _read(Path(args.manifest), MAX_MANIFEST_BYTES)
+        payload = build_causal_submission_bundle(
+            trace,
+            manifest,
+            submitter=args.submitter,
+            runtime=args.runtime,
+            source_repository=args.source_repository,
+            known_gaps=args.known_gap or None,
+        )
+        _write_many([(Path(args.out), payload)], protected=sources)
+        print(f"[causal] wrote content-free community submission {args.out}")
+        return 0
+    if args.command == "verify":
         trace, source_digest = read_trace_file(Path(args.trace))
         manifest = _read(Path(args.manifest), MAX_MANIFEST_BYTES)
-        report = analyze_causality(trace, manifest, source_sha256=source_digest)
-        _write(Path(args.report_out), report)
-        if args.scenario_out and report["schedule_scenario"] is not None:
-            _write(Path(args.scenario_out), report["schedule_scenario"])
-        schedule_report = None
-        if report["schedule_scenario"] is not None and (
-            args.schedule_report_out or args.fail_on_unsafe or args.require_complete
-        ):
-            schedule_report = analyze_scenario(report["schedule_scenario"])
-            if args.schedule_report_out:
-                _write(Path(args.schedule_report_out), schedule_report)
-    except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
-        print(f"[causal] failed: {exc}", file=sys.stderr)
-        return 2
+        report = _read(Path(args.report), MAX_MANIFEST_BYTES * 4)
+        errors = verify_causal_report(
+            report, trace, manifest, source_sha256=source_digest
+        )
+        if errors:
+            print("[causal] verification failed: " + "; ".join(errors), file=sys.stderr)
+            return 1
+        print(f"[causal] verified {args.report}")
+        return 0
+    sources = (Path(args.trace), Path(args.manifest))
+    destinations = [Path(value) for value in (args.report_out, args.scenario_out, args.schedule_report_out) if value is not None]
+    _outputs(destinations, protected=sources)
+    trace, source_digest = read_trace_file(Path(args.trace))
+    manifest = _read(Path(args.manifest), MAX_MANIFEST_BYTES)
+    report = analyze_causality(trace, manifest, source_sha256=source_digest)
+    artifacts = [(Path(args.report_out), report)]
+    if report["schedule_scenario"] is None and (args.scenario_out or args.schedule_report_out):
+        raise ValueError("requested schedule artifacts are unavailable; export the causal review report separately")
+    if args.scenario_out and report["schedule_scenario"] is not None:
+        artifacts.append((Path(args.scenario_out), report["schedule_scenario"]))
+    schedule_report = None
+    if report["schedule_scenario"] is not None and (
+        args.schedule_report_out or args.fail_on_unsafe or args.require_complete
+    ):
+        schedule_report = analyze_scenario(report["schedule_scenario"])
+        if args.schedule_report_out:
+            artifacts.append((Path(args.schedule_report_out), schedule_report))
+    _write_many(artifacts, protected=sources)
     _print_summary(report, schedule_report)
     failed = args.fail_on_review and report["summary"]["status"] != "ready"
+    failed = failed or (schedule_report is None and (args.fail_on_unsafe or args.require_complete))
     if schedule_report:
         failed = failed or (args.fail_on_unsafe and schedule_report["summary"]["status"] == "unsafe")
         failed = failed or (
@@ -197,9 +213,21 @@ def _read(path: Path, limit: int) -> dict:
     return read_json_object(path, limit)
 
 
-def _write(path: Path, payload: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+def _outputs(paths, *, protected=()) -> tuple[Path, ...]:
+    destinations = runtime_destinations(paths)
+    for destination in destinations:
+        for source in protected:
+            # Pairwise validation also rejects known hard-link and case aliases,
+            # nonregular sources, and a destination used as an input's ancestor.
+            runtime_destinations((destination, source))
+    return destinations
+
+
+def _write_many(artifacts, *, protected=()) -> None:
+    destinations = _outputs([path for path, _ in artifacts], protected=protected)
+    encoded = [(destination, (json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
+               for destination, (_, payload) in zip(destinations, artifacts, strict=True)]
+    write_runtime_artifacts(encoded)
 
 
 def _print_summary(report: dict, schedule_report: dict | None) -> None:

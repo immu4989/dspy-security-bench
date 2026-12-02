@@ -1012,6 +1012,32 @@ def smoke_structural_reviews(directory: Path) -> None:
                         *metadata, "--out", "causal-bundle.json"])
     run_cli(directory, ["causal", "run", "causal-trace.json", "causal-manifest.json", "--report-out", "causal-report.json"])
     run_cli(directory, ["causal", "verify", "causal-report.json", "causal-trace.json", "causal-manifest.json"])
+    input_bytes = (directory / "causal-trace.json").read_bytes()
+    run_cli(directory, ["causal", "run", "causal-trace.json", "causal-manifest.json",
+                        "--report-out", "causal-trace.json"], 2)
+    if (directory / "causal-trace.json").read_bytes() != input_bytes:
+        raise RuntimeError("installed causal exporter replaced its own input")
+    run_cli(directory, ["causal", "run", "causal-trace.json", "causal-manifest.json",
+                        "--report-out", "causal-three-report.json", "--scenario-out", "causal-three-scenario.json",
+                        "--schedule-report-out", "causal-three-schedule.json", "--fail-on-unsafe"], 1)
+    if json.loads((directory / "causal-three-schedule.json").read_bytes())["summary"]["status"] != "unsafe":
+        raise RuntimeError("installed causal exporter discarded an adverse output set")
+    cyclic = json.loads(input_bytes)
+    records = cyclic["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    records[0]["parentSpanId"] = records[-1]["spanId"]
+    (directory / "cyclic-causal.json").write_text(json.dumps(cyclic), encoding="utf-8")
+    run_cli(directory, ["causal", "run", "cyclic-causal.json", "causal-manifest.json",
+                        "--report-out", "cyclic-causal-report.json", "--require-complete"], 1)
+    if json.loads((directory / "cyclic-causal-report.json").read_bytes())["schedule_scenario"] is not None:
+        raise RuntimeError("installed causal gate fixture did not exercise an unavailable schedule")
+    prior_set = [(directory / name).read_bytes() for name in (
+        "causal-three-report.json", "causal-three-scenario.json", "causal-three-schedule.json")]
+    run_cli(directory, ["causal", "run", "cyclic-causal.json", "causal-manifest.json",
+                        "--report-out", "causal-three-report.json", "--scenario-out", "causal-three-scenario.json",
+                        "--schedule-report-out", "causal-three-schedule.json"], 2)
+    if prior_set != [(directory / name).read_bytes() for name in (
+            "causal-three-report.json", "causal-three-scenario.json", "causal-three-schedule.json")]:
+        raise RuntimeError("installed causal exporter mixed fresh and stale requested artifacts")
     retained = (directory / "causal-report.json").read_bytes()
     (directory / "ambiguous-causal.json").write_bytes(b'{"spans":[],"spans":[]}')
     run_cli(directory, ["causal", "run", "ambiguous-causal.json", "causal-manifest.json",

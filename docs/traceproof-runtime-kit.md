@@ -128,7 +128,8 @@ comparing old and new captures.
 ### Recoverable runtime exports
 
 On main after v0.19.0, `TraceRecorder.write` and `CausalRuntimeSession.write`
-share a staged local writer. It accepts at most two artifacts, each at most
+share a staged local writer. It accepts at most three artifacts (including the
+CausalProof CLI's report/scenario/schedule set), each at most
 50 MiB, and applies the same limit to each prior file retained for recovery.
 It writes exact UTF-8/LF bytes into unique private sibling directories before
 replacing any output. Staging is `0700` and new files are `0600` on POSIX;
@@ -143,9 +144,9 @@ per destination remain required. Wrapper/causal callback output paths are
 resolved when configured. Invalid noncallable `security_context` values now fail
 at construction; only `None` selects the default, including for falsey callables.
 
-Both files in a pair are staged before publication. Each file replacement is
-atomic, but the pair is **not** one atomic transaction: readers can observe an
-intermediate pair. On a handled publication failure, the writer attempts to
+All files in a set are staged before publication. Each file replacement is
+atomic, but the set is **not** one atomic transaction: readers can observe an
+intermediate set. On a handled publication failure, the writer attempts to
 restore previous bytes or remove its newly created member. Rollback does not
 restore full ownership, ACLs, or other original metadata. Detected destination
 changes are not overwritten during rollback. Missing parent directories can

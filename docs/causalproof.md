@@ -110,6 +110,31 @@ Stable owner-controlled files remain required: hard-link aliases, changing paren
 directories, concurrent mutation, filesystem latency, and global RAM/time bounds
 are not covered by this reader.
 
+## CLI artifact preservation on main after v0.19.0
+
+`causal run`, `bundle`, `init`, `demo`, and `scaffold` use the shared recoverable
+writer. The command prepares all requested analysis and serialization before
+publishing any member. Up to three artifacts can be staged together; failures
+attempt to restore previous bytes. This is not a multi-file atomic transaction
+or crash-durability guarantee. See [recovery details and custody limits](traceproof-runtime-kit.md#recoverable-runtime-exports).
+
+Output paths must be distinct ordinary files or absent. Known lexical, case-only,
+hard-link, and parent/child aliases are rejected. `run` and `bundle` additionally
+refuse outputs that alias either input file, before reading evidence and again
+before publication. `--force` for starters does not bypass these checks. All new
+bytes are UTF-8/LF; prior Windows text-mode hashes should be retained as originals.
+Each output and each prior file to be backed up is bounded to 50 MiB. Stable
+owner-controlled parents and a single writer per destination remain required.
+
+If the causal graph cannot produce a valid schedule and schedule artifacts were
+requested, the command returns exit `2` without updating any requested output.
+This prevents a fresh causal report from appearing beside stale schedule files.
+Export the causal review report alone for investigation. With report-only output,
+`--fail-on-unsafe` and `--require-complete` return `1` when a schedule is unavailable;
+absence of a safety result is not a passing gate. Genuine unsafe results still
+write a complete requested artifact set and return `1` under `--fail-on-unsafe`.
+The frozen report contents and scoring protocol are unchanged.
+
 ## Binding manifest
 
 OTLP describes execution structure; it does not know that one span means an

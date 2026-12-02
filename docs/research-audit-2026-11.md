@@ -8,6 +8,23 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: command-line review must preserve its evidence inputs — December 1, 2026
+
+[Python's replacement semantics](https://docs.python.org/3/library/os.html#os.replace)
+apply to individual files, not complete assessment sets. Local CLI inspection
+found that a report path could overwrite its input, and outputs were published
+before all analysis/serialization finished. An unavailable schedule could leave
+stale requested files next to a fresh report or pass an explicitly requested gate.
+
+Causal CLI commands now check destination/input aliases, stage all requested
+artifacts, and use bounded recovery for sets of up to three files. Failure tests
+cover every installation index, new/existing sets, and interrupts after rename.
+Missing schedule artifacts stop publication; report-only safety/completeness gates
+fail when no schedule exists, while valid unsafe results remain exportable.
+Installed-wheel checks cover source preservation, full adverse sets, and stale-set
+prevention. This does not establish simultaneous multi-file visibility, crash
+durability, authorization semantics, or protection against hostile directory races.
+
 ### Follow-up: malformed structural evidence must not become absence — December 1, 2026
 
 The [OTLP specification](https://opentelemetry.io/docs/specs/otlp/) defines a typed
