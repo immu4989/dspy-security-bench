@@ -6,6 +6,15 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Runtime artifact exports:** TraceProof and CausalProof runtime writers now
+stage bounded bytes in unique private directories, reject aliased/nonregular
+destinations, and attempt rollback of a partially installed pair. Failed rollback
+retains owner-local recovery files; cleanup failure can occur after installation.
+The two files are not a single atomic transaction. Constructor path checks and
+noncallable security-context rejection expose configuration errors earlier.
+Windows writes now use exact LF bytes; retain old raw-file hashes rather than
+rewriting archived captures. See [recovery and limits](traceproof-runtime-kit.md#recoverable-runtime-exports).
+
 **Runtime trace capture:** `TraceRecordingAgent` now rejects caught supplied-tool
 failures, non-text returns, recording failures, and unfinished callbacks rather
 than returning a successful measurement. Retained handles close at run exit;

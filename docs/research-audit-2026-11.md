@@ -8,6 +8,24 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: recoverable evidence publication — December 1, 2026
+
+[Python's temporary-file guidance](https://docs.python.org/3/library/tempfile.html)
+describes secure unique creation, while [file replacement semantics](https://docs.python.org/3/library/os.html#os.replace)
+apply to individual names, not a set of artifacts. Local reproduction showed
+runtime writers overwrote an unrelated sibling matching their predictable
+temporary filename. A trace/manifest path alias or a failed second installation
+could also leave a mixed or incomplete retained set. Separately, falsey invalid
+security-context configuration silently selected a default.
+
+Runtime writers now stage complete sets with bounded previous-byte recovery,
+ordinary distinct destinations, and private recovery maps. Failure injection
+covers partial writes, interruption after replacement, failed rollback, detected
+concurrent mutation, cleanup failure, aliases, and the public CausalProof writer.
+Configuration checks preserve legitimate falsey callables but reject noncallables.
+These are cooperative local-storage safeguards, not multi-file atomicity,
+filesystem confinement, crash durability, or source authenticity.
+
 ### Follow-up: audit capture must retain recovered failures — December 1, 2026
 
 [NIST's evaluation-probe work](https://www.nist.gov/programs-projects/building-evaluation-probes-agentic-ai)

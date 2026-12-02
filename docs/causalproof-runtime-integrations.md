@@ -57,6 +57,24 @@ session = CausalRuntimeSession(
 Assertions are never relabeled as observations. Every assertion requires a
 bounded rationale and remains visibly `asserted` in the CausalProof report.
 
+### Output safety on main after v0.19.0
+
+The runtime session stages both JSON artifacts before publishing either one,
+using unique private directories and exact UTF-8/LF bytes. Destinations must be
+distinct ordinary files or absent; aliases and nonregular entries are rejected.
+Native bridge constructors check configured output paths before capture begins.
+New and prior recovery artifacts are each limited to 50 MiB.
+
+A failed replacement attempts to restore the prior pair's bytes. If recovery
+fails, retained backups include a private destination/fingerprint map and the
+exception identifies recovery directories. Each file replacement is atomic,
+not the whole pair; readers must wait for successful completion and still verify
+the artifact set. Original ownership/ACLs, power-loss durability, concurrent
+external writers, and hostile directory mutation are not covered. Overlapping
+writes on one session are rejected. See the shared
+[recovery contract and exception fields](traceproof-runtime-kit.md#recoverable-runtime-exports).
+These changes are not in the published v0.19.0 wheel; use a reviewed source revision.
+
 ## OpenAI Agents SDK
 
 The SDK's public tracing processor receives trace/span lifecycle callbacks.

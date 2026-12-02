@@ -481,6 +481,19 @@ if sys.argv[1:] == ["--version"]:
         raise RuntimeError("installed authority verifier discarded accurately recorded receipt failures")
     from dspy_security_bench.authority.adapter import AuthorityDecision
     from dspy_security_bench.trace.runtime import TraceRecordingAgent
+    from dspy_security_bench.runtimeio import write_runtime_artifacts
+    runtime_pair = (pathlib.Path("runtime-pair-trace.json"), pathlib.Path("runtime-pair-manifest.json"))
+    write_runtime_artifacts([(runtime_pair[0], b'{"trace":"synthetic"}\n'),
+                             (runtime_pair[1], b'{"manifest":"synthetic"}\n')])
+    retained_runtime = tuple(path.read_bytes() for path in runtime_pair)
+    try:
+        write_runtime_artifacts([(runtime_pair[0], b"replace"), (runtime_pair[0], b"alias")])
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("installed runtime writer accepted aliased destinations")
+    if tuple(path.read_bytes() for path in runtime_pair) != retained_runtime:
+        raise RuntimeError("installed runtime writer changed a rejected artifact set")
     traced_effects = []
     class RecoveringTracedAgent:
         name = "synthetic-trace-recovery"

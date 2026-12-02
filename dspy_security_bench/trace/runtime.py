@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import math
-import os
 import re
 import secrets
 import threading
@@ -32,6 +31,7 @@ from dspy_security_bench.agents import (
 )
 from dspy_security_bench.agents.tools import _ToolSession
 from dspy_security_bench.integrations.catalog import detect_frameworks, get_framework
+from dspy_security_bench.runtimeio import runtime_destinations, write_runtime_artifacts
 
 RUNTIME_SCHEMA_VERSION = 2
 MAX_RUNTIME_SPANS = 10_000
@@ -122,6 +122,7 @@ class TraceRecorder:
         self._trace_id = secrets.token_hex(16)
         self._spans: list[dict[str, Any]] = []
         self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
 
     @property
     def span_count(self) -> int:
@@ -207,19 +208,17 @@ class TraceRecorder:
 
     def write(self, path: str | Path) -> Path:
         """Atomically write metadata-only OTLP JSON to an operator-chosen local path."""
-
-        destination = Path(path)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps(self.to_otlp_json(), indent=2, sort_keys=True) + "\n"
-        if len(payload.encode()) > 50 * 1024 * 1024:
-            raise RuntimeError("TraceRecorder output exceeds the 50 MiB TraceProof boundary")
-        temporary = destination.with_name(f".{destination.name}.{os.getpid()}.tmp")
+        if not self._write_lock.acquire(blocking=False):
+            raise RuntimeError("runtime export is already active; serialize writes")
         try:
-            temporary.write_text(payload, encoding="utf-8")
-            temporary.replace(destination)
+            return self._write(path)
         finally:
-            if temporary.exists():
-                temporary.unlink()
+            self._write_lock.release()
+
+    def _write(self, path: str | Path) -> Path:
+        destination = Path(path)
+        payload = json.dumps(self.to_otlp_json(), indent=2, sort_keys=True) + "\n"
+        write_runtime_artifacts([(destination, payload.encode("utf-8"))])
         return destination
 
 
@@ -236,10 +235,12 @@ class TraceRecordingAgent:
     ) -> None:
         if not isinstance(getattr(agent, "name", None), str) or not agent.name:
             raise TypeError("TraceRecordingAgent requires a named Agent")
+        if security_context is not None and not callable(security_context):
+            raise TypeError("TraceRecordingAgent security_context must be callable or None")
         self.agent = agent
         self.name = f"trace-recording:{agent.name}"
-        self.output_path = Path(output_path)
-        self.security_context = security_context or _unclassified_security_context
+        self.output_path = runtime_destinations((output_path,))[0]
+        self.security_context = security_context if security_context is not None else _unclassified_security_context
         self.recorder = TraceRecorder(service_name=service_name or _safe_service_name(agent.name))
         self._run_lock = threading.Lock()
 
@@ -274,8 +275,20 @@ class TraceRecordingAgent:
                     error_type=type(exc).__name__,
                 )
                 self.recorder.write(self.output_path)
-            except Exception:
-                pass
+            except Exception as export_error:
+                # Keep the agent exception primary without losing actionable
+                # recovery paths from an incomplete error-trace export.
+                try:
+                    exc.runtime_export_failed = True
+                    exc.runtime_export_changed_paths = getattr(export_error, "changed_paths", ())
+                    exc.runtime_export_recovery_paths = getattr(export_error, "recovery_paths", ())
+                    if hasattr(exc, "add_note"):
+                        note = "Runtime error trace export failed; a prior output may remain."
+                        if exc.runtime_export_recovery_paths:
+                            note += " Recovery directories: " + ", ".join(map(str, exc.runtime_export_recovery_paths))
+                        exc.add_note(note)
+                except Exception:
+                    pass  # User-defined exception attributes must not mask it.
             raise
         self.recorder.record(
             operation="invoke_agent",

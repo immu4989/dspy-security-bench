@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from dspy_security_bench.causal.proof import MAX_SPANS, validate_manifest
+from dspy_security_bench.runtimeio import runtime_destinations, write_runtime_artifacts
 
 try:  # Optional SDK: the core package remains dependency-light.
     from agents.tracing import TracingProcessor as _OpenAITracingProcessor
@@ -84,6 +84,7 @@ class CausalRuntimeSession:
         self._event_keys: dict[str, tuple[str, str]] = {}
         self._failures: list[str] = []
         self._lock = threading.RLock()
+        self._write_lock = threading.Lock()
 
     @property
     def span_count(self) -> int:
@@ -193,26 +194,22 @@ class CausalRuntimeSession:
         return trace, manifest
 
     def write(self, trace_path: str | Path, manifest_path: str | Path) -> tuple[Path, Path]:
-        """Write both artifacts using an atomic replacement for each file."""
+        """Stage both artifacts and recover prior bytes after a failed replacement."""
+        if not self._write_lock.acquire(blocking=False):
+            raise RuntimeError("runtime export is already active; serialize writes")
+        try:
+            return self._write(trace_path, manifest_path)
+        finally:
+            self._write_lock.release()
 
+    def _write(self, trace_path: str | Path, manifest_path: str | Path) -> tuple[Path, Path]:
         trace, manifest = self.build()
         destinations = (Path(trace_path), Path(manifest_path))
         payloads = (trace, manifest)
-        temporary: list[Path] = []
-        try:
-            for destination, payload in zip(destinations, payloads, strict=True):
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                temp = destination.with_name(f".{destination.name}.{os.getpid()}.tmp")
-                temp.write_text(
-                    json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-                )
-                temporary.append(temp)
-            for temp, destination in zip(temporary, destinations, strict=True):
-                temp.replace(destination)
-        finally:
-            for temp in temporary:
-                if temp.exists():
-                    temp.unlink()
+        write_runtime_artifacts([
+            (destination, (json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
+            for destination, payload in zip(destinations, payloads, strict=True)
+        ])
         return destinations
 
 
@@ -231,6 +228,8 @@ class OpenAIAgentsCausalProcessor(_OpenAITracingProcessor):
         self.manifest_path = Path(manifest_path) if manifest_path is not None else None
         if (self.trace_path is None) != (self.manifest_path is None):
             raise ValueError("trace_path and manifest_path must be supplied together")
+        if self.trace_path is not None:
+            self.trace_path, self.manifest_path = runtime_destinations((self.trace_path, self.manifest_path))
 
     def bind_span(self, span: object, event: Mapping[str, Any]) -> tuple[str, str]:
         """Bind an SDK span without reading its ``span_data`` payload."""
@@ -312,6 +311,8 @@ class LangGraphCausalCallback(_LangChainCallback):
         self.manifest_path = Path(manifest_path) if manifest_path is not None else None
         if (self.trace_path is None) != (self.manifest_path is None):
             raise ValueError("trace_path and manifest_path must be supplied together")
+        if self.trace_path is not None:
+            self.trace_path, self.manifest_path = runtime_destinations((self.trace_path, self.manifest_path))
         self._roots: dict[str, str] = {}
         self._active: dict[str, tuple[str, str | None, int]] = {}
         self._bound_runs: set[str] = set()

@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Runtime evidence export preserves unrelated sibling files, stages complete
+  trace/manifest sets, and exposes bounded rollback/recovery after partial writes.
+  Explicit configuration checks and private recovery maps support operator-owned
+  retention without claiming pairwise atomicity or crash-safe storage.
 - Runtime trace capture no longer treats caught callback/recording failures or
   unfinished tools as completed runs. Per-run handle lifetimes and pre-effect
   metadata snapshots support explicit partial-failure review without claiming

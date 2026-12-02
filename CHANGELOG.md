@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Runtime trace/manifest exports use unique private staging, bounded prior-byte
+  recovery, destination alias checks, and explicit incomplete-recovery details.
+  Failed paired publication attempts rollback; output is exact UTF-8/LF and
+  same-instance concurrent exports are rejected. Invalid recorder configuration
+  fails early instead of silently selecting a default security context.
 - TraceRecordingAgent now retains caught tool/recording failures, rejects non-text
   tool returns, and closes supplied handles at run exit. Metadata is validated and
   detached before effects, concurrent same-instance runs are rejected, and raw

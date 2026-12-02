@@ -125,6 +125,48 @@ not an attestation, a new TraceProof scoring protocol, or an automatically enfor
 comparison condition. Retain producer revisions and review runtime settings when
 comparing old and new captures.
 
+### Recoverable runtime exports
+
+On main after v0.19.0, `TraceRecorder.write` and `CausalRuntimeSession.write`
+share a staged local writer. It accepts at most two artifacts, each at most
+50 MiB, and applies the same limit to each prior file retained for recovery.
+It writes exact UTF-8/LF bytes into unique private sibling directories before
+replacing any output. Staging is `0700` and new files are `0600` on POSIX;
+Windows ACLs remain deployment-owned. Unrelated files matching the former
+predictable temporary filename are neither opened nor removed.
+
+Destinations must be distinct ordinary files or absent. Final-component links,
+directories, named pipes, known hard-link aliases, case-only aliases, and an
+artifact used as another artifact's parent are rejected. Parents are resolved,
+not confined; stable owner-controlled parent directories and a single writer
+per destination remain required. Wrapper/causal callback output paths are
+resolved when configured. Invalid noncallable `security_context` values now fail
+at construction; only `None` selects the default, including for falsey callables.
+
+Both files in a pair are staged before publication. Each file replacement is
+atomic, but the pair is **not** one atomic transaction: readers can observe an
+intermediate pair. On a handled publication failure, the writer attempts to
+restore previous bytes or remove its newly created member. Rollback does not
+restore full ownership, ACLs, or other original metadata. Detected destination
+changes are not overwritten during rollback. Missing parent directories can
+remain after failure, and abrupt termination/power loss is not covered.
+
+If rollback or cleanup fails, `RuntimeArtifactExportError` exposes `changed_paths`
+and `recovery_paths`. Retained private directories include `previous` bytes when
+available and a `recovery.json` destination/fingerprint map. Inspect these locally
+before retrying; do not publish them as benchmark evidence. Cleanup failure after
+installation is reported explicitly, since outputs may already contain new bytes.
+These paths and maps can contain private filenames and are not attestations.
+
+Interrupts keep their original type; incomplete recovery is attached as
+`runtime_export_changed_paths` and `runtime_export_recovery_paths` (also as an
+exception note on Python 3.11+). If a primary agent error prevents error-trace
+export, the original error carries `runtime_export_failed` and those recovery
+attributes when available. Do not infer a successful capture from file existence.
+Concurrent writes on one recorder/session are rejected; callers must coordinate
+different instances or processes themselves. This is not a filesystem sandbox,
+an adversarial race defense, a hard RAM bound, or a crash-durability guarantee.
+
 ## 3. Sanitize, analyze, and gate
 
 ```bash

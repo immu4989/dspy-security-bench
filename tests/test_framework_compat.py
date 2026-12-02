@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import os
 
 import pytest
@@ -91,7 +92,7 @@ def _exchange():
     }
 
 
-def test_selected_framework_sdk_surface_is_compatible():
+def test_selected_framework_sdk_surface_is_compatible(tmp_path):
     framework = os.environ.get("DSB_FRAMEWORK")
     if not framework:
         pytest.skip("run by the optional-framework compatibility matrix")
@@ -171,6 +172,10 @@ def test_selected_framework_sdk_surface_is_compatible():
         assert inspect.isclass(OpenAIChatCompletionClient)
     else:
         pytest.fail(f"unsupported DSB_FRAMEWORK value: {framework}")
+    if framework in {"openai-agents", "langchain"}:
+        trace_path, manifest_path = session.write(tmp_path / "trace.json", tmp_path / "manifest.json")
+        assert json.loads(trace_path.read_bytes()) == structural
+        assert json.loads(manifest_path.read_bytes()) == manifest
 
 
 @pytest.fixture
