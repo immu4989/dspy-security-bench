@@ -10,6 +10,9 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- ScheduleProof's library verifier returns validation errors for non-object,
+  noncanonical, and cyclic reports before replay instead of raising exceptions.
+  Valid safe/unsafe evidence and frozen protocol identities remain unchanged.
 - Causal CLI exports preserve their input files, prepare complete report sets
   before publication, and use bounded rollback for up to three artifacts. Missing
   requested schedule outputs leave prior sets untouched, and explicit safety or

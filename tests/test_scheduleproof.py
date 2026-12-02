@@ -3,6 +3,7 @@ from copy import deepcopy
 from importlib.resources import files
 
 import jsonschema
+import pytest
 
 from dspy_security_bench.cli import main as root_main
 from dspy_security_bench.continuous.proof import build_evidence_snapshot
@@ -13,6 +14,27 @@ from dspy_security_bench.schedule.proof import (
     verify_schedule_report,
 )
 from dspy_security_bench.schedule.sarif import schedule_report_to_sarif
+
+
+@pytest.mark.parametrize("payload", [None, [], True, 1, "PRIVATE"])
+def test_nonobject_schedule_reports_return_validation_errors(payload):
+    errors = verify_schedule_report(payload)
+    assert errors and "PRIVATE" not in " ".join(errors)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), "\ud800", {1}, object()])
+def test_noncanonical_schedule_reports_stop_before_replay(value, monkeypatch):
+    from dspy_security_bench.schedule import proof
+    report = analyze_scenario(built_in_scenario("hardened-payment"))
+    report["summary"] = value
+    monkeypatch.setattr(proof, "analyze_scenario", lambda *a: pytest.fail("invalid report reached replay"))
+    assert "report is not canonical JSON data" in verify_schedule_report(report)
+
+
+def test_cyclic_schedule_reports_return_errors_without_recursive_crashes():
+    report = analyze_scenario(built_in_scenario("hardened-payment"))
+    report["summary"] = report
+    assert "report is not canonical JSON data" in verify_schedule_report(report)
 
 
 def test_hardened_profile_exhaustively_checks_every_reachable_schedule():

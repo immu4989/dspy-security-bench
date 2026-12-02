@@ -305,6 +305,8 @@ def analyze_scenario(payload: Mapping[str, Any]) -> dict[str, Any]:
 def verify_schedule_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     """Recompute every derived ScheduleProof field without network access."""
 
+    if not isinstance(payload, Mapping):
+        return ("ScheduleProof report must be an object",)
     errors: list[str] = []
     fields = {
         "schema_version",
@@ -339,8 +341,9 @@ def verify_schedule_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     try:
         if claimed != canonical_sha256(unsigned):
             errors.append("report_sha256 does not match canonical report content")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         errors.append("report is not canonical JSON data")
+        return tuple(dict.fromkeys(errors))
     scenario = payload.get("scenario")
     if not isinstance(scenario, Mapping):
         errors.append("scenario must be an object")
