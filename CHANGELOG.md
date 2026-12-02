@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- AuthorityTwin and AgentGraphTwin now share bounded, detached adapter-result
+  admission for dataclasses and mappings, frozen input copies, and fixed error
+  codes that omit exception content. New execution-v2 declarations prevent silent mixing
+  with historical unlabelled evidence across native/repeated review, comparisons,
+  and public context. Bad but well-formed receipts remain adverse measurements.
 - AuthorityBridge now enforces request/output byte budgets during a full-duplex
   exchange, discards stderr, and strictly parses responses and saved live reports.
   New collection-v2 declarations distinguish bounded runs from unlabelled history.

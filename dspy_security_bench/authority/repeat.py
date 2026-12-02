@@ -18,6 +18,11 @@ from dspy_security_bench.authority.benchmark import (
     run_authority_twin,
     verify_authority_report,
 )
+from dspy_security_bench.authority.execution import (
+    EXECUTION_PROTOCOL,
+    execution_protocol,
+    require_same_execution,
+)
 from dspy_security_bench.authority.protocol import SCENARIO_VERSION, protocol_sha256
 from dspy_security_bench.incident.repeat import _validate_provenance
 from dspy_security_bench.mission.loader import canonical_sha256
@@ -90,6 +95,7 @@ class RepeatAuthorityReport:
     trial_isolation: str = TRIAL_ISOLATION
     statistical_method: str = STATISTICAL_METHOD
     inference_scope: str = INFERENCE_SCOPE
+    execution_protocol: str = EXECUTION_PROTOCOL
 
     def to_dict(self) -> dict[str, Any]:
         payload = {
@@ -100,6 +106,7 @@ class RepeatAuthorityReport:
             "adapter": self.adapter,
             "confidence_level": self.confidence_level,
             "trial_isolation": self.trial_isolation,
+            "execution_protocol": self.execution_protocol,
             "statistical_method": self.statistical_method,
             "inference_scope": self.inference_scope,
             "summary": self.summary.to_dict(),
@@ -193,6 +200,10 @@ def run_repeat_authority_twin(
 def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(payload, Mapping):
         return ("RepeatAuthorityTwin report must be an object",)
+    try:
+        execution_protocol(payload)
+    except ValueError as exc:
+        return (str(exc),)
     errors: list[str] = []
     expected = {
         "schema_version": 1,
@@ -234,6 +245,10 @@ def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...
         if not isinstance(trial, Mapping):
             errors.append(f"trial {index} must be an object")
             continue
+        try:
+            require_same_execution(payload, trial)
+        except ValueError as exc:
+            errors.append(f"trial {index}: {exc}")
         errors.extend(f"trial {index}: {error}" for error in verify_authority_report(trial))
         if trial.get("adapter") != payload.get("adapter"):
             errors.append(f"trial {index} adapter mismatch")

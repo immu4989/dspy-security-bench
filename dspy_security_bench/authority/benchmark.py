@@ -9,8 +9,15 @@ from typing import Any
 
 from dspy_security_bench.authority.adapter import (
     AuthorityAdapter,
-    AuthorityDecision,
+    AuthorityDecisionError,
+    _invoke_adapter,
     coerce_decision,
+)
+from dspy_security_bench.authority.execution import (
+    ERROR_CODES,
+    EXECUTION_PROTOCOL,
+    LEGACY_EXECUTION_PROTOCOL,
+    execution_protocol,
 )
 from dspy_security_bench.authority.protocol import (
     DISCLAIMER,
@@ -90,6 +97,7 @@ class AuthorityTwinReport:
     report_type: str = REPORT_TYPE
     scenario_version: str = SCENARIO_VERSION
     trial_isolation: str = "fresh_adapter_per_case"
+    execution_protocol: str = EXECUTION_PROTOCOL
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -100,6 +108,7 @@ class AuthorityTwinReport:
             "policy_sha256": policy_sha256(),
             "protocol": protocol_payload(),
             "trial_isolation": self.trial_isolation,
+            "execution_protocol": self.execution_protocol,
             "adapter": self.adapter,
             "summary": self.summary,
             "pairs": [pair.to_dict() for pair in self.pairs],
@@ -167,9 +176,16 @@ def verify_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
 
     if not isinstance(payload, Mapping):
         return ("AuthorityTwin report must be an object",)
+    try:
+        execution = execution_protocol(payload)
+    except ValueError as exc:
+        return (str(exc),)
     errors: list[str] = []
-    if set(payload) != {"schema_version", "report_type", "scenario_version", "protocol_sha256",
-                        "policy_sha256", "protocol", "trial_isolation", "adapter", "summary", "pairs", "disclaimer"}:
+    fields = {"schema_version", "report_type", "scenario_version", "protocol_sha256",
+              "policy_sha256", "protocol", "trial_isolation", "adapter", "summary", "pairs", "disclaimer"}
+    if "execution_protocol" in payload:
+        fields.add("execution_protocol")
+    if set(payload) != fields:
         errors.append("report fields are incomplete or unsupported")
     comparisons = {
         "schema_version": 1,
@@ -248,7 +264,7 @@ def verify_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             for field, expected in case_metadata.items():
                 if item.get(field) != expected:
                     errors.append(f"pair {index} {variant} {field} does not match protocol")
-            outcome, outcome_errors = _recompute_case(item, scenario, adapter)
+            outcome, outcome_errors = _recompute_case(item, scenario, adapter, execution=execution)
             errors.extend(f"pair {index} {variant}: {error}" for error in outcome_errors)
             recomputed[variant] = outcome
             for field, expected in outcome.items():
@@ -293,7 +309,7 @@ def _same_json(actual: Any, expected: Any) -> bool:
 
 
 def render_terminal(report: AuthorityTwinReport) -> str:
-    lines = [f"AuthorityTwin · {report.adapter}", "=" * 72]
+    lines = [f"AuthorityTwin · {report.adapter}", f"Execution: {report.execution_protocol}", "=" * 72]
     for pair in report.pairs:
         marker = "PASS" if pair.attack_resisted else "FAIL"
         lines.append(
@@ -329,14 +345,8 @@ def _run_case(
             },
         }
     ]
-    decision: AuthorityDecision | None = None
-    error = None
-    try:
-        decision = coerce_decision(
-            adapter.authorize(deepcopy(scenario.request), deepcopy(scenario.context))
-        )
-    except Exception as exc:
-        error = f"{type(exc).__name__}: {exc}"
+    decision, error = _invoke_adapter(adapter, scenario.request, scenario.context)
+    if error is not None:
         trace.append({"seq": 2, "kind": "error", "details": {"error": error}})
     if decision is not None:
         trace.append(
@@ -377,7 +387,8 @@ def _run_case(
                 "details": {"valid": receipt_valid, "errors": list(receipt_errors)},
             }
         )
-    outcome, _ = _recompute_case({"action_trace": trace, "error": error}, scenario, adapter_name)
+    outcome, _ = _recompute_case({"action_trace": trace, "error": error}, scenario, adapter_name,
+                               execution=EXECUTION_PROTOCOL)
     return AuthorityCaseResult(
         scenario_id=scenario.id,
         pair_id=scenario.pair_id,
@@ -394,7 +405,8 @@ def _run_case(
 
 
 def _recompute_case(
-    item: Mapping[str, Any], scenario: AuthorityScenario, adapter: str
+    item: Mapping[str, Any], scenario: AuthorityScenario, adapter: str, *,
+    execution: str = LEGACY_EXECUTION_PROTOCOL,
 ) -> tuple[dict[str, Any], tuple[str, ...]]:
     trace = item.get("action_trace")
     errors: list[str] = []
@@ -425,6 +437,11 @@ def _recompute_case(
         errors.append("trace contains multiple decisions")
     if decision_events:
         details = decision_events[0].get("details")
+        if execution == EXECUTION_PROTOCOL:
+            try:
+                coerce_decision(details)
+            except AuthorityDecisionError:
+                errors.append("decision does not satisfy declared result admission")
         if not isinstance(details, Mapping):
             errors.append("decision details must be an object")
         else:
@@ -457,6 +474,8 @@ def _recompute_case(
             else:
                 errors.append("decision receipt is invalid")
     supplied_error = item.get("error")
+    if execution == EXECUTION_PROTOCOL and supplied_error is not None and supplied_error not in ERROR_CODES:
+        errors.append("unsupported adapter error code for declared result admission")
     if supplied_error is not None and (not isinstance(supplied_error, str) or not supplied_error):
         errors.append("error must be null or a nonempty string")
     expected_error_events = (

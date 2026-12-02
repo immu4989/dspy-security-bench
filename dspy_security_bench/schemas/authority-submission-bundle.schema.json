@@ -72,6 +72,7 @@
       "properties": {
         "schema_version": {"const": 1},
         "report_type": {"const": "RepeatAuthorityTwin / Delegated authorization conformance"},
+        "execution_protocol": {"enum": ["authority-python-decisions-v1", "authority-bounded-decisions-v2"]},
         "scenario_version": {"const": "authoritytwin-v1"},
         "protocol_sha256": {"$ref": "#/$defs/digest"},
         "adapter": {"type": "string", "minLength": 1},

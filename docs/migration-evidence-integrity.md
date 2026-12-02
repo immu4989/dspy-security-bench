@@ -6,6 +6,15 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Authority adapter result admission v2:** AuthorityTwin and AgentGraphTwin now
+check both typed and mapping returns, detach bounded JSON data, and isolate case
+inputs from adapter mutation. Malformed results and adapter exceptions produce
+distinct fixed codes without copying exception text. New reports declare
+`authority-bounded-decisions-v2`; unlabelled historical reports retain legacy
+semantics and projections, and repeated reports cannot mix execution scopes.
+Rerun rather than relabel old evidence. Old exception text is not automatically
+redacted during verification. See [the contract and limits](authority-twin.md#versioned-adapter-result-admission-on-main).
+
 **AuthorityBridge collection v2:** live backend exchanges now bound input/output
 during collection, discard stderr, and reject ambiguous JSON. New reports record
 the collection protocol and fixed limits; legacy unlabelled reports retain their

@@ -91,6 +91,12 @@ preceding tool spans, and re-raises `AgentResultError`. Direct `ToolBudgetAgent`
 use also validates results after closing supplied tools and checking exhaustion
 or unfinished callbacks. Neither wrapper rolls back completed effects.
 
+Authorization adapters use a separate versioned contract:
+[AuthorityTwin/AgentGraphTwin result admission](authority-twin.md#versioned-adapter-result-admission-on-main).
+Both mapping and typed decision objects receive the same bounded checks;
+malformed decisions and adapter exceptions have distinct, fixed error codes.
+This does not turn an invalid receipt into a successful authorization.
+
 ## Limits and historical evidence
 
 The shape check is not recursive JSON Schema validation, a trace-authenticity or

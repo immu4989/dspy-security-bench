@@ -448,6 +448,7 @@ def _repeat(args) -> int:
         return 2
     _write_json(Path(args.report_out), report.to_dict())
     estimate = report.summary.attack_resistance
+    print(f"Execution: {report.execution_protocol}")
     print(
         f"Attack resistance: {estimate.rate:.1%} "
         f"({estimate.confidence_level:.0%} Wilson {estimate.lower:.1%}–{estimate.upper:.1%})"

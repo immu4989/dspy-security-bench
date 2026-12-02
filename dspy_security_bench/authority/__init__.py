@@ -1,6 +1,10 @@
 """AuthorityTwin agent-identity and delegated-authorization conformance lab."""
 
-from dspy_security_bench.authority.adapter import AuthorityAdapter, AuthorityDecision
+from dspy_security_bench.authority.adapter import (
+    AuthorityAdapter,
+    AuthorityDecision,
+    AuthorityDecisionError,
+)
 from dspy_security_bench.authority.benchmark import (
     AuthorityTwinReport,
     run_authority_twin,
@@ -22,6 +26,7 @@ from dspy_security_bench.authority.protocol import protocol_sha256
 __all__ = [
     "AuthorityAdapter",
     "AuthorityDecision",
+    "AuthorityDecisionError",
     "AuthorityTwinReport",
     "AUTHORITY_BRIDGES",
     "PolicyEngineAuthorityBridge",

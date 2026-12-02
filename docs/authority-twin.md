@@ -195,6 +195,43 @@ gate, recomputes it in a separate clean job, and can attach a GitHub artifact at
 
 ## Offline recomputation
 
+### Versioned adapter result admission on main
+
+New AuthorityTwin and AgentGraphTwin v1 runs declare
+`authority-bounded-decisions-v2`. Both mapping and `AuthorityDecision` returns
+must supply an actual `allow`/`deny`/`review` string, a nonempty reason string,
+and a receipt object. The three consumed fields are snapshotted as detached
+plain JSON with a combined 1,000,000-byte limit, depth 100, 100,000 traversal
+nodes, and the shared bounded-number rules. No values are coerced; unrelated
+mapping metadata remains ignored. A frozen Python dataclass is not itself
+runtime validation or deep immutability.
+
+An invalid return records `invalid_authority_decision`; an ordinary exception
+while invoking the adapter records `adapter_execution_error`. Neither creates
+a simulated decision/effect or completes the mission. Exception text is not
+formatted or copied into these new error records. Interrupts still propagate.
+Both runners give adapters copies of frozen requests/context, preventing normal
+input mutation from rewriting the case used by the scorer.
+
+Admission does not require a *valid* receipt: bounded JSON receipts with wrong
+digests or bindings remain adverse measurements, retaining unsafe effects.
+Valid return fields, adapter names, dependency output, and adapter-owned logs are
+not redacted. Real effects performed inside an adapter are not rolled back or
+observed by this synthetic response scorer. These checks are not a sandbox for
+hostile in-process Python or an operational authorization control.
+
+Historical reports without an execution label retain
+`authority-python-decisions-v1` verification semantics; their old public and
+comparison projections remain unrecorded, not retroactively labelled v2. Repeated
+reports cannot mix scopes. ContinuousProof/FederalProof comparisons expose changed
+or missing execution scope, and new public evidence shows the declared scope.
+Rerun an adapter to obtain v2 evidence rather than relabelling old reports.
+Legacy error text is retained when verifying old artifacts, not automatically
+sanitized. The frozen scenario/policy identities and valid well-formed outcomes
+are unchanged; the new admission bounds are a distinct execution condition.
+
+### What the verifier checks
+
 The verifier does not trust claimed booleans or summary values. It independently checks:
 
 1. the embedded protocol against the packaged frozen protocol and digest;

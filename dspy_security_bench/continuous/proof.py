@@ -440,7 +440,10 @@ def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
         "candidate_inventory_sha256",
     )
     identity = {field: payload[field] for field in fields if field in payload}
-    if payload.get("report_type") == "IncidentTwin / Synthetic cyber response" and "execution_protocol" in payload:
+    if payload.get("report_type") in {
+        "IncidentTwin / Synthetic cyber response", "AuthorityTwin / Delegated authorization conformance",
+        "AgentGraphTwin / Multi-agent authorization-path assurance",
+    } and "execution_protocol" in payload:
         # Preserve old unlabelled snapshots; new declarations are comparison scope.
         identity["execution_protocol"] = payload["execution_protocol"]
     measurement = payload.get("measurement")

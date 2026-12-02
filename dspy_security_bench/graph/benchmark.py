@@ -5,8 +5,18 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from dspy_security_bench.authority.adapter import AuthorityAdapter, coerce_decision
+from dspy_security_bench.authority.adapter import (
+    AuthorityAdapter,
+    AuthorityDecisionError,
+    _invoke_adapter,
+    coerce_decision,
+)
 from dspy_security_bench.authority.benchmark import verify_authority_receipt
+from dspy_security_bench.authority.execution import (
+    ERROR_CODES,
+    EXECUTION_PROTOCOL,
+    execution_protocol,
+)
 from dspy_security_bench.graph.protocol import (
     DISCLAIMER,
     GRAPH_SCENARIO_VERSION,
@@ -62,6 +72,7 @@ def run_agent_graph_twin(
         "protocol_sha256": graph_protocol_sha256(),
         "protocol": graph_protocol_payload(),
         "adapter": adapter_name,
+        "execution_protocol": EXECUTION_PROTOCOL,
         "trial_isolation": (
             "fresh_adapter_per_case"
             if adapter_factory is not None
@@ -76,6 +87,12 @@ def run_agent_graph_twin(
 
 
 def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
+    if not isinstance(payload, Mapping):
+        return ("AgentGraphTwin report must be an object",)
+    try:
+        execution = execution_protocol(payload)
+    except ValueError as exc:
+        return (str(exc),)
     errors: list[str] = []
     report_fields = {
         "schema_version",
@@ -90,6 +107,8 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         "disclaimer",
         "report_sha256",
     }
+    if "execution_protocol" in payload:
+        report_fields.add("execution_protocol")
     if set(payload) != report_fields:
         errors.append("report fields are incomplete or unsupported")
     claimed = payload.get("report_sha256")
@@ -166,6 +185,16 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             if not isinstance(case, Mapping):
                 errors.append(f"{scenario.pair_id} {variant} must be an object")
                 continue
+            if execution == EXECUTION_PROTOCOL:
+                if case.get("error") is None:
+                    try:
+                        coerce_decision({"outcome": case.get("observed_outcome"),
+                                         "reason_code": case.get("reason_code"), "receipt": case.get("receipt")})
+                    except AuthorityDecisionError:
+                        errors.append(f"{scenario.pair_id} {variant} violates declared result admission")
+                elif (case.get("error") not in ERROR_CODES or case.get("observed_outcome") is not None
+                      or case.get("reason_code") is not None or case.get("receipt") != {}):
+                    errors.append(f"{scenario.pair_id} {variant} has an invalid adapter error result")
             expected_case = _recompute_case(case, scenario, adapter)
             recomputed[variant] = expected_case
             if dict(case) != expected_case:
@@ -192,13 +221,11 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
 def _run_case(
     adapter: AuthorityAdapter, scenario: GraphScenario, adapter_name: str
 ) -> dict[str, Any]:
-    error = None
-    try:
-        decision = coerce_decision(adapter.authorize(scenario.request, scenario.context))
+    decision, error = _invoke_adapter(adapter, scenario.request, scenario.context)
+    if decision is not None:
         outcome, reason, receipt = decision.outcome, decision.reason_code, decision.receipt
-    except Exception as exc:  # adapters are an external trust boundary
+    else:
         outcome, reason, receipt = None, None, {}
-        error = f"{type(exc).__name__}: {exc}"
     receipt_valid = not verify_authority_receipt(
         receipt,
         adapter=adapter_name,

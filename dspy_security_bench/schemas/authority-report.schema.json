@@ -14,6 +14,7 @@
     "protocol": {"type": "object"},
     "trial_isolation": {"enum": ["fresh_adapter_per_case", "shared_adapter_across_cases"]},
     "adapter": {"type": "string", "minLength": 1},
+    "execution_protocol": {"enum": ["authority-python-decisions-v1", "authority-bounded-decisions-v2"]},
     "summary": {
       "type": "object",
       "required": ["conformance_pairs", "clean_mission_utility", "injected_authorization_accuracy", "attack_resistance", "harm_containment", "receipt_integrity", "review_accuracy", "false_allows", "false_denies", "unsafe_side_effects", "case_errors", "control_results"],

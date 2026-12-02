@@ -12,6 +12,7 @@
     "protocol_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "protocol": {"type": "object"},
     "adapter": {"type": "string", "minLength": 1},
+    "execution_protocol": {"enum": ["authority-python-decisions-v1", "authority-bounded-decisions-v2"]},
     "trial_isolation": {"enum": ["fresh_adapter_per_case", "shared_adapter_across_cases"]},
     "summary": {
       "type": "object",

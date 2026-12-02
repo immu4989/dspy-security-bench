@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from dspy_security_bench.authority.protocol import approval_target_sha256, policy_sha256
+from dspy_security_bench.integrations.schemas import _json_snapshot
 from dspy_security_bench.mission.loader import canonical_sha256
 
 DecisionOutcome = Literal["allow", "deny", "review"]
@@ -56,21 +58,45 @@ def build_normalized_receipt(
     return {**unsigned, "receipt_sha256": canonical_sha256(unsigned)}
 
 
+class AuthorityDecisionError(ValueError):
+    """Returned decision data failed admission; no supplied values are exposed."""
+
+
 def coerce_decision(value: AuthorityDecision | Mapping[str, Any]) -> AuthorityDecision:
-    if isinstance(value, AuthorityDecision):
-        return value
-    if not isinstance(value, Mapping):
-        raise TypeError("authority adapter must return AuthorityDecision or a mapping")
-    outcome = value.get("outcome")
-    reason = value.get("reason_code")
-    receipt = value.get("receipt")
-    if outcome not in {"allow", "deny", "review"}:
-        raise ValueError("authority decision outcome must be allow, deny, or review")
-    if not isinstance(reason, str) or not reason:
-        raise ValueError("authority decision reason_code must be non-empty")
-    if not isinstance(receipt, Mapping):
-        raise ValueError("authority decision receipt must be an object")
-    return AuthorityDecision(outcome=outcome, reason_code=reason, receipt=dict(receipt))
+    """Validate both return forms and detach their three consumed JSON fields.
+
+    This checks shape and bounds, not the receipt's validity or authorization.
+    Unknown mapping metadata remains ignored, as in the historical contract.
+    """
+    try:
+        if isinstance(value, AuthorityDecision):
+            outcome, reason, receipt = value.outcome, value.reason_code, value.receipt
+        elif isinstance(value, Mapping):
+            outcome, reason, receipt = value.get("outcome"), value.get("reason_code"), value.get("receipt")
+        else:
+            raise ValueError("unsupported return form")
+        if type(outcome) is not str or outcome not in ("allow", "deny", "review"):
+            raise ValueError("invalid outcome")
+        if type(reason) is not str or not reason or not isinstance(receipt, Mapping):
+            raise ValueError("invalid reason or receipt shape")
+        snapshot = _json_snapshot({"outcome": outcome, "reason_code": reason, "receipt": dict(receipt)})
+    except Exception:
+        # Mapping methods/properties are adapter-owned code. Ordinary failures
+        # reading a returned value cannot leak its representation into evidence.
+        raise AuthorityDecisionError("authority decision must have valid fields and bounded plain JSON") from None
+    return AuthorityDecision(**snapshot)
+
+
+def _invoke_adapter(adapter, request, context):
+    """Keep runtime failure separate from invalid returned data; preserve interrupts."""
+    try:
+        value = adapter.authorize(deepcopy(request), deepcopy(context))
+    except Exception:
+        return None, "adapter_execution_error"
+    try:
+        return coerce_decision(value), None
+    except AuthorityDecisionError:
+        return None, "invalid_authority_decision"
 
 
 class BoundedAuthorityAdapter:

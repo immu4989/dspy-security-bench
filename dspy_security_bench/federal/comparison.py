@@ -6,6 +6,9 @@ Equal declarations do not authenticate executions or establish material equivale
 
 from collections.abc import Mapping
 
+from dspy_security_bench.authority.execution import (
+    recorded_execution_protocol as authority_execution,
+)
 from dspy_security_bench.incident.execution import recorded_execution_protocol as incident_execution
 from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.repeat import canonical_sha256
@@ -49,9 +52,10 @@ def recorded_conditions(report, evidence_kind, producer, profile, objectives, cr
         "scenario_identity": _text(report.get("pack_id" if source else "scenario_version")),
         "scenario_revision": _text(report.get("pack_version")) if source else "not_applicable",
         "scenario_sha256": _text(report.get("pack_sha256" if source else "protocol_sha256")),
-        # Preserve unrecorded legacy conditions; explicit incident scopes are new.
+        # Preserve unrecorded legacy conditions; expose explicit execution scopes.
         "execution_protocol": (execution_protocol(report) if procurement
-                               else incident_execution(report) if evidence_kind == "repeat-incident-twin" else None),
+                               else incident_execution(report) if evidence_kind == "repeat-incident-twin"
+                               else authority_execution(report) if evidence_kind == "repeat-authority-twin" else None),
         "trial_count": summary.get("trials"),
         "pair_trials": summary.get("pair_trials"),
         "confidence_level": report.get("confidence_level"),

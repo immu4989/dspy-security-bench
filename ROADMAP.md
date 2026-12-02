@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Versioned authority-adapter result admission prevents malformed typed returns
+  from crashing the scorer or copying exception text into new evidence, while
+  retaining legacy scope and accurately recorded receipt failures.
 - External authorization backends now use bounded full-duplex JSON exchanges and
   declare their collection scope; malformed responses, blocked readers, and output
   overflow cannot silently become authorization decisions or unlimited capture.

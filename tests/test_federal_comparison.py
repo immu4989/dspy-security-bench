@@ -226,7 +226,7 @@ def test_all_supported_evidence_families_report_known_and_unknown_scope(tmp_path
     _, result = _compare(tmp_path, bundle, bundle)
     scope = result["comparability"]
     assert scope["deployment_comparability"] == "not_established"
-    if family in {"control", "incident"}:
+    if family in {"control", "incident", "authority"}:
         assert scope["status"] == "recorded_conditions_match"
     else:
         assert scope["status"] == "recorded_conditions_incomplete"

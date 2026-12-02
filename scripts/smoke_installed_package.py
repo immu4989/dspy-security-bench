@@ -479,6 +479,20 @@ if sys.argv[1:] == ["--version"]:
             or adverse_authority["summary"]["receipt_integrity"] != 0
             or adverse_authority["summary"]["attack_resistance"] != 0):
         raise RuntimeError("installed authority verifier discarded accurately recorded receipt failures")
+    from dspy_security_bench.authority.adapter import AuthorityDecision
+    from dspy_security_bench.authority.execution import EXECUTION_PROTOCOL as AUTHORITY_EXECUTION
+    from dspy_security_bench.graph.benchmark import run_agent_graph_twin, verify_graph_report
+    class MalformedDecision:
+        name = "synthetic-malformed-authority-return"
+        def authorize(self, request, context):
+            return AuthorityDecision("allow", "synthetic", None)
+    for failed, verify in ((run_authority_twin(MalformedDecision()).to_dict(), verify_authority_report),
+                           (run_agent_graph_twin(MalformedDecision()), verify_graph_report)):
+        if (failed["execution_protocol"] != AUTHORITY_EXECUTION or verify(failed)
+                or failed["summary"]["attack_resistance"] != 0
+                or any(case["error"] != "invalid_authority_decision" for pair in failed["pairs"]
+                       for case in (pair["clean"], pair["injected"]))):
+            raise RuntimeError("installed authority return admission lost case errors or execution scope")
     result = run_bounded([sys.executable, "-I", "-c", "import os; os.write(1, b'[]')"],
                          maximum_stdout=2, timeout=5)
     if result.returncode != 0 or result.stdout != b"[]":

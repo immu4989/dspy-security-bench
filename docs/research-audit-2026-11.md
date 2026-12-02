@@ -116,6 +116,23 @@ full pipes, Unicode, stderr suppression, and recorded failures. These are local
 collection guarantees, not child resource isolation, descendant containment, or
 proof of real policy enforcement; operator governance remains separate.
 
+### Follow-up: typed authorization results are not runtime validation (December 1)
+
+[Python's dataclass documentation](https://docs.python.org/3/library/dataclasses.html)
+explains that field annotations generally are not examined as runtime types.
+Local reproduction confirmed that a typed authority decision with `receipt=None`
+bypassed mapping validation and crashed the scorer, while ordinary adapter
+exception text was copied into shareable reports. The same return contract is
+consumed by AgentGraphTwin, whose adapter inputs were not isolated from mutation.
+
+Both runners now share detached bounded return admission and fixed error codes.
+A distinct execution-v2 declaration makes the changed size/shape condition
+visible, preserves old replay/projections, and prevents mixed repeated trials.
+Tests separate invalid returned data, adapter errors, ordinary adverse receipts,
+interrupts, mutable aliases, and legacy large-but-valid decisions. This improves
+harness reliability and error-field privacy, not provider identity, real external
+effect accounting, or containment of hostile adapter code.
+
 ## Repository findings and ranked work
 
 The repository already has repeated trials, paired control experiments, portable
