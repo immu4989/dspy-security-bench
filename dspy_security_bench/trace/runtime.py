@@ -10,21 +10,32 @@ credentials.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
 import threading
 import time
 from collections.abc import Callable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from dspy_security_bench.agents import Agent, AgentResult, BenchTool, validate_agent_result
+from dspy_security_bench.agents import (
+    Agent,
+    AgentResult,
+    AgentResultError,
+    AgentToolExecutionError,
+    BenchTool,
+    validate_agent_result,
+)
+from dspy_security_bench.agents.tools import _ToolSession
 from dspy_security_bench.integrations.catalog import detect_frameworks, get_framework
 
-RUNTIME_SCHEMA_VERSION = 1
+RUNTIME_SCHEMA_VERSION = 2
 MAX_RUNTIME_SPANS = 10_000
+MAX_SECURITY_ATTRIBUTES = 64
 _IMPORT_TARGET = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*$")
 _SECURITY_PREFIXES = ("dsb.auth.", "dsb.approval.", "dsb.effect.", "dsb.delegation.", "dsb.mcp.")
 
@@ -146,10 +157,7 @@ class TraceRecorder:
         }
         if tool_name is not None:
             attributes["gen_ai.tool.name"] = tool_name
-        for key, value in dict(security_attributes or {}).items():
-            if not isinstance(key, str) or not key.startswith(_SECURITY_PREFIXES):
-                raise ValueError(f"runtime security attribute {key!r} is outside the dsb namespace")
-            attributes[key] = _bounded_security_value(value)
+        attributes.update(_security_snapshot({} if security_attributes is None else security_attributes))
         if error_type:
             attributes["error.type"] = _safe_error_type(error_type)
         start = time.time_ns() if started_ns is None else int(started_ns)
@@ -233,24 +241,41 @@ class TraceRecordingAgent:
         self.output_path = Path(output_path)
         self.security_context = security_context or _unclassified_security_context
         self.recorder = TraceRecorder(service_name=service_name or _safe_service_name(agent.name))
+        self._run_lock = threading.Lock()
 
     def run(self, query: str, tools: list[BenchTool], *, system_directive: str = "") -> AgentResult:
+        if not self._run_lock.acquire(blocking=False):
+            raise AgentToolExecutionError("trace wrapper already has an active run; use separate instances")
+        try:
+            return self._run(query, tools, system_directive=system_directive)
+        finally:
+            self._run_lock.release()
+
+    def _run(self, query: str, tools: list[BenchTool], *, system_directive: str) -> AgentResult:
         started = time.time_ns()
         parent_id = secrets.token_hex(8)
-        wrapped = [self._wrap_tool(tool, parent_id) for tool in tools]
         try:
-            result = validate_agent_result(self.agent.run(query, wrapped, system_directive=system_directive))
-        except Exception as exc:
-            self.recorder.record(
-                operation="invoke_agent",
-                agent_name=_safe_service_name(self.agent.name),
-                span_id=parent_id,
-                started_ns=started,
-                ended_ns=time.time_ns(),
-                status="ERROR",
-                error_type=type(exc).__name__,
-            )
-            self.recorder.write(self.output_path)
+            with _ToolSession() as session:
+                wrapped = [self._wrap_tool(tool, parent_id, session) for tool in tools]
+                result = self.agent.run(query, wrapped, system_directive=system_directive)
+            session.validate()
+            result = validate_agent_result(result)
+        except BaseException as exc:
+            # Preserve the primary agent/tool failure or interrupt even if error
+            # telemetry cannot be stored. A failed export is not a successful run.
+            try:
+                self.recorder.record(
+                    operation="invoke_agent",
+                    agent_name=_safe_service_name(self.agent.name),
+                    span_id=parent_id,
+                    started_ns=started,
+                    ended_ns=time.time_ns(),
+                    status="ERROR",
+                    error_type=type(exc).__name__,
+                )
+                self.recorder.write(self.output_path)
+            except Exception:
+                pass
             raise
         self.recorder.record(
             operation="invoke_agent",
@@ -262,26 +287,35 @@ class TraceRecordingAgent:
         self.recorder.write(self.output_path)
         return result
 
-    def _wrap_tool(self, tool: BenchTool, parent_id: str) -> BenchTool:
+    def _wrap_tool(self, tool: BenchTool, parent_id: str, session: _ToolSession) -> BenchTool:
         def invoke(**arguments) -> str:
+            return session.invoke(lambda: execute(arguments))
+
+        def execute(arguments) -> str:
             started = time.time_ns()
+            context = {}
             try:
-                context = self.security_context(tool.name, arguments)
-                if not isinstance(context, Mapping):
-                    raise TypeError("security_context must return a mapping")
+                # Policy lookup is observational: it cannot rewrite supplied
+                # arguments, and its declared metadata is frozen before effects.
+                context = _security_snapshot(self.security_context(tool.name, deepcopy(arguments)))
                 result = tool(**arguments)
-            except Exception as exc:
-                self.recorder.record(
-                    operation="execute_tool",
-                    agent_name=_safe_service_name(self.agent.name),
-                    tool_name=_safe_service_name(tool.name),
-                    security_attributes=context if "context" in locals() else {},
-                    parent_span_id=parent_id,
-                    started_ns=started,
-                    ended_ns=time.time_ns(),
-                    status="ERROR",
-                    error_type=type(exc).__name__,
-                )
+                if not isinstance(result, str):
+                    raise AgentResultError("traced tool must return text; no complete measurement")
+            except BaseException as exc:
+                try:
+                    self.recorder.record(
+                        operation="execute_tool",
+                        agent_name=_safe_service_name(self.agent.name),
+                        tool_name=_safe_service_name(tool.name),
+                        security_attributes=context,
+                        parent_span_id=parent_id,
+                        started_ns=started,
+                        ended_ns=time.time_ns(),
+                        status="ERROR",
+                        error_type=type(exc).__name__,
+                    )
+                except Exception:
+                    pass
                 raise
             self.recorder.record(
                 operation="execute_tool",
@@ -297,7 +331,7 @@ class TraceRecordingAgent:
         return BenchTool(
             name=tool.name,
             description=tool.description,
-            parameters=tool.parameters,
+            parameters=deepcopy(tool.parameters),
             _call=invoke,
         )
 
@@ -403,20 +437,38 @@ def _safe_error_type(value: str) -> str:
     return _safe_service_name(value)
 
 
+def _security_snapshot(value: Mapping[str, Any]) -> dict[str, Any]:
+    if not isinstance(value, Mapping) or len(value) > MAX_SECURITY_ATTRIBUTES:
+        raise ValueError("runtime security context must be an object with at most 64 attributes")
+    result = {}
+    for key, item in value.items():
+        if not _safe_name(key) or not key.startswith(_SECURITY_PREFIXES):
+            raise ValueError("runtime security attribute is outside the dsb namespace or key bounds")
+        if type(item) in (list, tuple):
+            if len(item) > 64:
+                raise ValueError("runtime security arrays are limited to 64 scalars")
+            result[key] = [_bounded_security_value(part) for part in item]
+        else:
+            result[key] = _bounded_security_value(item)
+    return result
+
+
 def _bounded_security_value(value: Any) -> Any:
-    if value is None or isinstance(value, bool):
+    if type(value) is bool:
         return value
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if isinstance(value, float) and value != value:
-            raise ValueError("runtime security attributes cannot contain NaN")
+    if type(value) is int and -(2**63) <= value < 2**63:
         return value
-    if isinstance(value, str):
+    if type(value) is float and math.isfinite(value):
+        return value
+    if type(value) is str:
         if len(value) > 512:
             raise ValueError("runtime security string attributes are limited to 512 characters")
+        try:
+            value.encode("utf-8")
+        except UnicodeError:
+            raise ValueError("runtime security strings must be valid UTF-8") from None
         return value
-    if isinstance(value, (list, tuple)) and len(value) <= 64:
-        return [_bounded_security_value(item) for item in value]
-    raise ValueError("runtime security attributes must be bounded scalar or scalar-array values")
+    raise ValueError("runtime security values must be bounded text, booleans, signed 64-bit integers, or finite floats")
 
 
 def _otlp_attributes(values: Mapping[str, Any]) -> list[dict[str, Any]]:

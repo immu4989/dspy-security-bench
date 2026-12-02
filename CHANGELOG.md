@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- TraceRecordingAgent now retains caught tool/recording failures, rejects non-text
+  tool returns, and closes supplied handles at run exit. Metadata is validated and
+  detached before effects, concurrent same-instance runs are rejected, and raw
+  runtime scope v2 makes the changed capture boundary visible. Offline native
+  LangChain and installed-wheel checks cover recovery and content omission.
 - Corrected the Windows async exchange test fixture to emit explicit binary LF
   and CRLF output, checking exact limits and one-byte overflow on both. Production
   byte limits remain unchanged; text-mode newline translation caused the CI failure.

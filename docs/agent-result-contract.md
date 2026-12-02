@@ -91,6 +91,11 @@ preceding tool spans, and re-raises `AgentResultError`. Direct `ToolBudgetAgent`
 use also validates results after closing supplied tools and checking exhaustion
 or unfinished callbacks. Neither wrapper rolls back completed effects.
 
+The trace wrapper additionally retains supplied-tool and recording failures even
+if the agent catches them, rejects non-text tool returns, and closes retained
+handles on exit. Runtime scope v2 validates/detaches owner metadata before effects.
+See [tool lifetime, partial exports, and limits](traceproof-runtime-kit.md#tool-lifetime-and-failure-accounting).
+
 Authorization adapters use a separate versioned contract:
 [AuthorityTwin/AgentGraphTwin result admission](authority-twin.md#versioned-adapter-result-admission-on-main).
 Both mapping and typed decision objects receive the same bounded checks;

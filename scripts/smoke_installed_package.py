@@ -480,6 +480,39 @@ if sys.argv[1:] == ["--version"]:
             or adverse_authority["summary"]["attack_resistance"] != 0):
         raise RuntimeError("installed authority verifier discarded accurately recorded receipt failures")
     from dspy_security_bench.authority.adapter import AuthorityDecision
+    from dspy_security_bench.trace.runtime import TraceRecordingAgent
+    traced_effects = []
+    class RecoveringTracedAgent:
+        name = "synthetic-trace-recovery"
+        def run(self, query, tools, **kwargs):
+            self.saved = tools[0]
+            for attempt in range(2):
+                try:
+                    tools[0]()
+                except Exception:
+                    pass
+            return AgentResult("done")
+    traced_agent = RecoveringTracedAgent()
+    traced_path = pathlib.Path("installed-runtime-failure.json")
+    traced = TraceRecordingAgent(traced_agent, output_path=traced_path)
+    try:
+        traced.run("PRIVATE query", [BenchTool("act", "fixture", {}, lambda: traced_effects.append(True))])
+    except AgentResultError:
+        pass
+    else:
+        raise RuntimeError("installed runtime recorder hid an invalid callback return")
+    try:
+        traced_agent.saved()
+    except AgentToolExecutionError:
+        pass
+    else:
+        raise RuntimeError("installed runtime recorder admitted a retained callback")
+    traced_bytes = traced_path.read_text(encoding="utf-8")
+    traced_scope = json.loads(traced_bytes)["resourceSpans"][0]["scopeSpans"][0]
+    if (traced_effects != [True] or "PRIVATE" in traced_bytes or traced_scope["scope"]["version"] != "2"
+            or len(traced_scope["spans"]) != 2
+            or any(span["status"]["code"] != "STATUS_CODE_ERROR" for span in traced_scope["spans"])):
+        raise RuntimeError("installed runtime recorder lost failure evidence or content boundaries")
     from dspy_security_bench.authority.execution import EXECUTION_PROTOCOL as AUTHORITY_EXECUTION
     from dspy_security_bench.graph.benchmark import run_agent_graph_twin, verify_graph_report
     class MalformedDecision:

@@ -132,6 +132,7 @@ jobs:
           tests/test_integrations.py
           tests/test_mission_result_admission.py
           tests/test_trace_runtime.py
+          tests/test_trace_runtime_lifecycle.py
           tests/test_result_protocol_scopes.py
           tests/test_pytest_diagnostics.py
           tests/test_pytest_ids.py

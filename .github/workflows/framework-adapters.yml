@@ -7,6 +7,8 @@ on:
       - "dspy_security_bench/integrations/**"
       - "dspy_security_bench/agents/**"
       - "dspy_security_bench/causal/runtime.py"
+      - "dspy_security_bench/trace/runtime.py"
+      - "tests/test_trace_runtime_lifecycle.py"
       - "tests/test_framework_compat.py"
       - "tests/test_framework_usage.py"
       - "tests/test_native_tool_session.py"
@@ -31,6 +33,8 @@ on:
       - "dspy_security_bench/integrations/**"
       - "dspy_security_bench/agents/**"
       - "dspy_security_bench/causal/runtime.py"
+      - "dspy_security_bench/trace/runtime.py"
+      - "tests/test_trace_runtime_lifecycle.py"
       - "tests/test_framework_compat.py"
       - "tests/test_framework_usage.py"
       - "tests/test_native_tool_session.py"
@@ -106,3 +110,4 @@ jobs:
           tests/test_autogen_result_admission.py tests/test_pydantic_result_admission.py
           tests/test_crewai_result_admission.py
           tests/test_callback_async.py tests/test_integrations.py
+          tests/test_trace_runtime_lifecycle.py

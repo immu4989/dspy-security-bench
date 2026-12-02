@@ -6,6 +6,15 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Runtime trace capture:** `TraceRecordingAgent` now rejects caught supplied-tool
+failures, non-text returns, recording failures, and unfinished callbacks rather
+than returning a successful measurement. Retained handles close at run exit;
+overlapping calls on one wrapper are rejected. Security metadata is checked and
+detached before tools execute using the documented bounded scalar subset.
+Raw instrumentation scope version is now `2`; existing TraceProof scoring and
+saved evidence are unchanged. Honor failed runs even if an older output file
+remains. See [runtime boundaries](traceproof-runtime-kit.md#tool-lifetime-and-failure-accounting).
+
 **Multi-agent evidence review:** Graph v1/v2 reject type-aliased claims, incomplete
 or duplicate scenario coverage, malformed containers, and unsupported fields.
 Temporal cases must match the runner's success-or-error shape. Both graph verify

@@ -8,6 +8,28 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: audit capture must retain recovered failures — December 1, 2026
+
+[NIST's evaluation-probe work](https://www.nist.gov/programs-projects/building-evaluation-probes-agentic-ai)
+emphasizes machine-readable audit trails tied to agent activity and supporting
+evidence. [Anthropic's agent-evaluation guidance](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+distinguishes a reported answer from the environment's actual outcome. These
+motivated a targeted audit of this repository's existing runtime wrapper, not
+a claim to implement NIST's factual-grounding methodology or an endorsement.
+
+Local probes showed caught callback errors, non-text returns, and rejected trace
+metadata could end with a successful agent result, while retained tools executed
+after exit. Shared supplied-tool sessions now retain those failures independently
+of agent recovery, close handles, and expose unfinished callbacks. Metadata is
+validated/detached before effects using a documented narrow scalar subset of
+[OpenTelemetry's value model](https://opentelemetry.io/docs/specs/otel/common/#attribute).
+Raw scope v2 declares the new capture boundary without changing frozen scoring.
+
+Offline tests include real LangChain recovery, interrupts, concurrent and pending
+callbacks, export failure, metadata mutation, content omission, and installed
+package execution. None of this proves complete instrumentation or source truth,
+enforces an authorization decision, cancels work, or authenticates execution.
+
 ### Follow-up: complete and typed multi-agent evidence — December 1, 2026
 
 [Python's numeric comparison rules](https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex)

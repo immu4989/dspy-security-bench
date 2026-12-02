@@ -42,6 +42,20 @@ restricted to bounded `dsb.auth.*`, `dsb.approval.*`, `dsb.delegation.*`,
 application attributes. An unclassified tool call records an explicit
 `unknown` decision rather than inventing an allow.
 
+On main, runtime scope version `2` admits at most 64 attributes per context,
+with safe identifier keys up to 128 characters. Values are explicit text up to
+512 characters (valid UTF-8), booleans, signed 64-bit integers, finite floats, or
+flat lists/tuples of at most 64 such scalars. Nested collections, nulls and
+arbitrary objects are rejected, not stringified. This is this kit's deliberately
+narrow subset, not a claim that OpenTelemetry universally forbids other values.
+Context is validated and detached before calling the tool, and the policy lookup
+receives a copy of the arguments. Neither subsequent metadata mutation nor policy
+lookup mutation can rewrite the recorded declaration or the tool's input.
+
+The wrapper does **not** enforce the returned allow/deny decision. The real tool
+or authorization layer must enforce it. A valid `deny` declaration does not by
+itself stop this observational wrapper from calling the supplied tool.
+
 A direct integration has the same shape:
 
 ```python
@@ -78,6 +92,38 @@ successful agent span. A malformed result records `STATUS_CODE_ERROR` with
 `error.type: AgentResultError`, preserves earlier tool spans, and re-raises the
 exception. This is result-shape validation, not proof that a valid answer is
 correct or a trace complete. Completed tool effects are not rolled back.
+
+### Tool lifetime and failure accounting
+
+Each run now has an independent supplied-tool session. A caught callback,
+metadata-admission, or tool-span recording failure cannot become a successful
+returned measurement. Non-text tool results raise `AgentResultError`; other
+caught callback failures and unfinished callbacks raise `AgentToolExecutionError`.
+New calls stop after a failure. Retained handles close at run exit, including
+agent exceptions and interrupts, before further context lookup or tool execution.
+Already-admitted callbacks may finish and their effects are not undone; the
+wrapper does not wait for, cancel, or roll back them.
+
+Successful joined parallel callbacks are supported. Overlapping `run` calls on
+one wrapper are rejected before entering the agent; use separate instances and
+output paths for concurrent trials. Sequential runs preserve the existing
+cumulative recorder but get fresh sessions and parent spans. If an agent returns
+with unfinished work, its exported error trace can be partial: a later callback
+may add an in-memory span without updating that already-written file. Do not
+treat such a run or artifact as complete.
+
+Escaping agent/tool exceptions and interrupts are preserved even if recording
+their error or writing the trace also fails. Export failure on an otherwise
+successful run propagates rather than returning success. A failed export may
+leave a prior file in place: honor the run's failure, retain logs under the
+owner's policy, and use a fresh path per trial instead of interpreting file
+existence as a successful run. No exception message is copied into span attributes.
+
+Raw OTLP identifies this implementation boundary with instrumentation scope
+version `2`; existing saved artifacts are not rewritten. This declaration is
+not an attestation, a new TraceProof scoring protocol, or an automatically enforced
+comparison condition. Retain producer revisions and review runtime settings when
+comparing old and new captures.
 
 ## 3. Sanitize, analyze, and gate
 
@@ -152,6 +198,13 @@ the deterministic rules recompute. It cannot establish trace completeness,
 identity truth, absence of hidden execution paths, model safety, privacy
 compliance, system certification, government endorsement, or authorization to
 operate. Keep raw telemetry out of issues and pull requests.
+
+It does not copy query, directive, argument, or result fields into spans. However,
+owner-supplied names and allowed security values remain data: prefix/shape checks
+are not a secret detector and do not prove these values are true or non-sensitive.
+Review metadata and apply the sanitization policy before sharing. The session is
+not a sandbox for hostile Python, a global resource budget, control over tools
+the agent creates outside the supplied handles, or a detector of hidden SDK work.
 
 The attribute names are project-owned, not official OpenTelemetry semantic
 conventions. TraceProof follows the direction of

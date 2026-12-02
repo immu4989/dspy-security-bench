@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Runtime trace capture no longer treats caught callback/recording failures or
+  unfinished tools as completed runs. Per-run handle lifetimes and pre-effect
+  metadata snapshots support explicit partial-failure review without claiming
+  authorization enforcement, execution completeness, or production containment.
 - Multi-agent evidence review rejects duplicated temporal scenarios, type-aliased
   claims, impossible result shapes, and ambiguous saved inputs before downstream
   baseline comparisons, while preserving genuine adverse reference results.
