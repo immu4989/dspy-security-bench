@@ -99,6 +99,23 @@ These checks improve this synthetic benchmark's internal consistency; they
 do not reproduce the execution, validate production policy, establish signer
 trust, or imply endorsement by the cited organizations.
 
+### Follow-up: bounded authorization-backend exchanges (December 1)
+
+The [Python subprocess documentation](https://docs.python.org/3/library/subprocess.html#subprocess.Popen.communicate)
+warns that captured communication is buffered in memory. Repository inspection
+found that the live authorization bridge checked its response limit only after
+collecting stdout and stderr, and accepted duplicate response fields through a
+last-member-wins parser. Synthetic conflicting decisions demonstrated why a byte
+limit after collection and a successful parse are insufficient boundaries.
+
+The shared collector now supports optional prebounded stdin alongside bounded
+stdout, with concurrent pipe handling, EOF, direct-child cleanup, and unchanged
+closed-stdin defaults. Live authority exchanges use strict JSON and explicit
+collection-v2 declarations. Tests exercise exact limits, blocked/closed readers,
+full pipes, Unicode, stderr suppression, and recorded failures. These are local
+collection guarantees, not child resource isolation, descendant containment, or
+proof of real policy enforcement; operator governance remains separate.
+
 ## Repository findings and ranked work
 
 The repository already has repeated trials, paired control experiments, portable

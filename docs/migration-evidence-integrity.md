@@ -6,6 +6,14 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**AuthorityBridge collection v2:** live backend exchanges now bound input/output
+during collection, discard stderr, and reject ambiguous JSON. New reports record
+the collection protocol and fixed limits; legacy unlabelled reports retain their
+original declarations. Rerun to obtain v2 evidence rather than relabelling it.
+Backends must read stdin to EOF and emit exactly one JSON object within the byte
+limit; keep diagnostic logs separate from stdout. Failed exchanges are recorded
+as case errors, not authorization outcomes. See [limits and isolation duties](authority-bridges.md#bounded-exchanges-on-main).
+
 **AuthorityTwin evidence correction:** native verification now requires the fixed
 runner's event order and exact fields/types; repeated reports reject numeric
 aliases and inconsistent trial isolation before aggregation. Saved `authority

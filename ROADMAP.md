@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- External authorization backends now use bounded full-duplex JSON exchanges and
+  declare their collection scope; malformed responses, blocked readers, and output
+  overflow cannot silently become authorization decisions or unlimited capture.
 - AuthorityTwin review distinguishes exact runner traces from rearranged or
   type-aliased claims, rejects ambiguous saved inputs, and retains accurately
   recorded receipt failures as shareable adverse evidence rather than hiding them.

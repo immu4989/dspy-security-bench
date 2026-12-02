@@ -9,13 +9,19 @@ from __future__ import annotations
 
 import json
 import shlex
-import subprocess
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from dspy_security_bench.authority.benchmark import run_authority_twin, verify_authority_report
+from dspy_security_bench.authority.benchmark import (
+    _same_json,
+    run_authority_twin,
+    verify_authority_report,
+)
 from dspy_security_bench.authority.bridges import PolicyEngineAuthorityBridge, get_authority_bridge
+from dspy_security_bench.integrations.schemas import _json_snapshot
+from dspy_security_bench.jsonio import decode_json_object
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.processio import BoundedProcessError, run_bounded
 
 REPORT_TYPE = "AuthorityBridge / Operator-executed backend conformance"
 DISCLAIMER = (
@@ -24,6 +30,9 @@ DISCLAIMER = (
     "certification, compliance, policy correctness, non-repudiation, or an authorization to operate."
 )
 MAX_RESPONSE_BYTES = 1_000_000
+MAX_REQUEST_BYTES = 1_000_000
+COLLECTION_PROTOCOL = "authority-bounded-json-stdio-v2"
+COLLECTION_LIMITS = {"stdin_bytes": MAX_REQUEST_BYTES, "stdout_bytes": MAX_RESPONSE_BYTES, "stderr": "discarded"}
 
 
 class CommandAuthorityEvaluator:
@@ -31,9 +40,9 @@ class CommandAuthorityEvaluator:
 
     def __init__(self, command: str | Sequence[str], *, timeout_seconds: float = 15.0) -> None:
         argv = shlex.split(command) if isinstance(command, str) else list(command)
-        if not argv or not all(isinstance(item, str) and item for item in argv):
+        if not argv or not all(isinstance(item, str) and item and "\x00" not in item for item in argv):
             raise ValueError("authority backend command must contain at least one argument")
-        if not 0.1 <= timeout_seconds <= 120:
+        if type(timeout_seconds) not in (int, float) or not 0.1 <= timeout_seconds <= 120:
             raise ValueError("authority backend timeout must be between 0.1 and 120 seconds")
         self.argv = tuple(argv)
         self.timeout_seconds = float(timeout_seconds)
@@ -43,30 +52,27 @@ class CommandAuthorityEvaluator:
         return canonical_sha256(list(self.argv))
 
     def __call__(self, input_document: Mapping[str, Any]) -> Mapping[str, Any]:
-        encoded = json.dumps(input_document, sort_keys=True, separators=(",", ":")) + "\n"
         try:
-            completed = subprocess.run(
-                self.argv,
-                input=encoded,
-                text=True,
-                capture_output=True,
-                timeout=self.timeout_seconds,
-                check=False,
-                shell=False,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise RuntimeError(f"backend command could not complete: {type(exc).__name__}") from exc
+            if not isinstance(input_document, Mapping):
+                raise ValueError("request must be an object")
+            snapshot = _json_snapshot(dict(input_document))
+            encoded = (json.dumps(snapshot, sort_keys=True, separators=(",", ":"),
+                                  ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
+            if len(encoded) > MAX_REQUEST_BYTES:
+                raise ValueError("request exceeds its byte budget")
+        except (TypeError, ValueError, RecursionError):
+            raise RuntimeError("backend request must be bounded plain JSON") from None
+        try:
+            completed = run_bounded(list(self.argv), input_bytes=encoded, maximum_stdin=MAX_REQUEST_BYTES,
+                                    maximum_stdout=MAX_RESPONSE_BYTES, timeout=self.timeout_seconds)
+        except (OSError, BoundedProcessError):
+            raise RuntimeError("backend command failed or exceeded collection limits") from None
         if completed.returncode != 0:
             raise RuntimeError(f"backend command returned status {completed.returncode}")
-        if len(completed.stdout.encode()) > MAX_RESPONSE_BYTES:
-            raise RuntimeError("backend command response exceeds 1 MB")
         try:
-            payload = json.loads(completed.stdout)
-        except json.JSONDecodeError as exc:
-            raise RuntimeError("backend command did not return one JSON object") from exc
-        if not isinstance(payload, Mapping):
-            raise RuntimeError("backend command JSON response must be an object")
-        return dict(payload)
+            return decode_json_object(completed.stdout, MAX_RESPONSE_BYTES)
+        except ValueError:
+            raise RuntimeError("backend response must be one bounded unambiguous JSON object") from None
 
 
 def run_live_bridge_conformance(
@@ -104,6 +110,8 @@ def run_live_bridge_conformance(
         "execution_mode": "operator-supplied-command-without-shell",
         "command_sha256": evaluator.command_sha256,
         "timeout_seconds": timeout_seconds,
+        "collection_protocol": COLLECTION_PROTOCOL,
+        "collection_limits": dict(COLLECTION_LIMITS),
         "authority_report": authority_report,
         "evidence_tier": "self_attested_local_execution",
         "disclaimer": DISCLAIMER,
@@ -113,6 +121,8 @@ def run_live_bridge_conformance(
 
 
 def verify_live_bridge_conformance(payload: Mapping[str, Any]) -> tuple[str, ...]:
+    if not isinstance(payload, Mapping):
+        return ("live conformance report must be an object",)
     errors: list[str] = []
     fields = {
         "schema_version",
@@ -127,9 +137,15 @@ def verify_live_bridge_conformance(payload: Mapping[str, Any]) -> tuple[str, ...
         "disclaimer",
         "report_sha256",
     }
+    if "collection_protocol" in payload or "collection_limits" in payload:
+        fields.update({"collection_protocol", "collection_limits"})
+        if payload.get("collection_protocol") != COLLECTION_PROTOCOL:
+            errors.append("unsupported live conformance collection_protocol")
+        if not _same_json(payload.get("collection_limits"), COLLECTION_LIMITS):
+            errors.append("unsupported live conformance collection_limits")
     if set(payload) != fields:
         errors.append("live conformance report fields are incomplete or unsupported")
-    if payload.get("schema_version") != 1 or payload.get("report_type") != REPORT_TYPE:
+    if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1 or payload.get("report_type") != REPORT_TYPE:
         errors.append("unsupported live conformance report version or type")
     try:
         backend = get_authority_bridge(str(payload.get("backend", ""))).key

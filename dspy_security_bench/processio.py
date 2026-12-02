@@ -15,17 +15,28 @@ class BoundedProcessError(RuntimeError):
 
 
 class _Collector(asyncio.SubprocessProtocol):
-    def __init__(self, loop, maximum):
+    def __init__(self, loop, maximum, input_bytes=None):
         self.maximum = maximum
         self.output = bytearray()
         self.transport = None
         self.failure = None
         self.closed = loop.create_future()
+        self.input_bytes = input_bytes
 
     def connection_made(self, transport):
         self.transport = transport
         if self.failure:
             transport.close()
+            return
+        if self.input_bytes is not None:
+            pipe = transport.get_pipe_transport(0)
+            try:
+                # One bounded write is queued without blocking stdout handling.
+                # close() sends EOF only after the queued bytes drain.
+                pipe.write(self.input_bytes)
+                pipe.close()
+            except (OSError, RuntimeError):
+                self.abort("verifier input pipe failed")
 
     def abort(self, reason):
         if self.failure is None:
@@ -45,7 +56,7 @@ class _Collector(asyncio.SubprocessProtocol):
 
     def pipe_connection_lost(self, fd, exc):
         if exc is not None:
-            self.abort("verifier output pipe failed")
+            self.abort("verifier input pipe failed" if fd == 0 else "verifier output pipe failed")
 
     def connection_lost(self, exc):
         if exc is not None and self.failure is None:
@@ -54,8 +65,11 @@ class _Collector(asyncio.SubprocessProtocol):
             self.closed.set_result(None)
 
 
-def run_bounded(command: list[str], *, maximum_stdout: int, timeout: float) -> subprocess.CompletedProcess:
-    """Collect raw stdout up to a byte budget; discard stderr and disable stdin.
+def run_bounded(
+    command: list[str], *, maximum_stdout: int, timeout: float,
+    input_bytes: bytes | None = None, maximum_stdin: int = 1_000_000,
+) -> subprocess.CompletedProcess:
+    """Collect bounded raw stdout; discard stderr and optionally send bounded bytes.
 
     The timeout covers spawn/collection as observed by the event loop; OS process
     creation and reaping can take longer. On overflow, timeout, or interruption,
@@ -63,9 +77,16 @@ def run_bounded(command: list[str], *, maximum_stdout: int, timeout: float) -> s
     No output is spooled to disk. The buffer retains at most maximum_stdout + 1
     bytes, in addition to bounded transport chunks and the returned bytes copy.
     A private worker loop also supports callers already running an asyncio loop.
+    Stdin defaults to disabled. Supplied immutable bytes are checked before spawn,
+    then queued to a pipe with EOF after drain. The input and transport buffer can
+    each retain up to maximum_stdin bytes; a blocked reader shares the timeout.
     """
     if type(maximum_stdout) is not int or maximum_stdout < 1:
         raise ValueError("stdout byte budget must be a positive integer")
+    if type(maximum_stdin) is not int or maximum_stdin < 1:
+        raise ValueError("stdin byte budget must be a positive integer")
+    if input_bytes is not None and (type(input_bytes) is not bytes or len(input_bytes) > maximum_stdin):
+        raise ValueError("stdin must be immutable bytes within its byte budget")
     if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("process timeout must be finite and positive")
     if (type(command) is not list or not command
@@ -78,7 +99,7 @@ def run_bounded(command: list[str], *, maximum_stdout: int, timeout: float) -> s
         # Do not replace the application's event-loop policy. Windows selectors
         # cannot service subprocess pipes; use the standard proactor explicitly.
         loop = asyncio.ProactorEventLoop() if os.name == "nt" else asyncio.SelectorEventLoop()
-        collector = _Collector(loop, maximum_stdout)
+        collector = _Collector(loop, maximum_stdout, input_bytes)
 
         async def collect():
             timer = loop.call_later(timeout, collector.abort, "verifier process timed out")
@@ -93,7 +114,8 @@ def run_bounded(command: list[str], *, maximum_stdout: int, timeout: float) -> s
             cancellation_check = loop.call_later(0.05, check_cancelled)
             try:
                 transport, _ = await loop.subprocess_exec(
-                    lambda: collector, *command, stdin=subprocess.DEVNULL,
+                    lambda: collector, *command,
+                    stdin=subprocess.DEVNULL if input_bytes is None else subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 )
                 try:

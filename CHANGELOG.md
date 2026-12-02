@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- AuthorityBridge now enforces request/output byte budgets during a full-duplex
+  exchange, discards stderr, and strictly parses responses and saved live reports.
+  New collection-v2 declarations distinguish bounded runs from unlabelled history.
+  Timeouts and pipe failures retain visible case errors without authorization
+  outcomes. The shared collector's default remains closed stdin; it is not a sandbox.
 - AuthorityTwin verification now enforces fixed event order, exact fields/types,
   typed repeated aggregates, and consistent trial isolation. Invalid trials stop
   before aggregation, even with recomputed hashes. Saved verify/bundle inputs use

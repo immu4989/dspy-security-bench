@@ -151,3 +151,50 @@ def test_no_worker_remains_after_spawn_failure(tmp_path):
     with pytest.raises(OSError):
         run_bounded([str(tmp_path / "absent")], maximum_stdout=100, timeout=1)
     assert not any(t.name.startswith("proofrun-verifier") for t in threading.enumerate())
+
+
+@pytest.mark.parametrize("input_data", [b"", b"\xff\r\n", b"x" * 200_000])
+def test_optional_stdin_is_exact_binary_with_eof_after_drain(input_data):
+    result = run_bounded([sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"],
+                         input_bytes=input_data, maximum_stdin=max(1, len(input_data)),
+                         maximum_stdout=max(1, len(input_data)), timeout=5)
+    assert result.returncode == 0 and result.stdout == input_data and result.stderr is None
+
+
+def test_full_duplex_exchange_cannot_deadlock_on_full_pipes():
+    code = "import sys; sys.stdout.buffer.write(b'o'*150000); sys.stdout.buffer.flush(); " \
+           "data=sys.stdin.buffer.read(); sys.stdout.buffer.write(str(len(data)).encode())"
+    result = run_bounded([sys.executable, "-c", code], input_bytes=b"x" * 200_000,
+                         maximum_stdin=200_000, maximum_stdout=150_006, timeout=5)
+    assert result.returncode == 0 and result.stdout == b"o" * 150_000 + b"200000"
+
+
+def test_blocked_stdin_reader_is_timed_out_and_reaped(reaped):
+    with pytest.raises(BoundedProcessError, match="timed out"):
+        run_bounded([sys.executable, "-c", "import time; time.sleep(30)"],
+                    input_bytes=b"x" * 1_000_000, maximum_stdout=1, timeout=0.2)
+    assert len(reaped) == 1 and reaped[0] is not None and reaped[0] != 0
+    assert not any(t.name.startswith("proofrun-verifier") for t in threading.enumerate())
+
+
+def test_early_stdin_close_cannot_claim_a_complete_exchange(reaped):
+    with pytest.raises(BoundedProcessError, match="input pipe"):
+        run_bounded([sys.executable, "-c", "import os, time; os.close(0); os.write(1,b'{}'); time.sleep(1)"],
+                    input_bytes=b"x" * 1_000_000, maximum_stdout=2, timeout=5)
+    assert len(reaped) == 1 and reaped[0] is not None
+
+
+@pytest.mark.parametrize("input_data,budget", [(b"ab", 1), (bytearray(b"a"), 2), ("PRIVATE", 100),
+                                          ([], 100), (b"", True), (b"", 0), (None, None)])
+def test_invalid_stdin_never_starts_a_worker(input_data, budget, monkeypatch):
+    monkeypatch.setattr(threading.Thread, "start", lambda *a: pytest.fail("invalid input started a worker"))
+    with pytest.raises(ValueError) as caught:
+        run_bounded([sys.executable], input_bytes=input_data, maximum_stdin=budget, maximum_stdout=100, timeout=1)
+    assert "PRIVATE" not in str(caught.value)
+
+
+def test_stdin_exchange_inside_an_existing_event_loop():
+    async def invoke():
+        return run_bounded([sys.executable, "-c", "import sys; print(len(sys.stdin.buffer.read()))"],
+                           input_bytes=b"x" * 200_000, maximum_stdout=7, timeout=5)
+    assert asyncio.run(invoke()).stdout == b"200000\n"

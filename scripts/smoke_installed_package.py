@@ -483,6 +483,19 @@ if sys.argv[1:] == ["--version"]:
                          maximum_stdout=2, timeout=5)
     if result.returncode != 0 or result.stdout != b"[]":
         raise RuntimeError("installed bounded collector changed exact stdout")
+    from dspy_security_bench.authority.live import CommandAuthorityEvaluator
+    backend = CommandAuthorityEvaluator([sys.executable, "-I", "-c",
+        "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"])
+    if backend({"synthetic": "café"}) != {"synthetic": "café"}:
+        raise RuntimeError("installed authority transport changed its request bytes")
+    ambiguous = CommandAuthorityEvaluator([sys.executable, "-I", "-c",
+        "import sys; sys.stdin.buffer.read(); print('{\"result\":false,\"result\":true}')"])
+    try:
+        ambiguous({})
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError("installed authority transport accepted duplicate response fields")
     try:
         run_bounded([sys.executable, "-I", "-c", "import os; os.write(1, b'x' * 10000)"],
                     maximum_stdout=20, timeout=5)

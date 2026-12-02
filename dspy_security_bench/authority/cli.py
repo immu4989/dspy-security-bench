@@ -307,7 +307,7 @@ def _bridge(args, parser: argparse.ArgumentParser) -> int:
         from dspy_security_bench.authority.live import verify_live_bridge_conformance
 
         try:
-            payload = json.loads(Path(args.path).read_text())
+            payload = read_json_object(Path(args.path), MAX_AUTHORITY_EVIDENCE_BYTES)
             if not isinstance(payload, Mapping):
                 raise ValueError("JSON root must be an object")
             errors = verify_live_bridge_conformance(payload)
