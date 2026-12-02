@@ -6,6 +6,15 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**IncidentTwin execution v2:** new simulator runs validate tool arguments before
+state mutation and record `incident-schema-admitted-callbacks-v2`. Historical
+unlabelled reports retain legacy callback semantics; repeated reports must not
+mix scopes. No frozen scenario digest is changed. Retain originals and rerun agents
+under v2 to obtain new evidence, rather than adding the label to old reports.
+Old unrecorded comparison projections remain unchanged, but old-to-new comparisons
+require review. Well-formed unsafe actions are still measured, not prevented by
+hidden authorization rules. See [execution scope and limits](incident-twin.md#versioned-tool-argument-admission-on-main).
+
 **IncidentTwin replay correction:** saved reports now reconstruct each event in
 the fixed synthetic runtime and bind clean/injected slots to their proper frozen
 scenario. Earlier successful verification could overlook nonexistent alerts,

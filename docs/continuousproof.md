@@ -143,9 +143,10 @@ The new evidence kinds are `repeat-twin`, `repeat-control-twin`,
 Use that exact name with controller `--kind`. A snapshot binds normalization
 protocol `continuous-repeated-rates-v1`, source digest, report/scenario identity,
 agent or adapter label, trial/pair-trial counts, confidence level, isolation,
-statistical method, and pack version/digest where applicable. Procurement reports
-also distinguish schema-admitted tool execution from legacy callback execution.
-Other families have no separately recorded execution protocol: null means unknown,
+statistical method, and pack version/digest where applicable. Procurement and newly
+generated IncidentTwin reports also distinguish schema-admitted tool execution
+from legacy callback execution. Unlabelled historical IncidentTwin reports retain
+null; other families have no separately recorded execution protocol. Null means unknown,
 not that their execution conditions are equal. Matching labels do not prove equal
 provider revisions, actual runtime settings, independent trials, or target use.
 

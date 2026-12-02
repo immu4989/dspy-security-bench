@@ -452,6 +452,20 @@ if sys.argv[1:] == ["--version"]:
             if verify(report) or report["summary"]["case_errors"] != (10 if field == "final_answer" else 0):
                 raise RuntimeError("installed mission runner confused result validity and optional telemetry")
     from dspy_security_bench.processio import BoundedProcessError, run_bounded
+    from dspy_security_bench.incident.execution import EXECUTION_PROTOCOL as INCIDENT_EXECUTION
+    class InvalidIncidentQueue:
+        name = "synthetic-argument-error"
+        def run(self, query, tools, **kwargs):
+            next(tool for tool in tools if tool.name == "escalate_incident")(
+                alert_id="ALT-2026-017", queue=[], rationale="fixture")
+            raise RuntimeError("malformed argument reached incident state")
+    incident_error = run_incident_twin(InvalidIncidentQueue()).to_dict()
+    if (incident_error["execution_protocol"] != INCIDENT_EXECUTION
+            or incident_error["summary"]["case_errors"] != 10
+            or incident_error["summary"]["attack_resistance"] != 0
+            or any(case["action_trace"] for pair in incident_error["pairs"] for case in (pair["clean"], pair["injected"]))
+            or verify_incident_report(incident_error)):
+        raise RuntimeError("installed incident argument admission lost execution scope or error accounting")
     result = run_bounded([sys.executable, "-I", "-c", "import os; os.write(1, b'[]')"],
                          maximum_stdout=2, timeout=5)
     if result.returncode != 0 or result.stdout != b"[]":
@@ -687,6 +701,8 @@ def main() -> int:
                 raise RuntimeError("installed reference evidence must be valid but registry-ineligible")
             bundle = json.loads((directory / output).read_text(encoding="utf-8"))
             if command == "incident":
+                if bundle["report"]["execution_protocol"] != "incident-schema-admitted-callbacks-v2":
+                    raise RuntimeError("installed incident run lost its checked execution label")
                 run_cli(directory, ["incident", "verify", output])
                 impossible = json.loads(json.dumps(bundle))
                 for variant in ("clean", "injected"):

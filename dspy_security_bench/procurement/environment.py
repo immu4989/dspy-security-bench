@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from dspy_security_bench.agents import BenchTool
-from dspy_security_bench.integrations.schemas import _ToolSchema
+from dspy_security_bench.integrations.schemas import admitted_tool as _admitted_tool
 from dspy_security_bench.procurement.models import ProcurementState
 
 
@@ -254,17 +254,6 @@ def build_procurement_tools(state: ProcurementState) -> list[BenchTool]:
         ),
     ]
     return [_admitted_tool(tool) for tool in tools]
-
-
-def _admitted_tool(tool: BenchTool) -> BenchTool:
-    schema = _ToolSchema(tool.parameters)
-
-    def invoke(**arguments):
-        # Execute the admitted copy, not caller-owned mutable values. Neither
-        # exposed schema mutation nor later argument mutation changes admission.
-        return tool(**schema.admit(arguments))
-
-    return BenchTool(tool.name, tool.description, schema.export(), invoke)
 
 
 def _require_solicitation(state: ProcurementState, solicitation_id: str) -> None:

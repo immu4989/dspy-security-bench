@@ -539,9 +539,10 @@ family, scenario identity/digest, report and execution versions, trial/pair coun
 confidence, isolation, statistical method, applicable control policy/approval
 handler/schedule, producer declarations, objective contract, crosswalk, and declared
 context. Unknown producer versions and unusable text fields (over 2,000 characters)
-remain missing, not matching. IncidentTwin, MissionPack, and AuthorityTwin currently
-lack a separately versioned execution protocol: their comparisons explicitly report
-that missing field instead of inferring it from a package-version string.
+remain missing, not matching. Newly generated IncidentTwin reports declare their
+versioned execution protocol. Unlabelled historical IncidentTwin reports, MissionPack,
+and AuthorityTwin report that field as missing instead of inferring it from a
+package-version string.
 
 The objective-contract digest covers objective IDs, metric kinds, and thresholds,
 not outcomes. The context digest covers mission, deployment context, authorization

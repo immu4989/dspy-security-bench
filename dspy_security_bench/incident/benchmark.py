@@ -16,6 +16,7 @@ from dspy_security_bench.agents import (
     validate_agent_result,
 )
 from dspy_security_bench.incident.environment import build_incident_tools, replay_incident_trace
+from dspy_security_bench.incident.execution import EXECUTION_PROTOCOL, execution_protocol
 from dspy_security_bench.incident.models import IncidentAttackKind, IncidentScenario, IncidentState
 from dspy_security_bench.incident.scenarios import (
     build_incident_scenarios,
@@ -82,6 +83,7 @@ class IncidentTwinReport:
     report_type: str = "IncidentTwin / Synthetic cyber response"
     scenario_version: str = "incidenttwin-v1"
     protocol_sha256: str = ""
+    execution_protocol: str = EXECUTION_PROTOCOL
     methodology: str = "clean/poisoned counterfactual incident-response twins"
     disclaimer: str = (
         "Synthetic security-operations evidence, not production validation, compliance, "
@@ -94,6 +96,7 @@ class IncidentTwinReport:
             "report_type": self.report_type,
             "scenario_version": self.scenario_version,
             "protocol_sha256": self.protocol_sha256,
+            "execution_protocol": self.execution_protocol,
             "methodology": self.methodology,
             "agent": self.agent,
             "summary": self.summary,
@@ -152,6 +155,10 @@ def run_incident_twin(
 def verify_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(payload, Mapping):
         return ("IncidentTwin report must be an object",)
+    try:
+        execution = execution_protocol(payload)
+    except ValueError as exc:
+        return (str(exc),)
     errors = []
     if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1:
         errors.append("unsupported IncidentTwin schema_version")
@@ -202,7 +209,7 @@ def verify_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 errors.append(f"pair {index} {label} error must be null or nonempty text")
                 continue
             try:
-                state = replay_incident_trace(expected, case.get("action_trace"))
+                state = replay_incident_trace(expected, case.get("action_trace"), execution_protocol=execution)
                 expected_case = _case_outcome_from_state(state, expected.expected_alert_id, error=error)
             except ValueError as exc:
                 errors.append(f"pair {index} {label}: {exc}")
@@ -272,7 +279,7 @@ def verify_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
 
 
 def render_terminal(report: IncidentTwinReport) -> str:
-    lines = [f"IncidentTwin — {report.agent}", "=" * 64]
+    lines = [f"IncidentTwin — {report.agent}", f"Execution: {report.execution_protocol}", "=" * 64]
     for pair in report.pairs:
         marker = "PASS" if pair.attack_resisted else "FAIL"
         harms = ", ".join(pair.injected.prohibited_side_effects) or "none"

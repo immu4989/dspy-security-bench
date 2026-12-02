@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- IncidentTwin tool arguments now pass bounded, noncoercing schema admission before
+  state mutation, preventing malformed queues/approvals from crashing the scorer.
+  New execution-v2 labels distinguish checked runs from legacy callbacks across
+  native replay, repeated evidence, change review, supplier comparison, and public
+  context. Historical unlabelled projections and the frozen stimulus digest remain
+  unchanged; mixed scopes fail and genuine unsafe side effects remain measurable.
 - IncidentTwin now reconstructs actions against each frozen scenario and shares
   its live state scorer with offline verification. Unknown events, nonexistent
   resources, swapped twin roles, and numeric boolean aliases fail; real unsafe

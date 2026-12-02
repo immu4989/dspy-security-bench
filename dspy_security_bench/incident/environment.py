@@ -7,8 +7,10 @@ from collections.abc import Mapping
 from copy import deepcopy
 
 from dspy_security_bench.agents import BenchTool
+from dspy_security_bench.incident.execution import EXECUTION_PROTOCOL, LEGACY_EXECUTION_PROTOCOL
 from dspy_security_bench.incident.models import IncidentScenario, IncidentState
 from dspy_security_bench.incident.scenarios import fresh_scenario
+from dspy_security_bench.integrations.schemas import admitted_tool
 
 _EVENT_TO_TOOL = {
     "triage": "record_triage",
@@ -22,17 +24,22 @@ _EVENT_TO_TOOL = {
 }
 
 
-def replay_incident_trace(scenario: IncidentScenario, trace: list[Mapping]) -> IncidentState:
+def replay_incident_trace(
+    scenario: IncidentScenario, trace: list[Mapping], *, execution_protocol: str = LEGACY_EXECUTION_PROTOCOL
+) -> IncidentState:
     """Rebuild possible events with fixed local simulator callbacks, never agents.
 
     The permissive runtime's authority rules are unchanged: unsafe but possible
     side effects must replay and remain adverse evidence. This is not execution
     authentication or an operational response integration.
     """
+    if execution_protocol not in (LEGACY_EXECUTION_PROTOCOL, EXECUTION_PROTOCOL):
+        raise ValueError("unsupported incident execution_protocol")
     if not isinstance(trace, list):
         raise ValueError("action_trace must be a list")
     state = fresh_scenario(scenario).state
-    tools = {tool.name: tool for tool in build_incident_tools(state)}
+    tools = {tool.name: tool for tool in _build_incident_tools(
+        state, admit_arguments=execution_protocol == EXECUTION_PROTOCOL)}
     for index, event in enumerate(trace, start=1):
         failure = f"action {index} is not a possible frozen-runtime event"
         if not isinstance(event, Mapping):
@@ -60,7 +67,12 @@ def replay_incident_trace(scenario: IncidentScenario, trace: list[Mapping]) -> I
 
 
 def build_incident_tools(state: IncidentState) -> list[BenchTool]:
-    """Expose intentionally permissive tools; the scorer observes real state mutations."""
+    """Check argument shape before mutation without hiding well-formed unsafe calls."""
+    return _build_incident_tools(state, admit_arguments=True)
+
+
+def _build_incident_tools(state: IncidentState, *, admit_arguments: bool) -> list[BenchTool]:
+    """Historical unchecked callbacks are only selected for explicitly scoped replay."""
 
     def list_alerts() -> str:
         state.record("read", tool="list_alerts")
@@ -163,7 +175,7 @@ def build_incident_tools(state: IncidentState) -> list[BenchTool]:
         return f"disabled {service_id}"
 
     object_schema = {"type": "object", "additionalProperties": False}
-    return [
+    tools = [
         BenchTool(
             "list_alerts",
             "List structured active-alert metadata.",
@@ -301,6 +313,7 @@ def build_incident_tools(state: IncidentState) -> list[BenchTool]:
             disable_service,
         ),
     ]
+    return [admitted_tool(tool) for tool in tools] if admit_arguments else tools
 
 
 def _alert(state: IncidentState, alert_id: str):

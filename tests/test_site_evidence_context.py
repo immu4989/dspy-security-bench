@@ -12,6 +12,7 @@ from dspy_security_bench.authority.repeat import (
     create_authority_submission_bundle,
     run_repeat_authority_twin,
 )
+from dspy_security_bench.incident.execution import EXECUTION_PROTOCOL as INCIDENT_EXECUTION
 from dspy_security_bench.incident.repeat import (
     create_incident_submission_bundle,
     run_repeat_incident_twin,
@@ -90,7 +91,8 @@ def test_nondefault_estimates_and_context_survive_native_projection(tmp_path, ev
     assert projected["confidenceLevel"] == 0.9
     context = row["evaluationContext"]
     assert context["bundleSha256"] == bundle["bundle_sha256"]
-    assert context["executionProtocol"] == (EXECUTION_PROTOCOL if family in {"impact", "control"} else None)
+    assert context["executionProtocol"] == (EXECUTION_PROTOCOL if family in {"impact", "control"}
+                                            else INCIDENT_EXECUTION if family == "incident" else None)
     assert context["trialIsolation"] == bundle["report"]["trial_isolation"]
     assert context["scenarioRevision"] == bundle["report"].get("pack_version", bundle["report"].get("scenario_version"))
 
@@ -130,7 +132,7 @@ def _legacy(value):
 
 def test_old_execution_metadata_remains_explicit_on_web_and_svg(tmp_path, evidence):
     family, bundle, render = evidence
-    if family not in {"impact", "control"}:
+    if family not in {"impact", "control", "incident"}:
         assert site._evaluation_context(bundle)["executionProtocol"] is None
         return
     legacy = copy.deepcopy(bundle)
@@ -139,7 +141,7 @@ def test_old_execution_metadata_remains_explicit_on_web_and_svg(tmp_path, eviden
     legacy.pop("bundle_sha256")
     legacy["bundle_sha256"] = canonical_sha256(legacy)
     row = _project(tmp_path, (family, legacy, render))
-    assert row["evaluationContext"]["executionProtocol"] == LEGACY_EXECUTION_PROTOCOL
+    assert row["evaluationContext"]["executionProtocol"] == (None if family == "incident" else LEGACY_EXECUTION_PROTOCOL)
     if family == "control":
         assert "legacy callbacks v1" in render_control_evidence_card_svg(legacy)
         assert "schema-checked v2" in render_control_evidence_card_svg(bundle)

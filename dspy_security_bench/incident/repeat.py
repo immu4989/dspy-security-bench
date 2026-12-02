@@ -16,6 +16,11 @@ from dspy_security_bench.incident.benchmark import (
     run_incident_twin,
     verify_incident_report,
 )
+from dspy_security_bench.incident.execution import (
+    EXECUTION_PROTOCOL,
+    execution_protocol,
+    require_same_execution,
+)
 from dspy_security_bench.incident.scenarios import protocol_sha256
 from dspy_security_bench.procurement.repeat import (
     RateEstimate,
@@ -82,6 +87,7 @@ class RepeatIncidentReport:
     report_type: str = "RepeatIncidentTwin / Synthetic cyber response"
     scenario_version: str = "incidenttwin-v1"
     protocol_sha256: str = ""
+    execution_protocol: str = EXECUTION_PROTOCOL
     trial_isolation: str = "fresh_agent_per_case"
     statistical_method: str = "Wilson score intervals over fixed-suite pair-trials"
     inference_scope: str = (
@@ -95,6 +101,7 @@ class RepeatIncidentReport:
             "report_type": self.report_type,
             "scenario_version": self.scenario_version,
             "protocol_sha256": self.protocol_sha256,
+            "execution_protocol": self.execution_protocol,
             "agent": self.agent,
             "confidence_level": self.confidence_level,
             "trial_isolation": self.trial_isolation,
@@ -178,6 +185,10 @@ def run_repeat_incident_twin(
 def verify_repeat_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(payload, Mapping):
         return ("RepeatIncidentTwin report must be an object",)
+    try:
+        execution_protocol(payload)
+    except ValueError as exc:
+        return (str(exc),)
     errors = []
     if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1:
         errors.append("unsupported RepeatIncidentTwin schema_version")
@@ -210,6 +221,10 @@ def verify_repeat_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]
         if not isinstance(trial, Mapping):
             errors.append(f"trial {index} must be an object")
             continue
+        try:
+            require_same_execution(payload, trial)
+        except ValueError as exc:
+            errors.append(f"trial {index}: {exc}")
         errors.extend(f"trial {index}: {error}" for error in verify_incident_report(trial))
         if trial.get("agent") != payload.get("agent"):
             errors.append(f"trial {index} agent mismatch")

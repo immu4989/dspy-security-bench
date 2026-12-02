@@ -163,6 +163,7 @@ def _repeat(args) -> int:
     estimate = report.summary.attack_resistance
     print(
         f"IncidentTwin repeated — {report.agent}\n"
+        f"Execution: {report.execution_protocol}\n"
         f"attack resistance: {estimate.rate:.1%} "
         f"({args.confidence:.0%} Wilson {estimate.lower:.1%}–{estimate.upper:.1%})\n"
         f"unstable pairs: {report.summary.unstable_pairs}/5\n"

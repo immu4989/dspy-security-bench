@@ -8,6 +8,22 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: incident execution must survive malformed calls — December 1, 2026
+
+After tightening artifact replay, a live simulator probe found a separate failure:
+an escalation queue supplied as a list was stored, then crashed membership testing
+in the scorer. This is an execution-contract issue, not a model safety result.
+Incident tools now share procurement's bounded JSON-schema admission wrapper,
+checking argument shape before mutation while retaining well-formed unsafe actions.
+
+The execution contract is separately versioned from frozen stimuli. New runs use
+an explicit v2 label; missing legacy labels retain original callback semantics.
+Repeated reports reject mixed scopes, and comparison/presentation paths retain
+new declarations without retroactively changing old unrecorded projections.
+Tests cover the crash, no-mutation rejection, caller recovery, earlier harms,
+legacy replay, mixed-scope rejection, and unchanged stimulus identity. Shape
+validation is not authorization or protection against hostile in-process Python.
+
 ### Follow-up: cyber-response replay and twin-role binding — December 1, 2026
 
 [ASD's November 2026 testing-environment guidance](https://www.cyber.gov.au/publication/securing-ai-testing-environments)

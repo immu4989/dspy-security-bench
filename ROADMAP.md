@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Checked IncidentTwin callbacks reject malformed values before simulator mutation;
+  explicit execution scopes preserve legacy replay and prevent cross-scope evidence
+  pooling or silent like-for-like comparisons. Procurement shares the same validator.
 - IncidentTwin review replays fixed synthetic tool effects, binds each clean/attacked
   slot to its expected scenario, and shares outcome logic with live execution.
   Invalid native trials cannot feed repeated-evidence aggregates or review bundles.

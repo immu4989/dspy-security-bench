@@ -226,7 +226,7 @@ def test_all_supported_evidence_families_report_known_and_unknown_scope(tmp_path
     _, result = _compare(tmp_path, bundle, bundle)
     scope = result["comparability"]
     assert scope["deployment_comparability"] == "not_established"
-    if family == "control":
+    if family in {"control", "incident"}:
         assert scope["status"] == "recorded_conditions_match"
     else:
         assert scope["status"] == "recorded_conditions_incomplete"
@@ -240,7 +240,7 @@ def test_cross_family_scores_are_not_presented_as_matching_conditions(tmp_path, 
     assert result["comparability"]["status"] == "recorded_conditions_differ"
     check = result["comparability"]["checks"][0]
     assert "evidence_kind" in check["differing_fields"]
-    assert "execution_protocol" in check["missing_fields"]
+    assert "execution_protocol" in check["differing_fields"]
 
 
 def test_different_missionpack_digests_remain_distinct(tmp_path, family_bundles):

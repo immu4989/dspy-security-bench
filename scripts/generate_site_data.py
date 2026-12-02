@@ -14,6 +14,7 @@ import importlib
 import json
 from pathlib import Path
 
+from dspy_security_bench.incident.execution import recorded_execution_protocol as incident_execution
 from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.registry_metadata import (
@@ -792,7 +793,8 @@ def _evaluation_context(bundle: dict) -> dict:
         "scenario": report.get("scenario_version", report.get("pack_id")),
         "scenarioRevision": report.get("pack_version", report.get("scenario_version")),
         "scenarioSha256": report.get("protocol_sha256", report.get("pack_sha256")),
-        "executionProtocol": execution_protocol(report) if procurement else None,
+        "executionProtocol": (execution_protocol(report) if procurement else incident_execution(report)
+                              if report.get("report_type") == "RepeatIncidentTwin / Synthetic cyber response" else None),
         "trialIsolation": report.get("trial_isolation"),
         "statisticalMethod": report.get("statistical_method"),
         "conditionSchedule": report.get("condition_schedule"),

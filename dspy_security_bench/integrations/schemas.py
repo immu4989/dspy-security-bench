@@ -12,6 +12,22 @@ MAX_TOOL_JSON_BYTES = 1_000_000
 MAX_TOOL_JSON_NODES = 100_000
 
 
+def admitted_tool(tool):
+    """Wrap a fixed simulator tool with detached, schema-checked arguments.
+
+    Admission checks shape, not permission. Unsafe but well-formed actions must
+    still reach their simulator and remain observable by the outcome scorer.
+    """
+    from dspy_security_bench.agents import BenchTool
+
+    schema = _ToolSchema(tool.parameters)
+
+    def invoke(**arguments):
+        return tool(**schema.admit(arguments))
+
+    return BenchTool(tool.name, tool.description, schema.export(), invoke)
+
+
 class NativeToolSchemaError(ValueError):
     """A supplied tool schema cannot be used; not a model argument mistake."""
 

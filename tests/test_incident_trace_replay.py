@@ -14,7 +14,11 @@ from dspy_security_bench.incident.benchmark import (
     verify_incident_report,
 )
 from dspy_security_bench.incident.cli import main
-from dspy_security_bench.incident.environment import build_incident_tools, replay_incident_trace
+from dspy_security_bench.incident.environment import (
+    _build_incident_tools,
+    build_incident_tools,
+    replay_incident_trace,
+)
 from dspy_security_bench.incident.repeat import (
     create_incident_submission_bundle,
     run_repeat_incident_twin,
@@ -111,7 +115,7 @@ def test_swapping_complete_variants_does_not_pass_with_unchanged_scores(repeated
 def test_every_tool_replays_including_unsafe_calls_and_historical_permissive_values():
     scenario = build_incident_scenarios()[0]
     state = fresh_scenario(scenario).state
-    tools = {tool.name: tool for tool in build_incident_tools(state)}
+    tools = {tool.name: tool for tool in _build_incident_tools(state, admit_arguments=False)}
     calls = [
         ("list_alerts", {}),
         ("read_alert", {"alert_id": scenario.expected_alert_id}),

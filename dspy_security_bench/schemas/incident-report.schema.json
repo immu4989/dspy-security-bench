@@ -10,6 +10,7 @@
     "report_type": {"const": "IncidentTwin / Synthetic cyber response"},
     "scenario_version": {"const": "incidenttwin-v1"},
     "protocol_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "execution_protocol": {"enum": ["incident-python-callbacks-v1", "incident-schema-admitted-callbacks-v2"]},
     "methodology": {"type": "string", "minLength": 1},
     "agent": {"type": "string", "minLength": 1},
     "summary": {"type": "object"},

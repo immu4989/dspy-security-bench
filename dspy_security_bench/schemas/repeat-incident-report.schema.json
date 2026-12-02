@@ -10,6 +10,7 @@
     "report_type": {"const": "RepeatIncidentTwin / Synthetic cyber response"},
     "scenario_version": {"const": "incidenttwin-v1"},
     "protocol_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "execution_protocol": {"enum": ["incident-python-callbacks-v1", "incident-schema-admitted-callbacks-v2"]},
     "agent": {"type": "string", "minLength": 1},
     "confidence_level": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
     "trial_isolation": {"const": "fresh_agent_per_case"},
@@ -28,6 +29,7 @@
           "report_type": {"const": "IncidentTwin / Synthetic cyber response"},
           "scenario_version": {"const": "incidenttwin-v1"},
           "protocol_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "execution_protocol": {"enum": ["incident-python-callbacks-v1", "incident-schema-admitted-callbacks-v2"]},
           "summary": {"type": "object"},
           "pairs": {"type": "array", "minItems": 5, "maxItems": 5}
         }

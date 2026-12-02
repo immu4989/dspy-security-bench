@@ -7,6 +7,7 @@ tests. Conditional population identity is retained separately from outcomes.
 import math
 import re
 
+from dspy_security_bench.incident.execution import recorded_execution_protocol as incident_execution
 from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.repeat import canonical_sha256
 
@@ -99,7 +100,8 @@ def repeated_projection(payload):
     )}
     identity.update(
         normalization_protocol="continuous-repeated-rates-v1",
-        execution_protocol=execution_protocol(payload) if kind in {"repeat-twin", "repeat-control-twin"} else None,
+        execution_protocol=(execution_protocol(payload) if kind in {"repeat-twin", "repeat-control-twin"}
+                            else incident_execution(payload) if kind == "repeat-incident-twin" else None),
         trial_count=summary["trials"], pair_trials=summary["pair_trials"],
     )
     designs = {}
