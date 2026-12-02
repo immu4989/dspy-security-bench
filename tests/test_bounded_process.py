@@ -193,8 +193,22 @@ def test_invalid_stdin_never_starts_a_worker(input_data, budget, monkeypatch):
     assert "PRIVATE" not in str(caught.value)
 
 
-def test_stdin_exchange_inside_an_existing_event_loop():
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+@pytest.mark.parametrize("overflow", [False, True], ids=["exact-limit", "one-byte-over"])
+def test_stdin_exchange_inside_an_existing_event_loop(newline, overflow):
+    # Binary writes make the fixture's bytes independent of platform text-mode
+    # newline translation. The collector must count both CRLF bytes, not normalize.
+    expected = b"200000" + newline
+    code = ("import sys; data=sys.stdin.buffer.read(); "
+            f"sys.stdout.buffer.write(str(len(data)).encode('ascii') + {newline!r})")
+
     async def invoke():
-        return run_bounded([sys.executable, "-c", "import sys; print(len(sys.stdin.buffer.read()))"],
-                           input_bytes=b"x" * 200_000, maximum_stdout=7, timeout=5)
-    assert asyncio.run(invoke()).stdout == b"200000\n"
+        return run_bounded([sys.executable, "-c", code], input_bytes=b"x" * 200_000,
+                           maximum_stdout=len(expected) - int(overflow), timeout=5)
+
+    if overflow:
+        with pytest.raises(BoundedProcessError, match="stdout exceeded its byte limit"):
+            asyncio.run(invoke())
+    else:
+        result = asyncio.run(invoke())
+        assert result.returncode == 0 and result.stdout == expected

@@ -10,6 +10,9 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Corrected the Windows async exchange test fixture to emit explicit binary LF
+  and CRLF output, checking exact limits and one-byte overflow on both. Production
+  byte limits remain unchanged; text-mode newline translation caused the CI failure.
 - AgentGraphTwin v1/v2 reject type-aliased claims and malformed evidence without
   crashing; temporal review requires every frozen pair exactly once and valid
   success/error shapes. Both saved-report commands use bounded strict JSON intake,
