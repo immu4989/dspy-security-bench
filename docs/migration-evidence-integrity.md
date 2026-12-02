@@ -6,6 +6,16 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Causal runtime capture v2:** structural callbacks now retain recovered extraction
+failures with fixed diagnostics, and exports refuse unfinished observed spans or
+uncaptured bindings. IDs accept only text/UUID values; integer timestamps no longer
+coerce booleans/floats/strings, and SDK RFC3339 timestamps preserve nanoseconds.
+The raw instrumentation scope declares version 2; the frozen CausalProof verifier
+ignores scope and does not enforce cross-version comparison isolation. Recreate
+failed captures rather than removing failed events. Application errors still close
+structural spans; this does not assert successful security events. See the
+[capture boundary and limits](causalproof-runtime-integrations.md#capture-admission-on-main-after-v0190).
+
 **Runtime artifact exports:** TraceProof and CausalProof runtime writers now
 stage bounded bytes in unique private directories, reject aliased/nonregular
 destinations, and attempt rollback of a partially installed pair. Failed rollback

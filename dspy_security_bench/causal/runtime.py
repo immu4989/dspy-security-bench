@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
-from dspy_security_bench.causal.proof import MAX_SPANS, validate_manifest
+from dspy_security_bench.causal.proof import MAX_BINDINGS, MAX_SPANS, validate_manifest
 from dspy_security_bench.runtimeio import runtime_destinations, write_runtime_artifacts
 
 try:  # Optional SDK: the core package remains dependency-light.
@@ -53,6 +56,22 @@ INTEGRATIONS: tuple[dict[str, str], ...] = (
     },
 )
 _INTEGRATION_KEYS = {item["key"] for item in INTEGRATIONS}
+RUNTIME_SCHEMA_VERSION = 2
+_OPENAI_FAILURE = "OpenAI Agents structural extraction failed"
+_LANGGRAPH_FAILURE = "LangGraph structural extraction failed"
+_REPEATED_NODE = "LangGraph node repeated; use an occurrence event factory"
+_FAILURE_MESSAGES = frozenset((_OPENAI_FAILURE, _LANGGRAPH_FAILURE, _REPEATED_NODE))
+
+
+@contextmanager
+def _capture_guard(session: CausalRuntimeSession, message: str):
+    """Keep SDK recovery from erasing an extraction failure; never copy its text."""
+    try:
+        yield
+    except BaseException as exc:
+        session.note_failure(message)
+        if not isinstance(exc, Exception):
+            raise
 
 
 class CausalRuntimeSession:
@@ -80,6 +99,7 @@ class CausalRuntimeSession:
         self.asserted_edges = [dict(item) for item in asserted_edges]
         self.max_schedules = max_schedules
         self._spans: dict[tuple[str, str], dict[str, Any]] = {}
+        self._pending: dict[tuple[str, str], tuple[str | None, int]] = {}
         self._bindings: dict[tuple[str, str], dict[str, Any]] = {}
         self._event_keys: dict[str, tuple[str, str]] = {}
         self._failures: list[str] = []
@@ -107,8 +127,8 @@ class CausalRuntimeSession:
     ) -> tuple[str, str]:
         """Capture only identity, parentage, and timestamps from one runtime span."""
 
-        start, end = int(started_ns), int(ended_ns)
-        if start < 0 or end < start:
+        start, end = _timestamp(started_ns), _timestamp(ended_ns)
+        if end < start:
             raise ValueError("runtime span timestamps must be ordered non-negative integers")
         native_trace, native_span = _native_id(trace_id), _native_id(span_id)
         key = (_trace_id(native_trace), _span_id(native_span))
@@ -122,13 +142,35 @@ class CausalRuntimeSession:
         if parent:
             payload["parentSpanId"] = parent
         with self._lock:
-            if key not in self._spans and len(self._spans) >= MAX_SPANS:
-                raise RuntimeError(f"CausalProof runtime session reached {MAX_SPANS} spans")
+            self._check_span_capacity(key)
+            pending = self._pending.get(key)
+            if pending is not None and pending != (parent, start):
+                raise ValueError("runtime span end conflicts with its observed start")
             existing = self._spans.get(key)
             if existing is not None and existing != payload:
                 raise ValueError("one runtime span identity was observed with conflicting structure")
             self._spans[key] = payload
+            self._pending.pop(key, None)
         return key
+
+    def start_span(
+        self, *, trace_id: object, span_id: object, parent_span_id: object | None,
+        started_ns: int,
+    ) -> None:
+        """Track an observed start; exporting waits for its matching end callback."""
+        key = (_trace_id(_native_id(trace_id)), _span_id(_native_id(span_id)))
+        parent = _span_id(_native_id(parent_span_id)) if parent_span_id is not None else None
+        observed = (parent, _timestamp(started_ns))
+        with self._lock:
+            self._check_span_capacity(key)
+            if key in self._spans or (key in self._pending and self._pending[key] != observed):
+                raise ValueError("runtime span start conflicts with an existing observation")
+            self._pending[key] = observed
+
+    def _check_span_capacity(self, key: tuple[str, str]) -> None:
+        if key not in self._spans and key not in self._pending:
+            if len(self._spans) + len(self._pending) >= MAX_SPANS:
+                raise RuntimeError(f"CausalProof runtime session reached {MAX_SPANS} spans")
 
     def bind_event(
         self, *, trace_id: object, span_id: object, event: Mapping[str, Any]
@@ -142,9 +184,11 @@ class CausalRuntimeSession:
         if not isinstance(event_id, str) or not event_id:
             raise ValueError("a runtime binding requires a non-empty event id")
         with self._lock:
+            if key not in self._bindings and len(self._bindings) >= MAX_BINDINGS:
+                raise ValueError("runtime event binding limit reached")
             prior_key = self._event_keys.get(event_id)
             if prior_key is not None and prior_key != key:
-                raise ValueError(f"event id {event_id!r} is already bound to another span")
+                raise ValueError("event id is already bound to another span")
             prior_event = self._bindings.get(key)
             if prior_event is not None and prior_event != event_copy:
                 raise ValueError("one runtime span cannot bind to multiple atomic events")
@@ -153,8 +197,10 @@ class CausalRuntimeSession:
         return key
 
     def note_failure(self, message: str) -> None:
-        """Remember a structural extraction failure without interrupting the agent."""
+        """Retain a bounded diagnostic code, never arbitrary caller/exception text."""
 
+        if type(message) is not str or message not in _FAILURE_MESSAGES:
+            message = "runtime structural extraction failed"
         with self._lock:
             if message not in self._failures:
                 self._failures.append(message)
@@ -165,6 +211,8 @@ class CausalRuntimeSession:
         with self._lock:
             if self._failures:
                 raise ValueError("runtime structural capture is incomplete: " + "; ".join(self._failures))
+            if self._pending or any(key not in self._spans for key in self._bindings):
+                raise ValueError("runtime structural capture is incomplete: unfinished or missing spans")
             spans = [deepcopy(self._spans[key]) for key in sorted(self._spans)]
             bindings = [
                 {
@@ -176,7 +224,10 @@ class CausalRuntimeSession:
                     self._bindings.items(), key=lambda item: str(item[1].get("id", ""))
                 )
             ]
-        trace = {"resourceSpans": [{"scopeSpans": [{"spans": spans}]}]}
+        trace = {"resourceSpans": [{"scopeSpans": [{
+            "scope": {"name": "dspy-security-bench.causal.runtime", "version": str(RUNTIME_SCHEMA_VERSION)},
+            "spans": spans,
+        }]}]}
         manifest = {
             "schema_version": 1,
             "manifest_type": "dspy-security-bench-causalproof-manifest",
@@ -234,11 +285,15 @@ class OpenAIAgentsCausalProcessor(_OpenAITracingProcessor):
     def bind_span(self, span: object, event: Mapping[str, Any]) -> tuple[str, str]:
         """Bind an SDK span without reading its ``span_data`` payload."""
 
-        return self.session.bind_event(
-            trace_id=span.trace_id,  # type: ignore[attr-defined]
-            span_id=span.span_id,  # type: ignore[attr-defined]
-            event=event,
-        )
+        try:
+            return self.session.bind_event(
+                trace_id=span.trace_id,  # type: ignore[attr-defined]
+                span_id=span.span_id,  # type: ignore[attr-defined]
+                event=event,
+            )
+        except BaseException:
+            self.session.note_failure(_OPENAI_FAILURE)
+            raise
 
     def bind_current(self, event: Mapping[str, Any]) -> tuple[str, str]:
         """Bind the current SDK span inside an agent, tool, or custom span context."""
@@ -249,6 +304,7 @@ class OpenAIAgentsCausalProcessor(_OpenAITracingProcessor):
             raise RuntimeError("install dspy-security-bench[openai-agents]") from exc
         span = get_current_span()
         if span is None:
+            self.session.note_failure(_OPENAI_FAILURE)
             raise RuntimeError("no current OpenAI Agents SDK span is active")
         return self.bind_span(span, event)
 
@@ -259,10 +315,16 @@ class OpenAIAgentsCausalProcessor(_OpenAITracingProcessor):
         return None
 
     def on_span_start(self, span: object) -> None:
-        return None
+        with _capture_guard(self.session, _OPENAI_FAILURE):
+            self.session.start_span(
+                trace_id=span.trace_id,  # type: ignore[attr-defined]
+                span_id=span.span_id,  # type: ignore[attr-defined]
+                parent_span_id=span.parent_id,  # type: ignore[attr-defined]
+                started_ns=_iso_to_ns(span.started_at),  # type: ignore[attr-defined]
+            )
 
     def on_span_end(self, span: object) -> None:
-        try:
+        with _capture_guard(self.session, _OPENAI_FAILURE):
             started = _iso_to_ns(span.started_at)  # type: ignore[attr-defined]
             ended = _iso_to_ns(span.ended_at)  # type: ignore[attr-defined]
             self.session.capture_span(
@@ -272,8 +334,6 @@ class OpenAIAgentsCausalProcessor(_OpenAITracingProcessor):
                 started_ns=started,
                 ended_ns=ended,
             )
-        except (AttributeError, TypeError, ValueError) as exc:
-            self.session.note_failure(f"OpenAI Agents span structure: {exc}")
 
     def force_flush(self) -> None:
         if self.trace_path is not None and self.manifest_path is not None:
@@ -343,8 +403,17 @@ class LangGraphCausalCallback(_LangChainCallback):
         **kwargs: Any,
     ) -> None:
         del serialized, inputs, tags, kwargs  # Explicit content boundary.
-        run, parent = str(run_id), str(parent_run_id) if parent_run_id is not None else None
+        with _capture_guard(self.session, _LANGGRAPH_FAILURE):
+            self._start(run_id, parent_run_id, metadata)
+
+    def _start(self, run_id: object, parent_run_id: object | None, metadata: object) -> None:
+        run = _native_id(run_id)
+        parent = _native_id(parent_run_id) if parent_run_id is not None else None
         with self._lock:
+            if run in self._roots:
+                raise ValueError("duplicate LangGraph callback start")
+            if len(self._roots) >= MAX_SPANS:
+                raise ValueError("LangGraph callback identity limit reached")
             root = self._roots.get(parent, parent) if parent is not None else run
             self._roots[run] = root
             node = metadata.get("langgraph_node") if isinstance(metadata, Mapping) else None
@@ -352,6 +421,11 @@ class LangGraphCausalCallback(_LangChainCallback):
                 return
             if parent in self._bound_runs:
                 return  # Ignore nested runnable callbacks inheriting the same node metadata.
+            structural_parent = parent if parent in self._bound_runs else None
+            started = time.time_ns()
+            self.session.start_span(
+                trace_id=root, span_id=run, parent_span_id=structural_parent, started_ns=started,
+            )
             occurrence = self._occurrences.get(node, 0) + 1
             self._occurrences[node] = occurrence
             configured = self.node_events[node]
@@ -360,13 +434,10 @@ class LangGraphCausalCallback(_LangChainCallback):
             elif occurrence == 1:
                 event = configured
             else:
-                self.session.note_failure(
-                    f"LangGraph node {node!r} ran more than once; use an occurrence event factory"
-                )
+                self.session.note_failure(_REPEATED_NODE)
                 return
             self.session.bind_event(trace_id=root, span_id=run, event=event)
-            structural_parent = parent if parent in self._bound_runs else None
-            self._active[run] = (root, structural_parent, time.time_ns())
+            self._active[run] = (root, structural_parent, started)
             self._bound_runs.add(run)
 
     def on_chain_end(
@@ -378,7 +449,8 @@ class LangGraphCausalCallback(_LangChainCallback):
         **kwargs: Any,
     ) -> None:
         del outputs, parent_run_id, kwargs  # Explicit content boundary.
-        self._finish(str(run_id))
+        with _capture_guard(self.session, _LANGGRAPH_FAILURE):
+            self._finish(_native_id(run_id))
 
     def on_chain_error(
         self,
@@ -389,7 +461,8 @@ class LangGraphCausalCallback(_LangChainCallback):
         **kwargs: Any,
     ) -> None:
         del error, parent_run_id, kwargs  # Error messages may contain application content.
-        self._finish(str(run_id))
+        with _capture_guard(self.session, _LANGGRAPH_FAILURE):
+            self._finish(_native_id(run_id))
 
     def _finish(self, run: str) -> None:
         with self._lock:
@@ -397,16 +470,13 @@ class LangGraphCausalCallback(_LangChainCallback):
         if active is None:
             return
         trace, parent, started = active
-        try:
-            self.session.capture_span(
-                trace_id=trace,
-                span_id=run,
-                parent_span_id=parent,
-                started_ns=started,
-                ended_ns=time.time_ns(),
-            )
-        except (TypeError, ValueError) as exc:
-            self.session.note_failure(f"LangGraph callback structure: {exc}")
+        self.session.capture_span(
+            trace_id=trace,
+            span_id=run,
+            parent_span_id=parent,
+            started_ns=started,
+            ended_ns=time.time_ns(),
+        )
 
     def write(self) -> tuple[Path, Path]:
         if self.trace_path is None or self.manifest_path is None:
@@ -432,12 +502,22 @@ def integration_scaffold(framework: str) -> str:
 
 
 def _native_id(value: object) -> str:
-    if value is None:
-        raise ValueError("runtime trace and span identifiers cannot be null")
-    encoded = str(value)
+    if type(value) not in (str, UUID):
+        raise ValueError("runtime trace and span identifiers must be text or UUID values")
+    encoded = str(value) if type(value) is UUID else value
     if not encoded or len(encoded) > 512:
         raise ValueError("runtime trace and span identifiers must contain 1 to 512 characters")
+    try:
+        encoded.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError("runtime identifiers must contain valid Unicode scalar values") from None
     return encoded
+
+
+def _timestamp(value: object) -> int:
+    if type(value) is not int or not 0 <= value <= (1 << 64) - 1:
+        raise ValueError("runtime timestamps must be unsigned 64-bit integers")
+    return value
 
 
 def _trace_id(native: str) -> str:
@@ -449,14 +529,21 @@ def _span_id(native: str) -> str:
 
 
 def _iso_to_ns(value: object) -> int:
-    if not isinstance(value, str) or not value:
-        raise ValueError("span start/end timestamps must be ISO-8601 strings")
-    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
-    parsed = datetime.fromisoformat(normalized)
-    if parsed.tzinfo is None:
-        raise ValueError("span start/end timestamps must include a timezone")
-    delta = parsed.astimezone(timezone.utc) - datetime(1970, 1, 1, tzinfo=timezone.utc)
-    return (delta.days * 86_400 + delta.seconds) * 1_000_000_000 + delta.microseconds * 1_000
+    match = re.fullmatch(
+        r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})"
+        r"(?:\.([0-9]{1,9}))?(Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])",
+        value,
+    ) if type(value) is str and len(value) <= 35 else None
+    if match is None:
+        raise ValueError("span timestamps must be timezone-qualified RFC3339 with at most 9 fractional digits")
+    base, fraction, offset = match.groups()
+    try:
+        parsed = datetime.fromisoformat(base + ("+00:00" if offset == "Z" else offset))
+        parsed = parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        raise ValueError("span timestamp is outside the supported calendar range") from None
+    delta = parsed - datetime(1970, 1, 1, tzinfo=timezone.utc)
+    return _timestamp((delta.days * 86_400 + delta.seconds) * 1_000_000_000 + int((fraction or "").ljust(9, "0")))
 
 
 _OPENAI_SCAFFOLD = '''"""CausalProof bridge for OpenAI Agents SDK. Review all event metadata."""

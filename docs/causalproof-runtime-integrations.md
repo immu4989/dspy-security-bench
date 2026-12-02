@@ -75,6 +75,47 @@ writes on one session are rejected. See the shared
 [recovery contract and exception fields](traceproof-runtime-kit.md#recoverable-runtime-exports).
 These changes are not in the published v0.19.0 wheel; use a reviewed source revision.
 
+### Capture admission on main after v0.19.0
+
+New captures declare instrumentation scope `dspy-security-bench.causal.runtime`,
+version `2`. The frozen CausalProof v1 protocol, event semantics, and historical
+identifier pseudonyms are unchanged. CausalProof ignores instrumentation scope:
+this label documents the producer, **not** an enforced comparison boundary or
+proof of complete instrumentation. Retain original captures; do not relabel them.
+
+- Identifiers must be nonempty UTF-8-compatible strings (at most 512 characters)
+  or UUID values. Arbitrary objects are never stringified. Direct timestamps are
+  exact unsigned 64-bit integers, not booleans, floats, or numeric strings.
+- SDK timestamps must be timezone-qualified RFC3339 with at most nine fractional
+  digits; nanoseconds are preserved without floating-point conversion. Invalid
+  dates, offset fields, leap-second notation, and out-of-range values are rejected.
+- SDK extraction, metadata-access, event-factory, and binding failures are retained
+  using fixed diagnostics even if the application/framework recovers. Ordinary
+  callback failures do not interrupt the application; interrupts are retained and
+  reraised. Explicit `bind_span` failures still raise to their caller. Raw exception
+  messages and node names are not copied into retained diagnostics. `note_failure`
+  maps arbitrary owner messages to a generic failure rather than retaining text.
+- Export refuses unfinished observed starts and bindings without captured spans.
+  A matching end can finish an otherwise healthy session; extraction failures are
+  sticky and require a fresh session/rerun, not deletion of the failed observation.
+  OpenAI end-only callbacks remain supported, without claiming that unseen starts
+  or omitted callbacks can be detected. Trace-level callbacks are not completion
+  attestations. LangGraph tracks selected nodes; unselected roots need not finish
+  for this bounded structural projection to be built.
+- Completed plus pending spans are capped at 10,000; bindings at 12. LangGraph
+  retains at most 10,000 callback identities per callback instance, including
+  unselected nodes, so use a fresh session/callback for each bounded capture.
+  These count limits are not a global memory, execution-time, or application
+  metadata size guarantee. Operator-supplied event data remains owner-reviewed.
+
+Call `build`/`write` only after the relevant callbacks have completed and while
+capture is quiescent. A snapshot cannot predict later starts or omitted events.
+Application errors are **not** extraction failures: `on_chain_error` closes an
+observed selected span without reading error content. Preserving its binding
+does not prove a successful authorization or effect. The operator must bind an
+event only where its asserted security semantics genuinely occurred; neither
+an SDK status nor a `ready` structural report establishes that truth.
+
 ## OpenAI Agents SDK
 
 The SDK's public tracing processor receives trace/span lifecycle callbacks.

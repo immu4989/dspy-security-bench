@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- CausalProof runtime capture v2 retains recovered SDK extraction/binding failures
+  without private exception text and refuses unfinished observed spans or missing
+  bound spans. Noncoercing IDs/timestamps, exact RFC3339 nanoseconds, bounded callback
+  bookkeeping, native sync/async tests, and installed-wheel checks strengthen the
+  capture boundary without treating application errors as successful events or
+  changing the frozen CausalProof protocol.
 - Runtime trace/manifest exports use unique private staging, bounded prior-byte
   recovery, destination alias checks, and explicit incomplete-recovery details.
   Failed paired publication attempts rollback; output is exact UTF-8/LF and

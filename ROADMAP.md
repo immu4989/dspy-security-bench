@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Structural CausalProof capture retains SDK-recovered extraction failures,
+  preserves timestamp precision, and blocks export of unfinished observed spans.
+  Native offline sync/async tests separate capture failures from application
+  failures without claiming full instrumentation or truthful event bindings.
 - Runtime evidence export preserves unrelated sibling files, stages complete
   trace/manifest sets, and exposes bounded rollback/recovery after partial writes.
   Explicit configuration checks and private recovery maps support operator-owned

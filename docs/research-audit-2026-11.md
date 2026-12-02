@@ -8,6 +8,27 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: structural telemetry failures survive SDK recovery — December 1, 2026
+
+The [OpenAI tracing processor interface](https://openai.github.io/openai-agents-python/ref/tracing/processor_interface/)
+provides start/end notifications and calls for graceful failure handling.
+[LangChain's callback interface](https://reference.langchain.com/python/langchain-core/callbacks/base/BaseCallbackHandler)
+exposes independent callback error behavior. Local reproduction found that our
+LangGraph binding-factory errors could disappear from the retained session while
+the application continued. OpenAI timestamp parse errors copied their input into
+diagnostics; direct timestamp conversion accepted booleans and truncated floats.
+
+Capture v2 retains fixed failure codes, checks identifier/timestamp admission,
+preserves nanosecond precision, bounds callback bookkeeping, and refuses exports
+with unfinished observed spans or unmatched bindings. Native offline synchronous
+and asynchronous LangGraph tests distinguish recovered capture failures from
+application errors, whose structural spans remain observable. Native OpenAI
+contexts test export refusal before span completion. Installed-wheel checks cover
+the same core admission boundary without optional SDKs. These checks do not prove
+complete telemetry, authentic production actions, or the truth of operator-owned
+event bindings. Instrumentation scope v2 is informational; frozen CausalProof
+protocol semantics and historical pseudonyms remain unchanged.
+
 ### Follow-up: recoverable evidence publication — December 1, 2026
 
 [Python's temporary-file guidance](https://docs.python.org/3/library/tempfile.html)

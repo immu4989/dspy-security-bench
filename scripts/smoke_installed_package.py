@@ -494,6 +494,49 @@ if sys.argv[1:] == ["--version"]:
         raise RuntimeError("installed runtime writer accepted aliased destinations")
     if tuple(path.read_bytes() for path in runtime_pair) != retained_runtime:
         raise RuntimeError("installed runtime writer changed a rejected artifact set")
+    from dspy_security_bench.causal.runtime import CausalRuntimeSession, LangGraphCausalCallback
+    causal_session = CausalRuntimeSession(scenario_id="installed-capture", title="Synthetic capture",
+                                        description="Offline fixture", invariants=["identity_binding"])
+    for number in range(2):
+        identity = str(number)
+        causal_session.capture_span(trace_id="trace", span_id=identity, parent_span_id=None,
+                                    started_ns=number * 2, ended_ns=number * 2 + 1)
+        causal_session.bind_event(trace_id="trace", span_id=identity, event={
+            "id": "grant-" + identity, "kind": "grant", "actor": "identity",
+            "authority_id": "authority-" + identity, "subject": "agent", "resource": "record",
+            "scopes": ["read"], "audience": "tool",
+        })
+    structural, _ = causal_session.build()
+    if structural["resourceSpans"][0]["scopeSpans"][0]["scope"]["version"] != "2":
+        raise RuntimeError("installed structural runtime capture scope is missing")
+    try:
+        causal_session.capture_span(trace_id="trace", span_id="bad", parent_span_id=None,
+                                    started_ns=1.9, ended_ns=True)
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("installed structural runtime silently coerced timestamps")
+    causal_session.start_span(trace_id="trace", span_id="pending", parent_span_id=None, started_ns=5)
+    try:
+        causal_session.build()
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("installed structural runtime exported an unfinished span")
+    causal_session.capture_span(trace_id="trace", span_id="pending", parent_span_id=None,
+                                started_ns=5, ended_ns=6)
+    causal_session.build()
+    def failed_binding(node, occurrence):
+        raise RuntimeError("PRIVATE BINDING EXCEPTION")
+    causal_callback = LangGraphCausalCallback(causal_session, node_events={"selected": failed_binding})
+    causal_callback.on_chain_start(None, {}, run_id="selected", metadata={"langgraph_node": "selected"})
+    try:
+        causal_session.build()
+    except ValueError as error:
+        if "PRIVATE" in str(error) or "LangGraph structural extraction failed" not in str(error):
+            raise RuntimeError("installed structural runtime lost its private failure diagnostic") from None
+    else:
+        raise RuntimeError("installed structural runtime lost a recovered callback failure")
     traced_effects = []
     class RecoveringTracedAgent:
         name = "synthetic-trace-recovery"

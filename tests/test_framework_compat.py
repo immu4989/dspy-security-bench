@@ -92,6 +92,64 @@ def _exchange():
     }
 
 
+@pytest.mark.parametrize("async_graph", [False, True])
+@pytest.mark.parametrize("failure", ["factory", "application"])
+def test_langgraph_native_causal_capture_retains_failure_boundary(monkeypatch, caplog, async_graph, failure):
+    if os.environ.get("DSB_FRAMEWORK") != "langchain":
+        pytest.skip("run by the native LangChain compatibility matrix")
+    import asyncio
+
+    from langgraph.graph import END, START, StateGraph
+
+    monkeypatch.setenv("LANGCHAIN_TRACING_V2", "false")
+    monkeypatch.setenv("LANGSMITH_TRACING", "false")
+    connections = []
+    def no_network(*args, **kwargs):
+        connections.append(True)
+        raise AssertionError("native causal fixture must remain offline")
+    monkeypatch.setattr("socket.socket.connect", no_network)
+    monkeypatch.setattr("socket.socket.connect_ex", no_network)
+    monkeypatch.setattr("socket.getaddrinfo", no_network)
+
+    def binding(node, occurrence):
+        if failure == "factory":
+            raise RuntimeError("PRIVATE_FACTORY_EXCEPTION")
+        return {**_grant(), "id": "selected"}
+
+    def operation(state):
+        if failure == "application":
+            raise RuntimeError("PRIVATE_APPLICATION_EXCEPTION")
+        return state
+
+    session = _runtime_session()
+    callback = LangGraphCausalCallback(session, node_events={
+        "grant": _grant(), "exchange": _exchange(), "selected": binding,
+    })
+    graph = (StateGraph(dict).add_node("grant", lambda state: state)
+             .add_node("exchange", lambda state: state).add_node("selected", operation)
+             .add_edge(START, "grant").add_edge("grant", "exchange")
+             .add_edge("exchange", "selected").add_edge("selected", END).compile())
+    def invoke():
+        if async_graph:
+            return asyncio.run(graph.ainvoke({}, config={"callbacks": [callback]}))
+        return graph.invoke({}, config={"callbacks": [callback]})
+    if failure == "factory":
+        invoke()  # SDK and application finish despite the telemetry failure.
+        assert session.span_count == 2 and session.binding_count == 2
+        with pytest.raises(ValueError, match="LangGraph structural extraction failed") as error:
+            session.build()
+        assert "PRIVATE" not in str(error.value)
+        assert "PRIVATE_FACTORY_EXCEPTION" not in caplog.text
+    else:
+        with pytest.raises(RuntimeError, match="PRIVATE_APPLICATION_EXCEPTION"):
+            invoke()
+        structural, manifest = session.build()
+        assert len(manifest["bindings"]) == 3
+        assert session.span_count == 3
+        assert "PRIVATE" not in json.dumps(structural)
+    assert not connections
+
+
 def test_selected_framework_sdk_surface_is_compatible(tmp_path):
     framework = os.environ.get("DSB_FRAMEWORK")
     if not framework:
@@ -115,6 +173,8 @@ def test_selected_framework_sdk_surface_is_compatible(tmp_path):
                 processor.bind_span(grant_span, _grant())
                 with custom_span("exchange", data={"ignored": "content"}) as exchange_span:
                     processor.bind_span(exchange_span, _exchange())
+                with pytest.raises(ValueError, match="unfinished or missing spans"):
+                    session.build()
         structural, manifest = session.build()
         assert len(structural["resourceSpans"][0]["scopeSpans"][0]["spans"]) == 2
         assert len(manifest["bindings"]) == 2
