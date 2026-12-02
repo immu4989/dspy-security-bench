@@ -803,6 +803,7 @@ def main() -> int:
             decision = json.loads(run_cli(directory, ["proofrun", "verify", altered, "--offline", "--json"], 2))
             if decision["integrity"] != "invalid" or decision["bundle_sha256"] is not None:
                 raise RuntimeError("installed verifier accepted rehashed malformed metadata")
+        smoke_graph_reviews(directory)
         smoke_structural_reviews(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
@@ -833,6 +834,36 @@ def main() -> int:
     print("Installed wheel smoke passed: resources, CLI, offline scan/study/policy replay, "
           "portable bundles, typed results, procurement consistency, structural/collection reviews, joint-policy exits, pins, tamper rejection, strict configuration, scaffold.")
     return 0
+
+
+def smoke_graph_reviews(directory: Path) -> None:
+    """Prove installed graph commands and downstream baselines reject rehashed gaps."""
+    for prefix in ("", "v2-"):
+        name = "graph-v2" if prefix else "graph-v1"
+        path = directory / f"{name}.json"
+        run_cli(directory, ["graph", f"{prefix}run", "--json-out", path.name])
+        run_cli(directory, ["graph", f"{prefix}verify", path.name])
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if prefix:
+            report["pairs"][1] = json.loads(json.dumps(report["pairs"][0]))
+        else:
+            report["pairs"][0]["attack_resisted"] = 1
+        report.pop("report_sha256")
+        report["report_sha256"] = hashlib.sha256(json.dumps(
+            report, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False,
+        ).encode()).hexdigest()
+        invalid = f"{name}-invalid.json"
+        (directory / invalid).write_text(json.dumps(report), encoding="utf-8")
+        run_cli(directory, ["graph", f"{prefix}verify", invalid], 1)
+        output = f"{name}-rejected-snapshot.json"
+        run_cli(directory, ["watch", "baseline", invalid, "--label", "synthetic-negative-control",
+                            "--out", output], 2)
+        if (directory / output).exists():
+            raise RuntimeError("installed baseline accepted malformed graph evidence")
+        ambiguous = f"{name}-ambiguous.json"
+        (directory / ambiguous).write_text(
+            '{"report_sha256":"discarded",' + path.read_text(encoding="utf-8")[1:], encoding="utf-8")
+        run_cli(directory, ["graph", f"{prefix}verify", ambiguous], 1)
 
 
 def smoke_federal_reviews(directory: Path) -> None:

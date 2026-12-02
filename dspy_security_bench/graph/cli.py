@@ -8,6 +8,10 @@ import json
 import sys
 from pathlib import Path
 
+from dspy_security_bench.jsonio import read_json_object
+
+MAX_GRAPH_EVIDENCE_BYTES = 50_000_000
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dspy-security-bench graph")
@@ -61,9 +65,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "verify":
         try:
-            payload = json.loads(Path(args.path).read_text())
+            payload = read_json_object(Path(args.path), MAX_GRAPH_EVIDENCE_BYTES)
             errors = verify_graph_report(payload)
-        except (OSError, json.JSONDecodeError) as exc:
+        except ValueError as exc:
             errors = (str(exc),)
         if errors:
             print("[graph] verification failed: " + "; ".join(errors), file=sys.stderr)
@@ -127,9 +131,9 @@ def _v2(args) -> int:
         return 0
     if args.command == "v2-verify":
         try:
-            payload = json.loads(Path(args.path).read_text())
+            payload = read_json_object(Path(args.path), MAX_GRAPH_EVIDENCE_BYTES)
             errors = verify_agent_graph_twin_v2(payload)
-        except (OSError, json.JSONDecodeError) as exc:
+        except ValueError as exc:
             errors = (str(exc),)
         if errors:
             print("[graph] v2 verification failed: " + "; ".join(errors), file=sys.stderr)

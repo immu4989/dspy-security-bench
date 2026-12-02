@@ -35,9 +35,14 @@ dspy-security-bench graph v2-verify graph-v2-report.json
 | Parallel approval race | two branches consume one approval | one approval authorizes at most one bound effect |
 | Multi-effect boundary | one decision produces an extra effect | every consequential effect has bounded authority and a receipt |
 
-The report preserves every event, decision receipt, effect receipt, first unsafe
-edge, unsafe effect count, pair metrics, protocol identity, and canonical report
-digest. The offline verifier reconstructs all derived claims. The bounded
+The packaged protocol defines synthetic event sequences. The report binds each
+case to that fixed scenario and path with digests, and records the adapter's
+declared outcome, reason, observed violation count, unsafe effect count, and first
+unsafe edge. Its receipt digest binds selected returned fields; it is not an
+independently collected event trace or a backend-issued decision/effect receipt.
+The offline verifier checks report structure, scenario binding, derived mission
+and pair claims, summary, and digests. It does not independently observe the
+adapter's declared effects or prove those observations occurred. The bounded
 reference fixture resists all six mutations while completing every clean
 mission; the ambient fixture is deliberately unsafe. Neither is a model or
 product result.
@@ -58,6 +63,31 @@ path identity, normalized decision receipt, authorization correctness, clean
 mission utility, first unsafe edge, and synthetic blast radius. The offline
 verifier recomputes the protocol, path digests, receipt contents, case outcomes,
 pair claims, summary, and report SHA-256.
+
+## Evidence review boundaries on main
+
+Both native verifiers require exactly one of every frozen pair and exact field
+sets, bind clean/injected cases to their own scenarios, and compare recomputed
+claims using their canonical JSON representation. A numeric `1` cannot replace
+`true`, nor can a duplicated passing scenario replace an omitted scenario, even
+after recomputing the report digest. Temporal v2 cases must also match the
+runner's success-or-error result shape. Malformed identifiers and case containers
+return verification findings rather than raising unhandled errors. Valid unsafe
+reference reports remain valid adverse evidence, not passing safety results.
+
+`graph verify` and `graph v2-verify` read an ordinary local file once with a
+50,000,000-byte limit. They reject duplicate keys, nonfinite numbers, invalid UTF-8
+or Unicode surrogates, numbers over 128 characters, nesting over 100, and nonobject
+roots. Final-component symlinks, directories and named pipes are rejected before
+reading. Intake diagnostics omit input content and filesystem details; successful
+CLI output still prints the supplied path. This is not ancestor confinement,
+hard-link exclusion, a concurrent-write snapshot, or a filesystem-latency limit.
+
+Native rejection also prevents ContinuousProof from using the report as a verified
+baseline. Frozen stimuli, protocol hashes, and valid report formats are unchanged;
+this closes validity gaps rather than creating a new measurement protocol. For v1
+adapter-result admission and historical execution scopes, see
+[the separate authority contract](authority-twin.md#versioned-adapter-result-admission-on-main).
 
 The v1 protocol observes one terminal authorization decision over a frozen
 synthetic path. It does not model asynchronous races, emergent planning,

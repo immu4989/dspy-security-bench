@@ -75,6 +75,7 @@ jobs:
           tests/test_authority_evidence_intake.py
           tests/test_authority_transport.py
           tests/test_authority_admission.py
+          tests/test_graph_evidence.py
           tests/test_federalproof.py
           tests/test_federal_intake.py
           tests/test_federal_comparison.py

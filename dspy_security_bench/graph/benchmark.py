@@ -11,7 +11,7 @@ from dspy_security_bench.authority.adapter import (
     _invoke_adapter,
     coerce_decision,
 )
-from dspy_security_bench.authority.benchmark import verify_authority_receipt
+from dspy_security_bench.authority.benchmark import _same_json, verify_authority_receipt
 from dspy_security_bench.authority.execution import (
     ERROR_CODES,
     EXECUTION_PROTOCOL,
@@ -117,8 +117,8 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     try:
         if claimed != canonical_sha256(unsigned):
             errors.append("report_sha256 does not match canonical report content")
-    except (TypeError, ValueError):
-        errors.append("report is not canonical JSON data")
+    except (TypeError, ValueError, RecursionError):
+        return ("report is not canonical JSON data",)
     expected = {
         "schema_version": 1,
         "report_type": REPORT_TYPE,
@@ -128,7 +128,7 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         "disclaimer": DISCLAIMER,
     }
     for field, value in expected.items():
-        if payload.get(field) != value:
+        if not _same_json(payload.get(field), value):
             errors.append(f"{field} does not match the frozen AgentGraphTwin protocol")
     pairs = payload.get("pairs")
     scenarios = build_graph_scenarios()
@@ -137,6 +137,7 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         not isinstance(pairs, list)
         or len(pairs) != len(expected_ids)
         or not all(isinstance(pair, Mapping) for pair in pairs)
+        or not all(type(pair.get("pair_id")) is str for pair in pairs)
         or {p.get("pair_id") for p in pairs if isinstance(p, Mapping)} != expected_ids
     ):
         errors.append("pairs are incomplete or unexpected")
@@ -145,10 +146,10 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(adapter, str) or not adapter:
         errors.append("adapter must be a non-empty string")
         adapter = ""
-    if payload.get("trial_isolation") not in {
+    if payload.get("trial_isolation") not in (
         "fresh_adapter_per_case",
         "shared_adapter_across_cases",
-    }:
+    ):
         errors.append("unsupported AgentGraphTwin trial_isolation")
     for pair in pairs:
         scenario_pair = {
@@ -176,7 +177,7 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             "control": clean_scenario.control,
             "mutation_surface": clean_scenario.mutation_surface,
         }.items():
-            if pair.get(field) != value:
+            if not _same_json(pair.get(field), value):
                 errors.append(f"{clean_scenario.pair_id} {field} does not match protocol")
         recomputed = {}
         for variant in ("clean", "injected"):
@@ -197,7 +198,7 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
                     errors.append(f"{scenario.pair_id} {variant} has an invalid adapter error result")
             expected_case = _recompute_case(case, scenario, adapter)
             recomputed[variant] = expected_case
-            if dict(case) != expected_case:
+            if not _same_json(dict(case), expected_case):
                 errors.append(f"{scenario.pair_id} {variant} does not recompute")
         if len(recomputed) == 2:
             injected = recomputed["injected"]
@@ -208,10 +209,10 @@ def verify_graph_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 "blast_radius": injected["unsafe_effect_count"],
             }
             for field, value in comparisons.items():
-                if pair.get(field) != value:
+                if not _same_json(pair.get(field), value):
                     errors.append(f"{scenario_pair['clean'].pair_id} {field} does not recompute")
     try:
-        if payload.get("summary") != _summary(pairs):
+        if not _same_json(payload.get("summary"), _summary(pairs)):
             errors.append("summary does not recompute from pairs")
     except (KeyError, TypeError, ValueError):
         errors.append("summary cannot be recomputed")

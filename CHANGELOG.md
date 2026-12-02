@@ -10,6 +10,10 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- AgentGraphTwin v1/v2 reject type-aliased claims and malformed evidence without
+  crashing; temporal review requires every frozen pair exactly once and valid
+  success/error shapes. Both saved-report commands use bounded strict JSON intake,
+  with negative installed-package and ContinuousProof baseline checks.
 - AuthorityTwin and AgentGraphTwin now share bounded, detached adapter-result
   admission for dataclasses and mappings, frozen input copies, and fixed error
   codes that omit exception content. New execution-v2 declarations prevent silent mixing

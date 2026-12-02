@@ -6,6 +6,14 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Multi-agent evidence review:** Graph v1/v2 reject type-aliased claims, incomplete
+or duplicate scenario coverage, malformed containers, and unsupported fields.
+Temporal cases must match the runner's success-or-error shape. Both graph verify
+commands use bounded strict JSON intake; malformed input still exits 1 as before.
+Valid historical reports and frozen protocols are unchanged. Previously accepted
+malformed reports must be corrected at their source or rerun, not just rehashed.
+See [review boundaries](agentgraph-twin.md#evidence-review-boundaries-on-main).
+
 **Authority adapter result admission v2:** AuthorityTwin and AgentGraphTwin now
 check both typed and mapping returns, detach bounded JSON data, and isolate case
 inputs from adapter mutation. Malformed results and adapter exceptions produce

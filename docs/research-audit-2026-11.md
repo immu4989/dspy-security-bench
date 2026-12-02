@@ -8,6 +8,23 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: complete and typed multi-agent evidence — December 1, 2026
+
+[Python's numeric comparison rules](https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex)
+explain why ordinary equality accepts Boolean/integer/float aliases; it is not
+an exact JSON claim check. Local reproductions showed rehashed graph reports with
+numeric pass flags still verified, and malformed pair IDs crashed verification.
+Temporal v2 additionally accepted a duplicate pair replacing another frozen pair,
+and unsupported pair-level claims. These are verifier gaps, not agent discoveries.
+
+Both native graph verifiers now compare canonical claims, reject malformed shapes,
+and enforce complete pair coverage. Temporal case results must match the original
+runner's success/error contract. Both CLIs share bounded strict file intake, and
+regressions cover rehashed evidence through ContinuousProof and installed commands.
+Valid adverse reports remain reviewable. Documentation now explicitly distinguishes
+adapter-declared temporal observations from independently retained production traces:
+verification proves consistency and coverage, not execution authenticity or safety.
+
 ### Follow-up: incident execution must survive malformed calls — December 1, 2026
 
 After tightening artifact replay, a live simulator probe found a separate failure:

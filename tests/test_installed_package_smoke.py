@@ -80,7 +80,13 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 171
+    assert len(calls) == 181
+    for prefix, name in (("", "graph-v1"), ("v2-", "graph-v2")):
+        assert (["graph", f"{prefix}verify", f"{name}.json"], 0) in calls
+        assert (["graph", f"{prefix}verify", f"{name}-invalid.json"], 1) in calls
+        assert (["graph", f"{prefix}verify", f"{name}-ambiguous.json"], 1) in calls
+        assert (["watch", "baseline", f"{name}-invalid.json", "--label", "synthetic-negative-control",
+                 "--out", f"{name}-rejected-snapshot.json"], 2) in calls
     assert (["authority", "verify", "authority-bundle.json"], 0) in calls
     assert (["authority", "verify", "authority-impossible.json"], 2) in calls
     assert (["authority", "verify", "authority-ambiguous.json"], 2) in calls
