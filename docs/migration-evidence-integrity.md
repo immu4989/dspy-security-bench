@@ -25,6 +25,15 @@ noncallable security-context rejection expose configuration errors earlier.
 Windows writes now use exact LF bytes; retain old raw-file hashes rather than
 rewriting archived captures. See [recovery and limits](traceproof-runtime-kit.md#recoverable-runtime-exports).
 
+**Private recovery publication guards:** new staging directories receive their
+own Git ignore marker before any private bytes. Routine staging skips retained
+backups in consumer repositories. Wheel/source build exclusions and release
+inventory checks independently reject the reserved `.dsb-runtime-*` namespace,
+including force-tracked material. Existing recovery directories/history are not
+modified; final output paths, forced adds, external archives, and sync tools still
+need owner review. A release check rejecting tracked recovery material requires
+reviewing the index and any previous publication, not weakening the guard.
+
 **Runtime trace capture:** `TraceRecordingAgent` now rejects caught supplied-tool
 failures, non-text returns, recording failures, and unfinished callbacks rather
 than returning a successful measurement. Retained handles close at run exit;

@@ -8,6 +8,23 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: private recovery must stay out of ordinary publication — December 1, 2026
+
+[Git's ignore rules](https://git-scm.com/docs/gitignore) apply to untracked paths,
+while [`git add --force`](https://git-scm.com/docs/git-add) can override them.
+Restricted filesystem permissions alone do not prevent the owner from staging
+private files. Five local failure-injection tests reproduced routine Git staging
+of retained runtime backups or destination maps after rollback/cleanup failures.
+
+The writer now creates a per-directory ignore marker before private bytes,
+preserves it when recovery or unexpected owner files remain, and fails before
+staging payloads if the marker cannot be written. Package builds explicitly
+exclude the reserved recovery namespace; the release audit rejects it even if
+force-tracked. Tests use actual Git staging in fresh consumer repositories and
+real direct-wheel/source builds with VCS ignoring disabled. These guards do not
+sanitize final output, remove prior publication, block deliberate forced staging,
+or govern independent archiving/cloud sync. No user recovery data was removed.
+
 ### Follow-up: structural telemetry failures survive SDK recovery — December 1, 2026
 
 The [OpenAI tracing processor interface](https://openai.github.io/openai-agents-python/ref/tracing/processor_interface/)

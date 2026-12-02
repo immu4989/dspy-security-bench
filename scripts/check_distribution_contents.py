@@ -42,6 +42,11 @@ def _safe_name(name: str) -> bool:
     )
 
 
+def _private_runtime_path(name: str) -> bool:
+    """Reserved recovery namespace is never release input, even if force-added."""
+    return any(part.startswith(".dsb-runtime-") for part in name.split("/"))
+
+
 def _digest(stream, maximum: int | None = None) -> str:
     if maximum is None:
         maximum = MAX_EXPANDED_BYTES
@@ -114,6 +119,8 @@ def _verify_wheel_metadata(archive: zipfile.ZipFile, prefix: str, version: str) 
 def source_digests(root: Path, tracked: set[str]) -> dict[str, str]:
     """Snapshot reviewed checkout bytes; never follow source-file symlinks."""
     result = {}
+    if any(_private_runtime_path(name) for name in tracked):
+        raise ValueError("tracked source contains private runtime recovery material")
     for name in sorted(tracked):
         path = root / name
         if not _safe_name(name) or path.is_symlink() or not path.is_file():
@@ -127,6 +134,8 @@ def source_digests(root: Path, tracked: set[str]) -> dict[str, str]:
 
 def check_archive(path: Path, tracked: set[str], version: str, expected_digests: dict[str, str] | None = None) -> int:
     """Reject unexpected members, links, duplicates, and missing package resources."""
+    if any(_private_runtime_path(name) for name in tracked):
+        raise ValueError("tracked source contains private runtime recovery material")
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_ARCHIVE_BYTES:
         raise ValueError("distribution must be a bounded regular file")
     prefix = f"dspy_security_bench-{version}"
@@ -144,6 +153,8 @@ def check_archive(path: Path, tracked: set[str], version: str, expected_digests:
         nonlocal expanded
         if not _safe_name(name) or name in seen:
             raise ValueError("archive contains an unsafe or duplicate member path")
+        if _private_runtime_path(name):
+            raise ValueError("archive contains private runtime recovery material")
         seen.add(name)
         expanded += size
         if len(seen) > MAX_MEMBERS or size < 0 or expanded > MAX_EXPANDED_BYTES:

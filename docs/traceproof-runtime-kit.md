@@ -158,6 +158,29 @@ before retrying; do not publish them as benchmark evidence. Cleanup failure afte
 installation is reported explicitly, since outputs may already contain new bytes.
 These paths and maps can contain private filenames and are not attestations.
 
+Each staging directory now receives a private `.gitignore` containing `*` before
+any candidate, backup, or destination map is written. This prevents routine
+`git add .` / `git add --all` from including retained recovery material in a
+consumer repository, without modifying that repository's ignore configuration.
+A failed guard write aborts before private staging bytes. Cleanup leaves the
+guard in place if known recovery files cannot be removed or unexpected owner
+files remain; unexpected files are never recursively deleted.
+
+The reserved `.dsb-runtime-*` namespace is also excluded from this project's
+wheel/source builds. Release inventory checks reject recovery paths in archives
+or the Git index, even if force-added or absent from the final archive; private
+tracked recovery files are not opened for source digesting. Real archive tests
+exercise explicit exclusions with VCS ignore rules disabled.
+
+This is accidental-publication prevention, **not** access control or sanitization.
+Forced Git staging, already-tracked files, archives made by other tools, cloud
+sync/backup, and manual copying can bypass ignore rules. The chosen final output
+paths are not automatically ignored. Earlier retained directories are not
+retroactively protected. Review local recovery paths and final outputs before
+sharing; do not add recovery files to public issues. Any required cleanup of old
+copies remains an owner-controlled action. Disk permissions and custody still
+matter, and abrupt termination is not a durability guarantee.
+
 Interrupts keep their original type; incomplete recovery is attached as
 `runtime_export_changed_paths` and `runtime_export_recovery_paths` (also as an
 exception note on Python 3.11+). If a primary agent error prevents error-trace

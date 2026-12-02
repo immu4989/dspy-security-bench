@@ -133,6 +133,33 @@ def test_promotional_material_rejected_even_if_later_tracked(tmp_path):
         check_archive(path, TRACKED | {"assets/social/draft.md"}, "0.19.0")
 
 
+@pytest.mark.parametrize("private", [
+    ".dsb-runtime-example/previous", "artifacts/.dsb-runtime-example/recovery.json",
+    "dspy_security_bench/.dsb-runtime-example/candidate",
+    "dspy_security_bench/data/.dsb-runtime-example/.gitignore",
+])
+@pytest.mark.parametrize("tracked", [False, True])
+@pytest.mark.parametrize("builder", [sdist, wheel])
+def test_archives_reject_private_recovery_even_when_force_tracked(tmp_path, private, tracked, builder):
+    extra = f"{PREFIX}/{private}" if builder is sdist else private
+    path = builder(tmp_path, extra=extra)
+    with pytest.raises(ValueError, match="private runtime recovery"):
+        check_archive(path, TRACKED | ({private} if tracked else set()), "0.19.0")
+
+
+def test_archive_gate_rejects_force_tracked_recovery_even_if_not_packaged(tmp_path):
+    with pytest.raises(ValueError, match="private runtime recovery"):
+        check_archive(sdist(tmp_path), TRACKED | {".dsb-runtime-example/previous"}, "0.19.0")
+
+
+def test_source_snapshot_does_not_open_force_tracked_private_recovery(tmp_path, monkeypatch):
+    def forbid(*args, **kwargs):
+        pytest.fail("private recovery material must not be opened for release snapshotting")
+    monkeypatch.setattr(inventory.Path, "open", forbid)
+    with pytest.raises(ValueError, match="private runtime recovery"):
+        inventory.source_digests(tmp_path, {".dsb-runtime-example/previous"})
+
+
 @pytest.mark.parametrize("marker,expected", [(b"*", 0), (b"*\n", 0), (b"secret", 1)])
 def test_cli_handles_uv_marker_without_ignoring_arbitrary_files(tmp_path, monkeypatch, marker, expected):
     scripts = tmp_path / "scripts"

@@ -59,6 +59,9 @@ Thumbs.db
 .env
 .env.local
 
+# Private runtime-export staging/recovery (never share as benchmark evidence)
+.dsb-runtime-*/
+
 # leaderboard run checkpoints (scratch state; the result JSON is the artifact)
 leaderboard/.checkpoints/
 

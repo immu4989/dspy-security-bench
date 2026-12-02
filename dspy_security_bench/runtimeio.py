@@ -84,6 +84,11 @@ def _cleanup(stage: _Stage) -> bool:
         stage.candidate.unlink(missing_ok=True)
         stage.previous.unlink(missing_ok=True)
         (stage.directory / "recovery.json").unlink(missing_ok=True)
+        # Keep the ignore rule if unexpected owner files remain. Never remove
+        # somebody else's material just to make this directory disappear.
+        if any(path.name != ".gitignore" for path in stage.directory.iterdir()):
+            return False
+        (stage.directory / ".gitignore").unlink(missing_ok=True)
         stage.directory.rmdir()
     except OSError:
         return False
@@ -120,6 +125,10 @@ def write_runtime_artifacts(artifacts) -> tuple[Path, ...]:
             path.parent.mkdir(parents=True, exist_ok=True)
             stage = _Stage(path, state, Path(tempfile.mkdtemp(prefix=".dsb-runtime-", dir=path.parent)))
             stages.append(stage)
+            # The guard must be fully written before any candidate, prior bytes,
+            # or private destination metadata. It protects consumer repositories
+            # too; do not rely on this project's root ignore file.
+            write_new_file(stage.directory / ".gitignore", b"*\n")
             write_new_file(stage.candidate, raw)
             stage.candidate_state = _state(stage.candidate)
             prior_digest = None

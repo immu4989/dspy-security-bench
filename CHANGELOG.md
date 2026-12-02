@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Private runtime recovery directories receive a Git ignore guard before any
+  payloads or destination maps. Failure-injected real Git tests cover ordinary
+  staging; package exclusions and release audits reject recovery material even
+  if force-tracked. Cleanup preserves unexpected owner files and their guard.
+  Final outputs, existing history, forced adds, and external sync remain owner-reviewed.
 - CausalProof runtime capture v2 retains recovered SDK extraction/binding failures
   without private exception text and refuses unfinished observed spans or missing
   bound spans. Noncoercing IDs/timestamps, exact RFC3339 nanoseconds, bounded callback

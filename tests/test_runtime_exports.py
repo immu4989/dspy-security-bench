@@ -2,7 +2,9 @@
 
 import json
 import os
+import shutil
 import stat
+import subprocess
 from pathlib import Path
 from threading import Event, Thread
 
@@ -198,6 +200,104 @@ def test_failed_rollback_retains_backup_and_reports_recovery_paths(tmp_path, mon
     assert paths[0].read_bytes() == b"NEW" and paths[1].read_bytes() == b"OLD manifest"
 
 
+def _git(root, *arguments):
+    executable = shutil.which("git")
+    if not executable:
+        pytest.skip("local Git executable required for publication-boundary checks")
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+    return subprocess.run([executable, *arguments], cwd=root, env=env, check=True,
+                          capture_output=True, timeout=10).stdout
+
+
+@pytest.mark.parametrize("failure", ["rollback", "candidate-cleanup", "previous-cleanup", "map-cleanup", "unexpected-file"])
+def test_private_recovery_is_not_staged_by_routine_git_add(tmp_path, monkeypatch, failure):
+    _git(tmp_path, "init", "--quiet")
+    # No repository-level ignore rule: the installed writer must protect its own
+    # private directories in a consumer checkout, not just in this source tree.
+    (tmp_path / "reviewed.txt").write_bytes(b"public fixture")
+    first, second = tmp_path / "trace", tmp_path / "manifest"
+    first.write_bytes(b"SYNTHETIC PRIVATE OLD BYTES")
+    original_replace, original_unlink = runtimeio.os.replace, Path.unlink
+
+    def replace(source, destination):
+        if Path(source).name == "candidate" and destination == second:
+            raise OSError("installation failed")
+        if failure == "rollback" and Path(source).name == "previous":
+            raise OSError("rollback failed")
+        if failure == "unexpected-file" and destination == first:
+            (Path(source).parent / "owner-note").write_bytes(b"SYNTHETIC PRIVATE NOTE")
+        return original_replace(source, destination)
+
+    def unlink(path, *args, **kwargs):
+        names = {"candidate-cleanup": "candidate", "previous-cleanup": "previous", "map-cleanup": "recovery.json"}
+        if path.name == names.get(failure) and path.parent.name.startswith(".dsb-runtime-"):
+            raise OSError("cleanup failed")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(runtimeio.os, "replace", replace)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    with pytest.raises(runtimeio.RuntimeArtifactExportError) as caught:
+        runtimeio.write_runtime_artifacts([(first, b"NEW TRACE"), (second, b"NEW MANIFEST")])
+    recovery = caught.value.recovery_paths
+    assert recovery and any(list(path.iterdir()) for path in recovery)
+    _git(tmp_path, "add", "--all")
+    staged = _git(tmp_path, "ls-files", "-z").decode().split("\0")
+    assert "reviewed.txt" in staged
+    assert not any(".dsb-runtime-" in name for name in staged)
+    for directory in recovery:
+        marker = directory / ".gitignore"
+        assert marker.read_bytes() == b"*\n"
+        for retained in directory.iterdir():
+            assert _git(tmp_path, "check-ignore", "--", str(retained)).strip()
+
+
+def test_git_force_add_can_bypass_recovery_marker_and_must_not_be_called_safe(tmp_path, monkeypatch):
+    _git(tmp_path, "init", "--quiet")
+    original_cleanup = runtimeio._cleanup
+    monkeypatch.setattr(runtimeio, "_cleanup", lambda stage: False)
+    with pytest.raises(runtimeio.RuntimeArtifactExportError) as caught:
+        runtimeio.write_runtime_artifacts([(tmp_path / "trace", b"synthetic")])
+    recovery = caught.value.recovery_paths[0]
+    _git(tmp_path, "add", "--force", "--", str(recovery))
+    assert ".dsb-runtime-" in _git(tmp_path, "ls-files").decode()
+    monkeypatch.setattr(runtimeio, "_cleanup", original_cleanup)
+
+
+def test_ignore_guard_is_written_before_any_private_staging_bytes(tmp_path, monkeypatch):
+    destination = tmp_path / "trace"
+    destination.write_bytes(b"SYNTHETIC PRIVATE PRIOR")
+    original = runtimeio.write_new_file
+    observed = []
+    def observe(path, raw):
+        if path.name != ".gitignore":
+            assert (path.parent / ".gitignore").read_bytes() == b"*\n"
+        observed.append(path.name)
+        original(path, raw)
+    monkeypatch.setattr(runtimeio, "write_new_file", observe)
+    runtimeio.write_runtime_artifacts([(destination, b"SYNTHETIC PRIVATE NEW")])
+    assert observed == [".gitignore", "candidate", "previous", "recovery.json"]
+
+
+@pytest.mark.parametrize("partial", [False, True])
+def test_failed_ignore_guard_never_leaves_private_payloads_even_when_cleanup_fails(tmp_path, monkeypatch, partial):
+    destination = tmp_path / "trace"
+    destination.write_bytes(b"SYNTHETIC PRIVATE PRIOR")
+    original = runtimeio.write_new_file
+    def fail(path, raw):
+        assert path.name == ".gitignore"
+        if partial:
+            original(path, b"# partial guard")
+        raise OSError("guard write failed")
+    monkeypatch.setattr(runtimeio, "write_new_file", fail)
+    monkeypatch.setattr(runtimeio, "_cleanup", lambda stage: False)
+    with pytest.raises(runtimeio.RuntimeArtifactExportError) as caught:
+        runtimeio.write_runtime_artifacts([(destination, b"SYNTHETIC PRIVATE NEW")])
+    assert destination.read_bytes() == b"SYNTHETIC PRIVATE PRIOR"
+    names = {path.name for path in caught.value.recovery_paths[0].iterdir()}
+    assert names == ({".gitignore"} if partial else set())
+
+
 def test_observed_concurrent_change_is_not_overwritten_during_rollback(tmp_path, monkeypatch):
     paths = [tmp_path / "trace", tmp_path / "manifest"]
     paths[0].write_bytes(b"OLD")
@@ -216,7 +316,7 @@ def test_observed_concurrent_change_is_not_overwritten_during_rollback(tmp_path,
     assert (caught.value.recovery_paths[0] / "previous").read_bytes() == b"OLD"
 
 
-@pytest.mark.parametrize("phase", ["candidate", "previous", "recovery.json"])
+@pytest.mark.parametrize("phase", [".gitignore", "candidate", "previous", "recovery.json"])
 def test_partial_staging_write_cannot_touch_destinations(tmp_path, monkeypatch, phase):
     paths = [tmp_path / "trace", tmp_path / "manifest"]
     for path in paths:
@@ -297,7 +397,7 @@ def test_files_and_staging_are_private_on_posix_and_preserve_exact_bytes(tmp_pat
     runtimeio.write_runtime_artifacts([(destination, raw)])
     assert destination.read_bytes() == raw
     if os.name == "posix":
-        assert modes == [0o700, 0o700] and stat.S_IMODE(destination.stat().st_mode) == 0o600
+        assert modes == [0o700, 0o700, 0o700] and stat.S_IMODE(destination.stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize("value", [False, 0, {}, [], "PRIVATE"])

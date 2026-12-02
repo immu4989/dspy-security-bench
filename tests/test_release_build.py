@@ -6,6 +6,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -162,6 +164,59 @@ def test_real_locked_tool_environment_and_two_source_tree_builds(tmp_path):
                        check=True, capture_output=True, timeout=30)
         results.append(inventory.audited_digests(output, tracked, version, source_hashes))
     assert results[0] == results[1]
+
+
+def test_real_build_excludes_private_recovery_without_vcs_ignore_rules(tmp_path):
+    executable = os.environ.get("DSB_RELEASE_TOOLS_PYTHON")
+    if not executable:
+        if os.environ.get("DSB_REQUIRE_RELEASE_BUILD") == "1":
+            pytest.fail("mandatory locked release tools are missing")
+        pytest.skip("locked release environment required")
+    source, output = tmp_path / "source", tmp_path / "dist"
+    source.mkdir()
+    project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    # Exercise the real project's explicit archive exclusions independently of
+    # both Git and the generated directory's normal ignore marker.
+    assert "[tool.hatch.build]\n" not in project
+    project = project.replace("[tool.hatch.build.targets.wheel]",
+                              "[tool.hatch.build]\nignore-vcs = true\n\n[tool.hatch.build.targets.wheel]")
+    (source / "pyproject.toml").write_text(project, encoding="utf-8")
+    for name in ("README.md", "LICENSE", "NOTICE"):
+        (source / name).write_bytes((ROOT / name).read_bytes())
+    package = source / "dspy_security_bench"
+    package.mkdir()
+    (package / "__init__.py").write_bytes(b"# Synthetic packaging fixture\n")
+    (package / "data").mkdir()
+    (package / "data/public.json").write_bytes(b'{"synthetic":"public"}\n')
+    marker = b"SYNTHETIC_PRIVATE_RECOVERY_MUST_NOT_SHIP"
+    for name in (".dsb-runtime-root/previous", "nested/.dsb-runtime-local/recovery.json",
+                 "dspy_security_bench/.dsb-runtime-package/candidate",
+                 "dspy_security_bench/data/.dsb-runtime-nested/previous",
+                 "dspy_security_bench/data/.dsb-runtime-private-note"):
+        path = source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(marker)
+    result = subprocess.run([executable, "-I", "-m", "build", "--no-isolation", "--outdir", str(output)],
+                            cwd=source, capture_output=True, timeout=120)
+    assert result.returncode == 0, result.stdout.decode() + result.stderr.decode()
+    wheel, = output.glob("*.whl")
+    sdist, = output.glob("*.tar.gz")
+    direct_output = tmp_path / "direct-wheel"
+    result = subprocess.run([executable, "-I", "-m", "build", "--wheel", "--no-isolation", "--outdir", str(direct_output)],
+                            cwd=source, capture_output=True, timeout=120)
+    assert result.returncode == 0, result.stdout.decode() + result.stderr.decode()
+    direct_wheel, = direct_output.glob("*.whl")
+    for candidate in (wheel, direct_wheel):
+        with zipfile.ZipFile(candidate) as archive:
+            assert "dspy_security_bench/data/public.json" in archive.namelist()
+            for name in archive.namelist():
+                assert ".dsb-runtime-" not in name
+                assert marker not in archive.read(name)
+    with tarfile.open(sdist) as archive:
+        assert any(member.name.endswith("/dspy_security_bench/data/public.json") for member in archive.getmembers())
+        for member in archive.getmembers():
+            assert ".dsb-runtime-" not in member.name
+            assert marker not in archive.extractfile(member).read()
 
 
 @pytest.mark.parametrize("package", ["hatchling", "packaging"])

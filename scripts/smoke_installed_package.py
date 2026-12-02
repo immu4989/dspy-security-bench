@@ -482,9 +482,23 @@ if sys.argv[1:] == ["--version"]:
     from dspy_security_bench.authority.adapter import AuthorityDecision
     from dspy_security_bench.trace.runtime import TraceRecordingAgent
     from dspy_security_bench.runtimeio import write_runtime_artifacts
+    from dspy_security_bench import runtimeio
     runtime_pair = (pathlib.Path("runtime-pair-trace.json"), pathlib.Path("runtime-pair-manifest.json"))
-    write_runtime_artifacts([(runtime_pair[0], b'{"trace":"synthetic"}\n'),
-                             (runtime_pair[1], b'{"manifest":"synthetic"}\n')])
+    original_runtime_write = runtimeio.write_new_file
+    guarded_runtime_writes = []
+    def check_runtime_guard(path, raw):
+        if path.name != ".gitignore" and (path.parent / ".gitignore").read_bytes() != b"*\n":
+            raise RuntimeError("installed runtime writer staged private bytes without its Git guard")
+        guarded_runtime_writes.append(path.name)
+        return original_runtime_write(path, raw)
+    runtimeio.write_new_file = check_runtime_guard
+    try:
+        write_runtime_artifacts([(runtime_pair[0], b'{"trace":"synthetic"}\n'),
+                                 (runtime_pair[1], b'{"manifest":"synthetic"}\n')])
+    finally:
+        runtimeio.write_new_file = original_runtime_write
+    if guarded_runtime_writes != [".gitignore", "candidate", "recovery.json"] * 2:
+        raise RuntimeError("installed runtime writer did not guard each artifact before staging")
     retained_runtime = tuple(path.read_bytes() for path in runtime_pair)
     try:
         write_runtime_artifacts([(runtime_pair[0], b"replace"), (runtime_pair[0], b"alias")])

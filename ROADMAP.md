@@ -22,6 +22,9 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Runtime backups and private recovery maps are guarded against accidental Git
+  staging, excluded from wheel/source builds, and rejected by release inventory
+  checks even if force-tracked. This does not sanitize final output or old history.
 - Structural CausalProof capture retains SDK-recovered extraction failures,
   preserves timestamp precision, and blocks export of unfinished observed spans.
   Native offline sync/async tests separate capture failures from application
