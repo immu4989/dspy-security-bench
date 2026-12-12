@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Recipient assessment disclosure distinguishes valid evidence from clean outcomes
+  across TraceProof CLI, ProofRun v2 single/collection reviews, HTML/JUnit, and
+  public cards. Missing MCP is not assessed; adverse evidence remains eligible.
+  Safe malformed-bundle admission and preserved v1 archives support adoption
+  without changing plans, policies, default exits, or published score claims.
 - MCP coverage report v2 exposes missing and unclassified denominators, preserves
   known failures, separates explicit STDIO from unknown transport, and requires
   complete declared coverage for HTTP readiness. CLI and source-bound bundle

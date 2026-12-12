@@ -26,6 +26,7 @@ from dspy_security_bench.procurement.registry_metadata import (
     reproduction_record_errors,
 )
 from dspy_security_bench.proofrun_review import ALL_FAMILIES
+from dspy_security_bench.trace.assessment import project_trace_assessment
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = ROOT / "leaderboard/results"
@@ -711,6 +712,7 @@ def _trace_evidence_results(submissions_dir: Path) -> list[dict]:
         policy = evidence.get("policy", {})
         mcp_report = bundle.get("mcp_report")
         mcp_summary = mcp_report.get("summary", {}) if isinstance(mcp_report, dict) else {}
+        assessment = project_trace_assessment(bundle)
         results.append(
             {
                 "runtime": submission.get("runtime", "unknown"),
@@ -725,6 +727,7 @@ def _trace_evidence_results(submissions_dir: Path) -> list[dict]:
                 "mcpRequiredPass": mcp_summary.get("required_pass_count"),
                 "mcpRequiredCount": mcp_summary.get("required_check_count"),
                 "mcpConformanceReady": mcp_summary.get("conformance_ready"),
+                "assessment": assessment,
                 "evidenceTier": "self_attested",
                 "result": f"{GITHUB}/submissions/trace/{path.name}",
             }

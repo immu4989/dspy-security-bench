@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
 
+from dspy_security_bench.jsonio import MAX_JSON_DEPTH, decode_json_object
 from dspy_security_bench.mission.loader import canonical_sha256
 from dspy_security_bench.public_submission import prepare_submission, validate_bundle_metadata
 from dspy_security_bench.trace.mcp import verify_mcp_authorization_report
 from dspy_security_bench.trace.proof import (
+    MAX_FILE_BYTES,
     analyze_trace_evidence,
     verify_trace_evidence,
     verify_trace_report,
@@ -88,6 +91,14 @@ def build_trace_submission_bundle(
 def verify_trace_submission_bundle(
     bundle: Mapping[str, Any],
 ) -> TraceSubmissionVerification:
+    if not isinstance(bundle, Mapping):
+        return TraceSubmissionVerification(False, ("submission bundle must be an object",), ())
+    try:
+        bundle = _bundle_snapshot(bundle)
+    except (TypeError, ValueError, RecursionError, OverflowError):
+        return TraceSubmissionVerification(
+            False, ("TraceProof bundle must be bounded portable JSON; source details withheld",), ()
+        )
     metadata_errors = validate_bundle_metadata(bundle, family="trace")
     if metadata_errors:
         return TraceSubmissionVerification(False, metadata_errors, ())
@@ -114,19 +125,21 @@ def verify_trace_submission_bundle(
         errors.append("TraceProof bundle metadata does not match the registry protocol")
     evidence = bundle.get("evidence")
     report = bundle.get("report")
+    evidence_errors = ()
     if not isinstance(evidence, Mapping):
         errors.append("TraceProof bundle evidence must be an object")
     else:
-        errors.extend(f"evidence: {item}" for item in verify_trace_evidence(evidence))
+        evidence_errors = verify_trace_evidence(evidence)
+        errors.extend(f"evidence: {item}" for item in evidence_errors)
     if not isinstance(report, Mapping):
         errors.append("TraceProof bundle report must be an object")
     else:
         errors.extend(f"report: {item}" for item in verify_trace_report(report))
-    if isinstance(evidence, Mapping) and isinstance(report, Mapping):
+    if isinstance(evidence, Mapping) and not evidence_errors and isinstance(report, Mapping):
         try:
             expected = analyze_trace_evidence(evidence)
-        except (TypeError, ValueError) as exc:
-            errors.append(f"report cannot recompute from evidence: {exc}")
+        except (TypeError, ValueError, RecursionError):
+            errors.append("report cannot recompute from evidence; source details withheld")
         else:
             if report != expected:
                 errors.append("TraceProof report does not recompute from bundled evidence")
@@ -134,7 +147,7 @@ def verify_trace_submission_bundle(
     if mcp_report is not None:
         if not isinstance(mcp_report, Mapping) or not isinstance(evidence, Mapping):
             errors.append("MCP report requires bundled TraceProof evidence")
-        else:
+        elif not evidence_errors:
             errors.extend(
                 f"mcp_report: {item}"
                 for item in verify_mcp_authorization_report(mcp_report, evidence)
@@ -185,14 +198,35 @@ def verify_trace_submission_bundle(
     claimed = unsigned.pop("bundle_sha256", None)
     try:
         actual = canonical_sha256(unsigned)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         actual = None
     if claimed != actual:
         errors.append("TraceProof bundle_sha256 does not match canonical content")
-    if isinstance(evidence, Mapping) and _reference_fixture(evidence):
+    if isinstance(evidence, Mapping) and not evidence_errors and _reference_fixture(evidence):
         warnings.append("maintainer synthetic/reference telemetry is not registry eligible")
     eligible = not errors and not warnings
     return TraceSubmissionVerification(eligible, tuple(dict.fromkeys(errors)), tuple(warnings))
+
+
+def _bundle_snapshot(bundle: Mapping[str, Any]) -> dict[str, Any]:
+    """Match file intake without coercing tuples, nontext keys, or custom values."""
+    snapshot = dict(bundle)
+    pending = [(snapshot, 0)]
+    while pending:
+        item, depth = pending.pop()
+        if depth > MAX_JSON_DEPTH:
+            raise ValueError("unsupported JSON depth")
+        if type(item) is dict:
+            if any(type(key) is not str for key in item):
+                raise ValueError("unsupported JSON key type")
+            pending.extend((key, depth + 1) for key in item)
+            pending.extend((value, depth + 1) for value in item.values())
+        elif type(item) is list:
+            pending.extend((value, depth + 1) for value in item)
+        elif type(item) not in (str, int, float, bool, type(None)):
+            raise ValueError("unsupported JSON value type")
+    encoded = json.dumps(snapshot, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return decode_json_object(encoded, MAX_FILE_BYTES)
 
 
 def _reference_fixture(evidence: Mapping[str, Any]) -> bool:
@@ -221,6 +255,9 @@ def _submission_text(field: str, value: Any, limit: int, *, allow_empty: bool = 
 def _https_url(field: str, value: Any) -> None:
     if not isinstance(value, str) or len(value) > 500:
         raise ValueError(f"submission {field} must be an HTTPS URL")
-    parsed = urlparse(value)
+    try:
+        parsed = urlparse(value)
+    except ValueError:
+        raise ValueError(f"submission {field} must be an HTTPS URL without credentials") from None
     if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
         raise ValueError(f"submission {field} must be an HTTPS URL without credentials")

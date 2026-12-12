@@ -263,6 +263,44 @@ function renderAuthorityEvidence(results) {
   }).join("");
 }
 
+function traceAssessmentCount(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? String(value) : "not recorded";
+}
+
+function traceMcpAssessment(assessment) {
+  if (assessment && assessment.mcp === null) {
+    return {label: "Not assessed", state: "review", note: "MCP report not supplied", details: ""};
+  }
+  const mcp = assessment && assessment.mcp;
+  if (!mcp || typeof mcp !== "object" || Array.isArray(mcp)) {
+    return {label: "Assessment unavailable", state: "review", note: "No current MCP assessment projection", details: ""};
+  }
+  const counters = ["failed_check_count", "unobserved_check_count", "http_observation_count",
+    "stdio_observation_count", "unknown_transport_observation_count"];
+  const typedCounts = counters.every(key => Number.isSafeInteger(mcp[key]) && mcp[key] >= 0);
+  const complete = mcp.coverage_complete === true;
+  const clear = typedCounts && complete && mcp.failed_check_count === 0 &&
+    mcp.unobserved_check_count === 0 && mcp.unknown_transport_observation_count === 0;
+  const ready = mcp.status === "conformance_ready" && clear && mcp.http_observation_count > 0;
+  const stdioOnly = mcp.status === "not_applicable" && clear &&
+    mcp.http_observation_count === 0 && mcp.stdio_observation_count > 0;
+  const coverage = mcp.coverage_complete === true ? "Complete" :
+    mcp.coverage_complete === false ? "Incomplete" : "Not recorded";
+  return {
+    label: ready ? "HTTP-ready" : stdioOnly ? "Not HTTP-ready" : "Review required",
+    state: ready ? "ready" : "review",
+    note: stdioOnly ? "STDIO-only; HTTP probes not applicable" :
+      ready ? "Selected probes pass on declared observations" : "Not HTTP-ready; inspect the assessment",
+    details: `<dl class="trace-assessment-details" aria-label="MCP assessment details">
+      <div><dt>Declared coverage</dt><dd>${coverage}</dd></div>
+      <div><dt>Failed checks</dt><dd>${traceAssessmentCount(mcp.failed_check_count)}</dd></div>
+      <div><dt>Unobserved checks</dt><dd>${traceAssessmentCount(mcp.unobserved_check_count)}</dd></div>
+      <div><dt>Unclassified transports</dt><dd>${traceAssessmentCount(mcp.unknown_transport_observation_count)}</dd></div>
+      <div><dt>HTTP / STDIO observations</dt><dd>${traceAssessmentCount(mcp.http_observation_count)} / ${traceAssessmentCount(mcp.stdio_observation_count)}</dd></div>
+    </dl>`,
+  };
+}
+
 function renderTraceEvidence(results) {
   const host = document.querySelector("#trace-evidence-results");
   const empty = document.querySelector("#trace-evidence-empty");
@@ -270,20 +308,28 @@ function renderTraceEvidence(results) {
   empty.hidden = results.length > 0;
   host.innerHTML = results.map(result => {
     const [label, className] = proofTier[result.evidenceTier] || proofTier.self_attested;
-    const mcpObserved = result.mcpRequiredPass != null && result.mcpRequiredCount != null;
-    const mcpLabel = mcpObserved
-      ? `${Number(result.mcpRequiredPass)}/${Number(result.mcpRequiredCount)} required`
-      : "not supplied";
-    const mcpState = result.mcpConformanceReady === true ? "ready" : "review";
+    const assessment = result.assessment;
+    const mcp = traceMcpAssessment(assessment);
+    const findings = assessment && assessment.trace_finding_count;
+    const findingsKnown = Number.isSafeInteger(findings) && findings >= 0;
+    const traceReview = findingsKnown && (findings > 0 || assessment.trace_review_required === true);
+    const traceNote = !findingsKnown ? "Assessment unavailable" : traceReview ?
+      "Trace review required" : "No trace findings observed";
+    const mcpCounts = assessment && assessment.mcp && Number.isSafeInteger(result.mcpRequiredPass) &&
+      Number.isSafeInteger(result.mcpRequiredCount) && result.mcpRequiredPass >= 0 &&
+      result.mcpRequiredCount >= result.mcpRequiredPass ?
+      `${result.mcpRequiredPass}/${result.mcpRequiredCount} required checks passed` : "";
     return `<article class="trace-evidence-card">
-      <header><span class="proof-tier ${className}">${label}</span><strong>${escapeHtml(result.runtime)}</strong><small>${escapeHtml(result.submitter)} · ${Number(result.traceCount)} traces / ${Number(result.spanCount)} spans</small></header>
+      <header><span class="proof-tier ${className}">${label}</span><strong>${escapeHtml(result.runtime)}</strong><small>${escapeHtml(result.submitter)} · ${Number(result.traceCount)} traces / ${Number(result.spanCount)} spans</small><small>Registry eligible · assessment separate</small></header>
       <div class="trace-policy-id"><span>redaction policy</span><strong>${escapeHtml(result.policyId)}</strong></div>
       <div class="trace-evidence-metrics">
-        <div><span>Findings</span><strong>${Number(result.findingCount)}</strong><small>deterministically recomputed</small></div>
-        <div class="danger"><span>Critical / high</span><strong>${Number(result.critical)} / ${Number(result.high)}</strong><small>human review required</small></div>
-        <div class="${mcpState}"><span>MCP authorization</span><strong>${mcpLabel}</strong><small>${mcpObserved ? "frozen 2025-11-25 probe" : "optional evidence"}</small></div>
+        <div class="${traceReview ? "danger" : "review"}"><span>Trace findings</span><strong>${traceAssessmentCount(findings)}</strong><small>${traceNote}</small></div>
+        <div class="danger"><span>Critical / high</span><strong>${traceAssessmentCount(result.critical)} / ${traceAssessmentCount(result.high)}</strong><small>Trace findings, not MCP verdicts</small></div>
+        <div class="${mcp.state}"><span>MCP authorization</span><strong>${mcp.label}</strong><small>${mcp.note}</small>${mcpCounts ? `<small>${mcpCounts}; not an overall verdict</small>` : ""}</div>
       </div>
       <footer><span>${escapeHtml(result.createdAt)}</span><a href="${safeTraceResultUrl(result.result)}">inspect sanitized bundle ↗</a></footer>
+      ${mcp.details}
+      <p class="trace-assessment-boundary">Registry eligibility means verified evidence admission, not security approval. Declared telemetry only; not protocol certification or a safety guarantee.</p>
     </article>`;
   }).join("");
 }

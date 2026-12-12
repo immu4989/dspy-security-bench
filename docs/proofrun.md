@@ -325,10 +325,39 @@ else:
 ```
 
 The [packaged JSON Schema](../dspy_security_bench/schemas/proofrun-review.schema.json)
-defines schema-v1 output, including required nullable fields and allowed verdict
+defines schema-v2 output, including required nullable fields and allowed verdict
 combinations. Consumers should check `schema_version` and `exit_code`, not only
 the presence of a bundle digest. Keep nonzero exit codes when piping CLI output
 (for example, enable your shell's `pipefail` behavior).
+
+### Verification and assessment are separate (on main after v0.19.0)
+
+Single-artifact and collection **review outputs** now use `schema_version: 2`.
+Collection **plans**, requirement documents, selected policies, registry
+eligibility, and default exit-code rules are unchanged. This adds assessment
+disclosure, not a new readiness gate. A valid, eligible adverse bundle can still
+return exit `0` for offline verification while its assessment requires review.
+
+For valid TraceProof bundles, the single review's `assessment` is freshly derived
+from the bound evidence. Collections retain it in each entry's `review`. It
+contains `trace_finding_count`, `trace_review_required`, and optional `mcp` detail:
+`status`, `coverage_complete`, `failed_check_count`, `unobserved_check_count`,
+`http_observation_count`, `stdio_observation_count`, and
+`unknown_transport_observation_count`. The projection contains fixed labels,
+booleans, and counts, not source attributes, URLs, identities, or diagnostics.
+
+MCP status is `conformance_ready`, `review_required`, or `not_applicable`.
+`assessment.mcp: null` means no MCP report was supplied: **not assessed**, not a
+pass, even if the trace contains MCP-like attributes. Explicit STDIO-only evidence
+is not HTTP-ready. A null top-level `assessment` means no supported valid assessment
+was established, including unsupported families or rejected/unreviewed inputs.
+It must not be interpreted as zero findings or successful security checks.
+
+Keep v1 review archives and their verifier revision unchanged. Rerun review from
+retained original bundles, collection plans, independently retained byte pins,
+and the selected policy to produce separate v2 outputs. Do not relabel v1 JSON
+or recompute its hashes to claim a new review. Updating a review output does not
+upgrade the original evidence, authenticate telemetry, or authorize deployment.
 
 | Outcome | Integrity | Eligibility | Provenance | Exit |
 | --- | --- | --- | --- | --- |
@@ -378,9 +407,9 @@ follows the principle of checking artifact identity and expected provenance
 separately in [SLSA's verification guidance](https://slsa.dev/spec/v1.2/verifying-artifacts);
 this feature does not assign a SLSA level or establish compliance.
 
-The unreleased schema-v1 review contract now admits the four additional bundle
+The unreleased schema-v2 review contract admits the four additional bundle
 types, nullable trial policy, and the mismatch reason. Existing repeated-family
-output retains its field layout and semantics. Consumers using an earlier copy
+reviews retain their decision semantics and have `assessment: null`. Consumers using an earlier copy
 of this unreleased schema must update it before accepting structural decisions;
 the schema rejects structural authentication claims and policy-family mismatches.
 
@@ -612,6 +641,8 @@ Behavior and limits:
 
 Packaged schemas describe the [plan](../dspy_security_bench/schemas/proofrun-collection-plan.schema.json)
 and [review](../dspy_security_bench/schemas/proofrun-collection-review.schema.json).
+The plan remains version 1; the review is version 2 and retains each native
+assessment independently of the collection's verification exit code.
 Native validation adds path/uniqueness rules and exact count/hash binding; schema
 validation alone cannot establish these relationships or authenticity. Retain the
 original artifacts and rerun against your original policy instead of trusting a
@@ -718,6 +749,10 @@ from all input artifacts and plans.
 
 The overview includes every required slot and separates integrity, eligibility,
 and provenance. Offline provenance is **Not checked**, never authenticated.
+An independent assessment panel discloses recorded TraceProof findings and MCP
+status/coverage/counts, or explains that assessment was not established. A passed
+verification remains a passed verification even when the panel requires review;
+neither label is a safety or deployment approval.
 Missing artifacts and exhausted budgets remain errors; invalid plans show an
 explicit admission failure rather than an empty successful review. Expanded
 details show fixed guidance, selected policy when available, and exact file,
@@ -845,8 +880,13 @@ over time, and distinct when combining separate jobs with unreadable inputs.
 
 Private input paths, entry labels, source metadata, and raw diagnostics are not
 copied into the XML. Hashes remain correlatable. Public decision projections are
-available in each testcase's `system-out`; suite properties use JSON-encoded
-values. The format avoids testcase-specific properties and fabricated durations,
+available in each testcase's `system-out`, including the independent assessment
+projection. Suite `test_scope` identifies the result as selected evidence
+verification: assessment findings do not change testcase pass/fail/error status.
+A passing testcase can therefore contain an assessment requiring review; inspect
+the projection and apply your organization's decision policy separately.
+Other suite properties use JSON-encoded values. The format avoids
+testcase-specific properties and fabricated durations,
 timestamps, or hostnames. It follows the common JUnit subset; test your server's
 parser before adoption. Local tests verify XML structure and consumption by this
 repository's CI diagnostic reader, not every hosted CI implementation.

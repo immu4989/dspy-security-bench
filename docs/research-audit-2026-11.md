@@ -8,6 +8,32 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: valid evidence can still describe an assessment requiring review
+
+The recipient audit constructed a valid synthetic TraceProof bundle with zero
+TraceProof findings and all seven mandatory MCP probes passing, but a failed
+authorization-error probe. Native admission correctly accepted the adverse
+evidence. The CLI printed only successful registry verification, and the public
+card showed `7/7 required` with a review CSS class but no explicit failed-check
+label. Integrity success could therefore obscure the separate assessment outcome.
+
+A reusable source-redacted projection now freshly derives TraceProof finding
+count/review state and optional MCP status, coverage, and transport/check counts
+from a verified bound bundle. TraceProof recipient CLI, ProofRun review outputs,
+HTML/JUnit presentations, and public cards disclose it independently of native
+verification success. Missing MCP means not assessed; unsupported or invalid
+assessment remains null. Valid negative evidence remains registry-eligible and
+can still verify with exit `0`; no new readiness-gating option is introduced.
+Malformed nested recipient inputs now return fixed safe errors rather than
+throwing from post-validation reference/source helpers.
+
+Single and collection review outputs move to schema version 2; collection plans,
+requirement documents, policies, and default exits do not change. Preserve v1
+review archives and rerun from original evidence, independently retained pins,
+and policy, rather than relabeling an archive. Presentation is not an independent
+assessment, safety approval, telemetry authentication, or government endorsement.
+No published benchmark claims or scores are revised by this disclosure change.
+
 ### Follow-up: a passing observed subset is not complete MCP coverage
 
 The [pinned MCP authorization revision](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)

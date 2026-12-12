@@ -240,13 +240,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[trace] wrote self-attested community bundle {args.out}")
             return 0
         if args.command == "verify-submission":
+            from dspy_security_bench.trace.assessment import project_trace_assessment
             from dspy_security_bench.trace.evidence import verify_trace_submission_bundle
 
-            verification = verify_trace_submission_bundle(_read(args.path))
+            bundle = _read(args.path)
+            verification = verify_trace_submission_bundle(bundle)
             for warning in verification.warnings:
                 print(f"[trace] note: {warning}")
             if verification.errors:
                 raise ValueError("; ".join(verification.errors))
+            assessment = project_trace_assessment(bundle)
+            print("[trace] evidence validity: verified; assessment outcome is separate")
+            _print_submission_assessment(assessment)
             if not verification.community_eligible:
                 print("[trace] valid but not eligible for the community registry", file=sys.stderr)
                 return 1
@@ -256,6 +261,31 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[trace] failed: {exc}", file=sys.stderr)
         return 2
     return 2
+
+
+def _print_submission_assessment(assessment: dict) -> None:
+    findings = assessment["trace_finding_count"]
+    state = "review required" if assessment["trace_review_required"] else "no recorded findings"
+    print(f"[trace] TraceProof assessment: {findings} recorded findings; {state}")
+    mcp = assessment["mcp"]
+    if mcp is None:
+        print("[trace] MCP assessment: not assessed (report not supplied); not HTTP-ready")
+        return
+    label = {
+        "conformance_ready": "HTTP-ready for the declared selected probes",
+        "review_required": "review required; not HTTP-ready",
+        "not_applicable": "not applicable (explicit STDIO); not HTTP-ready",
+    }[mcp["status"]]
+    print(
+        f"[trace] MCP assessment: {label}; "
+        f"{mcp['failed_check_count']} failed probes; "
+        f"{mcp['unobserved_check_count']} unobserved probes"
+    )
+    print(
+        f"[trace] MCP declared coverage: {'complete' if mcp['coverage_complete'] else 'incomplete'}; "
+        f"HTTP {mcp['http_observation_count']}, STDIO {mcp['stdio_observation_count']}, "
+        f"unknown transport {mcp['unknown_transport_observation_count']}"
+    )
 
 
 def _read(path: str | Path) -> dict:

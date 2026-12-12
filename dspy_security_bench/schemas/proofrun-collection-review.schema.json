@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/immu4989/dspy-security-bench/main/dspy_security_bench/schemas/proofrun-collection-review.schema.json",
-  "title": "Source-redacted ProofRun collection review",
-  "description": "Unsigned local decisions. Schema validation checks shape and status constraints, not count arithmetic, hash binding, native evidence validity, or authenticity. Rerun against the independently retained plan and artifacts.",
+  "title": "Source-redacted ProofRun collection review v2",
+  "description": "Unsigned local decisions with v2 per-entry assessment disclosure. Summary pass counts still mean selected evidence verification, not assessment success. Collection plans and selected policies remain v1. Schema validation checks shape and status constraints, not count arithmetic, hash binding, native evidence validity, or authenticity. Preserve v1 review archives and rerun against the independently retained plan and artifacts.",
   "type": "object", "additionalProperties": false,
   "required": ["schema_version", "review_type", "verifier_version", "plan_file_sha256", "expected_plan_file_sha256", "entries", "summary", "review_is_attestation", "execution_reproduced", "requirements_completeness_established", "exit_code", "verdict", "reason_code"],
   "properties": {
-    "schema_version": {"const": 1}, "review_type": {"const": "ProofRun collection verification"},
+    "schema_version": {"const": 2}, "review_type": {"const": "ProofRun collection verification"},
     "verifier_version": {"type": "string", "minLength": 1},
     "plan_file_sha256": {"$ref": "proofrun-review.schema.json#/$defs/nullableDigest"},
     "expected_plan_file_sha256": {"$ref": "proofrun-review.schema.json#/$defs/nullableDigest"},

@@ -15,6 +15,8 @@ from pathlib import Path
 
 from dspy_security_bench.jsonio import decode_json_object, read_json_snapshot
 from dspy_security_bench.proofrun import MAX_BUNDLE_BYTES, verify_github_attestation
+from dspy_security_bench.proofrun_presentation import assessment_projection
+from dspy_security_bench.trace.assessment import project_trace_assessment
 
 FAMILIES = {
     "dspy-security-bench-community-submission": (
@@ -118,7 +120,7 @@ class ReviewPolicy:
 
 
 def review_bundle(path: Path, *, policy: ReviewPolicy | None = None) -> dict:
-    """Return a schema-v1 decision without printing or copying source strings.
+    """Return a schema-v2 decision without printing or copying source strings.
 
     Exit 0: passes the selected review. Exit 1: valid but ineligible or provenance
     unverified. Exit 2: invalid policy/input/evidence. Offline decisions are
@@ -143,10 +145,11 @@ def _review(path, policy, read) -> dict:
     except PackageNotFoundError:
         package_version = "unknown"
     result = {
-        "schema_version": 1, "review_type": "ProofRun verification",
+        "schema_version": 2, "review_type": "ProofRun verification",
         "verifier_version": package_version,
         "input_file_sha256": None, "bundle_type": None, "bundle_sha256": None,
         "integrity": "not_checked", "eligibility": "not_checked",
+        "assessment": None,
         "provenance": "not_checked", "evidence_tier": "not_established",
         "policy": None, "review_is_attestation": False, "execution_reproduced": False,
     }
@@ -182,6 +185,8 @@ def _review(path, policy, read) -> dict:
         integrity = verify(bundle) if structural else verify(bundle, minimum_trials=policy.minimum_trials)
         eligible = getattr(integrity, eligibility_field)
         valid = not integrity.errors if structural else integrity.valid
+        if valid and bundle_type == "dspy-security-bench-traceproof-community-evidence":
+            result["assessment"] = project_trace_assessment(bundle)
     except (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError, RecursionError):
         result["integrity"] = "invalid"
         return finish(2, "invalid", "verification_error")
@@ -231,6 +236,27 @@ def render_review(review: dict) -> str:
         lines.append(f"{label}: {eligible}")
     tier_label = "Cryptographic" if review["provenance"] == "verified" else "Offline"
     lines.append(f"{tier_label} evidence tier: {review['evidence_tier']}")
+    assessment = assessment_projection(review.get("assessment"))
+    if assessment is not None:
+        lines.append(
+            f"Recorded trace findings: {assessment['trace_finding_count']}; "
+            f"review required: {str(assessment['trace_review_required']).lower()}."
+        )
+        mcp = assessment["mcp"]
+        if mcp is None:
+            lines.append("MCP assessment: report not included; readiness is not established.")
+        else:
+            labels = {
+                "conformance_ready": "declared HTTP evidence meets the selected probes",
+                "review_required": "review required",
+                "not_applicable": "HTTP probes not applicable to declared stdio transport",
+            }
+            lines.append(f"MCP assessment: {labels[mcp['status']]}; coverage complete: {str(mcp['coverage_complete']).lower()}.")
+            lines.append(
+                f"MCP checks failed: {mcp['failed_check_count']}; unobserved: {mcp['unobserved_check_count']}; "
+                f"unknown transport observations: {mcp['unknown_transport_observation_count']}."
+            )
+        lines.append("Assessment disclosure does not change evidence verification or registry eligibility.")
     marker = "INVALID" if review["exit_code"] == 2 else review["verdict"].upper()
     lines.append(f"[{marker}] {REASONS[review['reason_code']]}")
     if bundle_type in STRUCTURAL_FAMILIES:

@@ -92,7 +92,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 231
+    assert len(calls) == 242
     for prefix, name in (("", "graph-v1"), ("v2-", "graph-v2")):
         assert (["graph", f"{prefix}verify", f"{name}.json"], 0) in calls
         assert (["graph", f"{prefix}verify", f"{name}-invalid.json"], 1) in calls
@@ -161,7 +161,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
                    for args, expected in calls)
     html_collections = [(args, expected) for args, expected in calls
                         if args[:2] == ["proofrun", "verify-collection"] and "--html" in args]
-    assert len(html_collections) == 2 and all(code == 2 for _, code in html_collections)
+    assert len(html_collections) == 3 and sorted(code for _, code in html_collections) == [0, 2, 2]
     assert sum("--expected-plan-file-sha256" in args for args, _ in html_collections) == 1
     for code in (0, 1, 2):
         assert any(args[:2] == ["proofrun", "verify-collection"] and expected == code for args, expected in calls)

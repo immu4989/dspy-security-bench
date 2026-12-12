@@ -1378,6 +1378,52 @@ def smoke_mcp_coverage(directory: Path) -> None:
     (directory / "mcp-forged-report.json").write_text(json.dumps(forged), encoding="utf-8")
     run_cli(directory, ["trace", "mcp", "verify", "mcp-forged-report.json",
                         "--evidence", "mcp-partial-evidence.json"], 2)
+    run_cli(directory, ["trace", "analyze", "mcp-partial-evidence.json", "--out", "mcp-partial-trace-report.json"])
+    run_cli(directory, ["trace", "bundle", "mcp-partial-evidence.json", "mcp-partial-trace-report.json",
+                        "--mcp-report", "mcp-partial-report.json", "--submitter", "fictional-wheel-smoke",
+                        "--runtime", "synthetic", "--source-repository", "https://example.com/synthetic",
+                        "--out", "mcp-assessment-bundle.json"])
+    verification = run_cli(directory, ["trace", "verify-submission", "mcp-assessment-bundle.json"])
+    if "review required" not in verification.lower():
+        raise RuntimeError("installed recipient verification concealed adverse assessment")
+    arguments = ["proofrun", "verify", "mcp-assessment-bundle.json", "--structural", "--offline"]
+    review = json.loads(run_cli(directory, [*arguments, "--json"]))
+    if (review["schema_version"] != 2 or review["exit_code"] != 0
+            or review["assessment"]["mcp"]["status"] != "review_required"):
+        raise RuntimeError("installed review conflated evidence validity and assessment readiness")
+    html = run_cli(directory, [*arguments, "--html"])
+    if "Evidence checks passed" not in html or "Assessment review required" not in html:
+        raise RuntimeError("installed HTML concealed the independent assessment axis")
+    junit = ET.fromstring(run_cli(directory, [*arguments, "--junit"]))
+    suite = junit.find("testsuite")
+    projected = json.loads(suite.find("testcase/system-out").text)
+    if suite.get("failures") != "0" or projected["assessment"] != review["assessment"]:
+        raise RuntimeError("installed JUnit lost assessment disclosure or changed verification semantics")
+    bundle_path = directory / "mcp-assessment-bundle.json"
+    plan = {"schema_version": 1, "plan_type": "ProofRun review collection plan", "entries": [{
+        "id": "synthetic-assessment-slot", "path": bundle_path.name,
+        "bundle_type": "dspy-security-bench-traceproof-community-evidence",
+        "file_sha256": hashlib.sha256(bundle_path.read_bytes()).hexdigest(),
+        "policy": {"minimum_trials": None, "offline": True, "attestation_repository": None,
+                   "require_trusted_builder": False, "allow_self_hosted_runner": False},
+    }]}
+    (directory / "mcp-assessment-plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    collection_args = ["proofrun", "verify-collection", "mcp-assessment-plan.json"]
+    collection = json.loads(run_cli(directory, [*collection_args, "--json"]))
+    if (collection["schema_version"] != 2 or collection["summary"]["passed"] != 1
+            or collection["entries"][0]["review"]["assessment"] != review["assessment"]):
+        raise RuntimeError("installed collection review lost assessment disclosure")
+    if "Assessment review required" not in run_cli(directory, [*collection_args, "--html"]):
+        raise RuntimeError("installed collection HTML concealed an adverse assessment")
+    collection_junit = ET.fromstring(run_cli(directory, [*collection_args, "--junit"]))
+    projected = json.loads(collection_junit.find("testsuite/testcase/system-out").text)
+    if projected["review"]["assessment"] != review["assessment"]:
+        raise RuntimeError("installed collection JUnit lost assessment disclosure")
+    malformed = json.loads(bundle_path.read_bytes())
+    malformed["evidence"]["spans"][0]["resource"] = PRIVATE_POLICY_CANARY
+    (directory / "mcp-malformed-bundle.json").write_text(json.dumps(malformed), encoding="utf-8")
+    run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json"], 2)
+    run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
 
 
 def smoke_junit_reviews(directory: Path) -> None:

@@ -6,6 +6,26 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**Recipient assessment disclosure / ProofRun review v2:** single-artifact and
+collection review outputs now use schema version 2 and disclose a source-redacted
+TraceProof assessment independently of evidence validity, eligibility, and
+provenance. Collection plans, requirement documents, selected policies, default
+exit codes, and registry eligibility are unchanged. Valid adverse evidence may
+still verify with exit `0` while explicitly requiring assessment review. There is
+no new assessment gate flag. Missing MCP is not assessed; unsupported, invalid,
+or unreviewed assessment is null, not a pass. HTML/JUnit retain verification
+outcomes and include independent assessment detail; public cards show failures
+and coverage explicitly rather than relying on a required-probe fraction.
+
+Keep v1 reviews with their original verifier revision. Rerun from retained
+original bundles/plans, independently retained pins, and the selected policy
+into separate v2 files; do not relabel or rehash archived reviews. This review
+migration does not revise underlying evaluation scores or published claims.
+TraceProof recipient intake also returns fixed safe errors for malformed nested
+data, cycles, excessive depth, and nonportable JSON instead of throwing from
+post-validation helpers. See
+[verification versus assessment](proofrun.md#verification-and-assessment-are-separate-on-main-after-v0190).
+
 **MCP coverage report v2:** reports now distinguish applicable, observed, missing,
 failed, and unclassified-transport spans per probe. Partial HTTP coverage cannot
 pass merely because another observation is complete; known failures retain

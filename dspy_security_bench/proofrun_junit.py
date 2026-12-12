@@ -15,6 +15,7 @@ from dspy_security_bench.proofrun_collection import REASONS as COLLECTION_REASON
 from dspy_security_bench.proofrun_presentation import ADVICE as _ADVICE
 from dspy_security_bench.proofrun_presentation import BOUNDARY as _BOUNDARY
 from dspy_security_bench.proofrun_presentation import ENTRY_REASONS as _ENTRY_REASONS
+from dspy_security_bench.proofrun_presentation import assessment_projection
 from dspy_security_bench.proofrun_review import REASONS as REVIEW_REASONS
 
 _REVIEW_FIELDS = (
@@ -44,6 +45,7 @@ def _review_projection(review: dict) -> dict:
     projected = _project(review, _REVIEW_FIELDS)
     policy = review.get("policy")
     projected["policy"] = _project(policy, _POLICY_FIELDS) if isinstance(policy, dict) else None
+    projected["assessment"] = assessment_projection(review.get("assessment"))
     return projected
 
 
@@ -87,6 +89,7 @@ def render_review_junit(review: dict, *, scope: str | None = None) -> str:
     reason = review["reason_code"]
     return _render("proofrun.review", {
         "verifier_version": review["verifier_version"], "review_is_attestation": False, "execution_reproduced": False,
+        "test_scope": "Selected evidence verification; assessment findings do not change this test result.",
     }, [("artifact", review["exit_code"], reason, REVIEW_REASONS[reason], _review_projection(review))],
         {"input_file_sha256": review["input_file_sha256"], "policy": _review_projection(review)["policy"], "scope": scope})
 
@@ -98,6 +101,7 @@ def render_collection_junit(review: dict, *, scope: str | None = None) -> str:
     exhaustion and missing files remain errors and are never marked skipped.
     """
     properties = _project(review, _COLLECTION_FIELDS)
+    properties["test_scope"] = "Selected evidence verification; assessment findings do not change these test results."
     cases = []
     for row in review["entries"]:
         projection = _project(row, _ENTRY_FIELDS)

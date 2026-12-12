@@ -429,6 +429,37 @@ recomputes the sanitized evidence, all findings, the optional MCP report, and
 the bundle digest. Admission is based on evidence validity, not a favorable
 score. Raw source telemetry is never accepted into the registry.
 
+### Recipient assessment disclosure on main after v0.19.0
+
+`trace verify-submission` reads the bundle once and separately reports evidence
+validity, registry eligibility, recorded TraceProof findings, and the optional
+MCP assessment. Valid, eligible negative evidence still exits `0`; that verifies
+the evidence, not a clean security outcome. The assessment can simultaneously say
+**review required**. Invalid input exits `2`; valid but registry-ineligible
+evidence retains exit `1`. No new assessment-gating option is introduced.
+
+A missing MCP report is labeled **not assessed**, not a pass. STDIO-only evidence
+is explicitly **not HTTP-ready**. When supplied, MCP assessment disclosure includes
+its status, declared coverage, failed/unobserved checks, and HTTP/STDIO/unknown
+transport counts. This disclosure is freshly derived from the bound evidence and
+contains no source attributes, URLs, identities, or raw diagnostic text. Public
+evidence cards now display review state, failures, and coverage in text, not only
+a required-probe fraction or color; unavailable assessment is not promoted to ready.
+
+Recipient bundle validation also rejects malformed nested span/resource/source
+shapes, non-JSON values, cycles, and excessive nesting with fixed source-redacted
+errors instead of calling downstream helpers on invalid evidence. Library intake
+matches the existing 50 MiB and depth-100 JSON profile and does not silently coerce
+tuples or nontext keys. This is not a total-memory bound or source authentication.
+
+[ProofRun recipient review](proofrun.md#verification-and-assessment-are-separate-on-main-after-v0190)
+exposes the same assessment separately in version-2 single/collection review
+outputs and their HTML/JUnit presentations. Preserve old review archives and
+rerun from original artifacts, retained pins, and policy; do not relabel archives.
+Plans, requirement documents, default verification policies, registry eligibility,
+and published benchmark results are unchanged. Neither verification nor a ready
+assessment establishes complete telemetry, certification, or deployment approval.
+
 ## Threat model and non-claims
 
 TraceProof helps find authorization continuity, audience, scope, approval,

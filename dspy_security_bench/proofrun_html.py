@@ -6,11 +6,16 @@ import re
 from html import escape
 
 from dspy_security_bench.proofrun_collection import REASONS as COLLECTION_REASONS
-from dspy_security_bench.proofrun_presentation import ADVICE, BOUNDARY, ENTRY_REASONS
+from dspy_security_bench.proofrun_presentation import (
+    ADVICE,
+    BOUNDARY,
+    ENTRY_REASONS,
+    assessment_projection,
+)
 from dspy_security_bench.proofrun_review import ALL_FAMILIES
 from dspy_security_bench.proofrun_review import REASONS as REVIEW_REASONS
 
-_DECISIONS = ("Selected checks passed", "Requirements unmet", "Invalid or not reviewed")
+_DECISIONS = ("Evidence checks passed", "Evidence requirements unmet", "Invalid or not reviewed")
 _CLASSES = ("pass", "unmet", "invalid")
 _AXES = {
     "integrity": {"valid": "Valid", "invalid": "Invalid", "not_checked": "Not checked"},
@@ -94,6 +99,32 @@ def _policy(policy) -> str:
     ])
 
 
+def _assessment(value) -> str:
+    assessment = assessment_projection(value)
+    if assessment is None:
+        return '<section class="panel"><h3>Assessment not established</h3><p>No supported assessment projection is available. Evidence-verification success does not mean a security assessment passed.</p></section>'
+    count = assessment["trace_finding_count"]
+    mcp = assessment["mcp"]
+    attention = assessment["trace_review_required"] or mcp is not None and mcp["status"] == "review_required"
+    heading = "Assessment review required" if attention else "Recorded assessment observations"
+    source = f'<section class="panel{ " attention" if attention else "" }"><h3>{heading}</h3>'
+    source += f'<p>{count} recorded trace finding(s). Zero findings are not proof of safety.</p>'
+    if mcp is None:
+        source += '<p>MCP: not assessed; no MCP report was included.</p>'
+    else:
+        status = {"review_required": "Review required", "conformance_ready": "Selected HTTP probes ready",
+                  "not_applicable": "STDIO-only; not HTTP-ready"}[mcp["status"]]
+        source += _pairs([
+            ("MCP assessment", status),
+            ("Declared-evidence coverage", "Complete" if mcp["coverage_complete"] else "Incomplete"),
+            ("Failed MCP checks", mcp["failed_check_count"]),
+            ("Unobserved MCP checks", mcp["unobserved_check_count"]),
+            ("HTTP / STDIO observations", f"{mcp['http_observation_count']} / {mcp['stdio_observation_count']}"),
+            ("Unclassified transport observations", mcp["unknown_transport_observation_count"]),
+        ])
+    return source + '<p class="muted">This assessment describes declared evidence, not deployment approval or authenticated telemetry.</p></section>'
+
+
 def _entry(position, native, *, row=None):
     native = native if isinstance(native, dict) else {}
     row = row or {}
@@ -121,6 +152,7 @@ def _entry(position, native, *, row=None):
         ("Evidence tier", _label(_TIERS, native.get("evidence_tier"), "Not established")), ("Exit code", code),
     ])
     detail += '</section><section><h3>Selected policy</h3>' + _policy(native.get("policy")) + "</section></div>"
+    detail += _assessment(native.get("assessment"))
     detail += _fingerprints(identity_rows) + "</details>"
     return code, overview, detail
 

@@ -104,7 +104,7 @@ def review_collection(path: Path, *, expected_plan_file_sha256: str | None = Non
     except PackageNotFoundError:
         package_version = "unknown"
     result = {
-        "schema_version": 1, "review_type": "ProofRun collection verification", "verifier_version": package_version,
+        "schema_version": 2, "review_type": "ProofRun collection verification", "verifier_version": package_version,
         "plan_file_sha256": None, "expected_plan_file_sha256": None,
         "entries": [], "summary": {"required": 0, "reviewed": 0, "passed": 0, "not_passed": 0, "invalid": 0},
         "review_is_attestation": False, "execution_reproduced": False, "requirements_completeness_established": False,
