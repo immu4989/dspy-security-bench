@@ -1028,6 +1028,31 @@ def smoke_structural_reviews(directory: Path) -> None:
         raise RuntimeError("installed TraceProof synthesis replaced its report input")
     (directory / "trace-ambiguous.json").write_bytes(b'{"schema_version":1,"schema_version":1}')
     run_cli(directory, ["trace", "verify", "trace-ambiguous.json"], 2)
+    from dspy_security_bench.trace.proof import demo_otlp_payload
+
+    raw_trace = demo_otlp_payload()
+    raw_path = directory / "trace-raw.json"
+    raw_path.write_text(json.dumps(raw_trace), encoding="utf-8")
+    run_cli(directory, ["trace", "import", "trace-raw.json", "--out", "trace-import.json"])
+    imported_before = (directory / "trace-import.json").read_bytes()
+    raw_span = raw_trace["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
+    raw_trace["resourceSpans"][0]["scopeSpans"][0]["spans"].append(None)
+    raw_path.write_text(json.dumps(raw_trace), encoding="utf-8")
+    run_cli(directory, ["trace", "import", "trace-raw.json", "--out", "trace-import.json"], 2)
+    if (directory / "trace-import.json").read_bytes() != imported_before:
+        raise RuntimeError("installed TraceProof import discarded a malformed span")
+    raw_path.write_bytes(b'{"spans":[],"spans":[]}')
+    run_cli(directory, ["trace", "import", "trace-raw.json", "--out", "trace-import.json"], 2)
+    if (directory / "trace-import.json").read_bytes() != imported_before:
+        raise RuntimeError("installed TraceProof import replaced prior evidence after ambiguous JSON")
+    raw_path.write_bytes(b"\n".join(json.dumps({"spans": [raw_span], "scope": {"name": name},
+                                               "resource": {"attributes": {"service.name": name}}}).encode()
+                                     for name in ("first", "second")))
+    run_cli(directory, ["trace", "import", "trace-raw.json", "--out", "trace-flat-import.json"])
+    flat_evidence = json.loads((directory / "trace-flat-import.json").read_bytes())
+    if ({item["scope"] for item in flat_evidence["spans"]} != {"first", "second"}
+            or {item["resource"]["service.name"] for item in flat_evidence["spans"]} != {"first", "second"}):
+        raise RuntimeError("installed TraceProof JSON Lines import lost per-document metadata")
     run_cli(directory, ["trace", "bundle", "trace/trace-evidence.json", "trace/trace-report.json",
                         *metadata, "--out", "trace-bundle.json"])
     run_cli(directory, ["causal", "init", "--trace-out", "causal-trace.json", "--manifest-out", "causal-manifest.json"])

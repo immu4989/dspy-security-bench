@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- TraceProof raw intake rejects malformed structural records and ambiguous
+  aliases, bounds JSON/traversal, and preserves flat JSON Lines resource/scope
+  metadata. The metadata-loss correction is explicit in migration guidance;
+  existing grouped reference hashes and clean/adverse outcomes remain tested.
 - TraceProof exports protect source inputs, stage complete JSON/SARIF/OSCAL and
   demo sets, and recover handled partial publications. Strict saved-artifact
   intake and installed-package tests preserve adverse findings without implying

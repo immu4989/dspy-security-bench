@@ -8,9 +8,9 @@ on:
       - "dspy_security_bench/agents/**"
       - "dspy_security_bench/causal/**"
       - "dspy_security_bench/schedule/proof.py"
-      - "dspy_security_bench/trace/runtime.py"
-      - "dspy_security_bench/trace/cli.py"
+      - "dspy_security_bench/trace/**"
       - "tests/test_trace_exports.py"
+      - "tests/test_trace_intake.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
       - "tests/test_trace_runtime_lifecycle.py"
@@ -41,9 +41,9 @@ on:
       - "dspy_security_bench/agents/**"
       - "dspy_security_bench/causal/**"
       - "dspy_security_bench/schedule/proof.py"
-      - "dspy_security_bench/trace/runtime.py"
-      - "dspy_security_bench/trace/cli.py"
+      - "dspy_security_bench/trace/**"
       - "tests/test_trace_exports.py"
+      - "tests/test_trace_intake.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
       - "tests/test_trace_runtime_lifecycle.py"
@@ -128,3 +128,4 @@ jobs:
           tests/test_runtime_exports.py tests/test_causal_runtime.py tests/test_causal_intake.py
           tests/test_causal_exports.py
           tests/test_trace_exports.py
+          tests/test_trace_intake.py

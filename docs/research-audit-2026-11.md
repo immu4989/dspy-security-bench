@@ -8,6 +8,28 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: raw TraceProof records must not vanish during admission
+
+The [OTLP JSON encoding profile](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding)
+and [ProtoJSON format](https://protobuf.dev/programming-guides/json/) distinguish
+structured repeated fields and field aliases. TraceProof is a bounded local
+assessment projection, not a general conformant ProtoJSON implementation; its
+strict duplicate/alias rejection is an intentional intake policy.
+
+Reproduction found that appending a non-object span, a non-object resource group,
+or a conflicting flat container still produced verifiable evidence from the
+surviving subset. Size was checked before an unbounded file read, and flat JSON
+Lines merging discarded per-document resource/scope metadata.
+
+Raw admission now uses bounded strict file/mapping decoding, typed structural
+traversal, recognized-alias rejection, and document/group/span quotas. Flat JSON
+Lines retains metadata, with the resulting hash/redaction-count correction called
+out in migration guidance. Frozen grouped reference hashes, clean/adverse results,
+and legitimate parent-gap findings remain regression controls. Installed-wheel
+checks cover malformed import preservation and the metadata correction. This
+does not validate all telemetry fields, prove completeness, or authenticate raw
+exports; further attribute/value and policy admission review remains necessary.
+
 ### Follow-up: preserve every TraceProof export, including derived formats
 
 The same local audit found sequential direct writes in TraceProof's report,

@@ -19,6 +19,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 import yaml
 
+from dspy_security_bench.jsonio import decode_json_object, read_regular_bytes
 from dspy_security_bench.mission.loader import canonical_sha256
 
 EVIDENCE_TYPE = "traceproof-normalized-trace"
@@ -28,6 +29,9 @@ SCHEMA_VERSION = 1
 OSCAL_VERSION = "1.2.2"
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_SPANS = 10_000
+MAX_JSONL_DOCUMENTS = 10_000
+MAX_RESOURCE_GROUPS = 10_000
+MAX_SCOPE_GROUPS = 10_000
 MAX_ATTRIBUTES = 256
 MAX_VALUE_CHARS = 512
 DISCLAIMER = (
@@ -201,7 +205,7 @@ def build_trace_evidence(
 
     raw, source_sha256 = _read_source(source)
     policy, salt = load_redaction_policy(policy_path)
-    spans = list(_iter_spans(raw))
+    spans = list(_iter_spans(raw, max_spans=policy["max_spans"]))
     if not spans:
         raise ValueError("trace input contains no OTLP or flat JSON spans")
     if len(spans) > policy["max_spans"]:
@@ -697,93 +701,120 @@ def demo_otlp_payload() -> dict[str, Any]:
 
 def _read_source(source: str | Path | Mapping[str, Any]) -> tuple[dict[str, Any], str]:
     if isinstance(source, Mapping):
-        raw = json.loads(json.dumps(source, ensure_ascii=False, allow_nan=False))
+        try:
+            encoded = json.dumps(dict(source), ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except (TypeError, ValueError, RecursionError):
+            raise ValueError("trace mapping must contain canonical JSON-compatible data") from None
+        raw = decode_json_object(encoded, MAX_FILE_BYTES)
         return raw, canonical_sha256(raw)
-    path = Path(source)
     try:
-        size = path.stat().st_size
-        if size > MAX_FILE_BYTES:
-            raise ValueError(f"trace input exceeds {MAX_FILE_BYTES} byte limit")
-        encoded = path.read_bytes()
-        raw = _decode_json_or_json_lines(encoded)
-    except OSError as exc:
-        raise ValueError(f"could not read trace input: {exc}") from exc
-    if not isinstance(raw, dict):
-        raise ValueError("trace input root must be an object")
+        path = Path(source)
+    except TypeError:
+        raise ValueError("trace input must be an object or ordinary local file") from None
+    encoded = read_regular_bytes(path, MAX_FILE_BYTES)
+    raw = _decode_json_or_json_lines(encoded)
     return raw, hashlib.sha256(encoded).hexdigest()
 
 
 def _decode_json_or_json_lines(encoded: bytes) -> dict[str, Any]:
     """Decode one OTLP object or bounded Collector file-exporter JSON Lines."""
 
+    if len(encoded) > MAX_FILE_BYTES:
+        raise ValueError(f"trace input exceeds {MAX_FILE_BYTES} byte limit")
     try:
-        raw = json.loads(encoded)
-    except json.JSONDecodeError as first_error:
-        documents: list[dict[str, Any]] = []
-        for line_number, line in enumerate(encoded.splitlines(), start=1):
-            if not line.strip():
+        return decode_json_object(encoded, MAX_FILE_BYTES)
+    except ValueError:
+        # Only LF separates JSON Lines. A CR before LF is JSON whitespace;
+        # other separators must not turn an invalid document into valid records.
+        resources: list[Any] = []
+        kind = None
+        documents = 0
+        for line_number, line in enumerate(encoded.split(b"\n"), start=1):
+            if not line.strip(b" \t\r"):
                 continue
-            if len(documents) >= MAX_SPANS:
+            documents += 1
+            if documents > MAX_JSONL_DOCUMENTS:
                 raise ValueError("trace JSON Lines input exceeds the document boundary") from None
             try:
-                item = json.loads(line)
-            except json.JSONDecodeError as exc:
+                item = decode_json_object(line, MAX_FILE_BYTES)
+            except ValueError:
                 raise ValueError(
-                    f"trace input is neither JSON nor valid JSON Lines at line {line_number}"
-                ) from exc
-            if not isinstance(item, dict):
-                raise ValueError(
-                    f"trace JSON Lines document {line_number} must be an object"
+                    f"invalid bounded trace JSON or JSON Lines document at line {line_number}"
                 ) from None
-            documents.append(item)
-        if not documents:
-            raise ValueError(f"could not decode trace input: {first_error}") from first_error
-        resource_spans: list[Any] = []
-        flat_spans: list[Any] = []
-        for item in documents:
-            grouped = item.get("resourceSpans", item.get("resource_spans"))
-            if isinstance(grouped, list):
-                resource_spans.extend(grouped)
-            elif isinstance(item.get("spans"), list):
-                flat_spans.extend(item["spans"])
+            current, records = _trace_container(item)
+            if kind is not None and kind != current:
+                raise ValueError("trace JSON Lines cannot mix grouped and flat span documents") from None
+            kind = current
+            if current == "grouped":
+                resources.extend(records)
             else:
-                raise ValueError(
-                    "trace JSON Lines documents must contain resourceSpans or spans"
-                ) from None
-        if resource_spans and flat_spans:
-            raise ValueError(
-                "trace JSON Lines cannot mix grouped and flat span documents"
-            ) from None
-        raw = {"resourceSpans": resource_spans} if resource_spans else {"spans": flat_spans}
-    if not isinstance(raw, dict):
+                # Preserve each flat document's metadata rather than flattening
+                # spans into a new root that silently loses resource and scope.
+                resources.append({"resource": item.get("resource", {}), "scopeSpans": [{
+                    "scope": item.get("scope", {}), "spans": records,
+                }]})
+            if len(resources) > MAX_RESOURCE_GROUPS:
+                raise ValueError("trace input exceeds the resource-group boundary") from None
+        if not documents:
+            raise ValueError("trace input contains no JSON documents") from None
+        return {"resourceSpans": resources}
+
+
+def _trace_container(raw: Mapping[str, Any]) -> tuple[str, list]:
+    if not isinstance(raw, Mapping):
         raise ValueError("trace input root must be an object")
-    return raw
+    keys = [key for key in ("resourceSpans", "resource_spans", "spans") if key in raw]
+    if len(keys) != 1 or not isinstance(raw[keys[0]], list):
+        raise ValueError("trace input requires exactly one grouped or flat span array")
+    return ("flat" if keys[0] == "spans" else "grouped"), raw[keys[0]]
 
 
-def _iter_spans(raw: Mapping[str, Any]) -> Iterable[tuple[Mapping[str, Any], Any, Any]]:
-    resource_spans = raw.get("resourceSpans", raw.get("resource_spans"))
-    if isinstance(resource_spans, list):
-        for resource_group in resource_spans:
-            if not isinstance(resource_group, Mapping):
-                continue
-            resource = resource_group.get("resource", {})
-            scope_spans = resource_group.get("scopeSpans", resource_group.get("scope_spans", []))
-            if not isinstance(scope_spans, list):
-                continue
-            for scope_group in scope_spans:
-                if not isinstance(scope_group, Mapping):
-                    continue
-                scope = scope_group.get("scope", scope_group.get("instrumentationScope", {}))
-                for span in scope_group.get("spans", []):
-                    if isinstance(span, Mapping):
-                        yield span, resource, scope
-        return
-    spans = raw.get("spans")
-    if isinstance(spans, list):
-        resource = raw.get("resource", {})
-        scope = raw.get("scope", {})
-        for span in spans:
-            if isinstance(span, Mapping):
+def _optional_object(value: Any) -> Mapping[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ValueError("trace resource, scope, and group entries must be objects")
+    return value
+
+
+def _optional_array(value: Any) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError("trace scope/span collections must be arrays")
+    return value
+
+
+def _iter_spans(raw: Mapping[str, Any], *, max_spans: int = MAX_SPANS) -> Iterable[tuple[Mapping[str, Any], Any, Any]]:
+    kind, records = _trace_container(raw)
+    if kind == "flat":
+        groups = [{"resource": raw.get("resource", {}), "scopeSpans": [{
+            "scope": raw.get("scope", {}), "spans": records,
+        }]}]
+    else:
+        groups = records
+    if len(groups) > MAX_RESOURCE_GROUPS:
+        raise ValueError("trace input exceeds the resource-group boundary")
+    span_count = scope_count = 0
+    for resource_group in groups:
+        if not isinstance(resource_group, Mapping):
+            raise ValueError("trace resource-group entries must be objects")
+        resource = _optional_object(resource_group.get("resource"))
+        scope_groups = _optional_array(_first(resource_group, "scopeSpans", "scope_spans"))
+        scope_count += len(scope_groups)
+        if scope_count > MAX_SCOPE_GROUPS:
+            raise ValueError("trace input exceeds the scope-group boundary")
+        for scope_group in scope_groups:
+            if not isinstance(scope_group, Mapping):
+                raise ValueError("trace scope-group entries must be objects")
+            scope = _optional_object(_first(scope_group, "scope", "instrumentationScope"))
+            spans = _optional_array(scope_group.get("spans"))
+            span_count += len(spans)
+            if span_count > max_spans:
+                raise ValueError(f"trace input exceeds policy max_spans={max_spans}")
+            for span in spans:
+                if not isinstance(span, Mapping):
+                    raise ValueError("trace span entries must be objects")
                 yield span, resource, scope
 
 
@@ -1221,6 +1252,8 @@ def _integer(value: Any) -> int:
 
 
 def _first(value: Mapping[str, Any], *keys: str) -> Any:
+    if sum(key in value for key in keys) > 1:
+        raise ValueError("trace input contains ambiguous field aliases")
     for key in keys:
         if key in value:
             return value[key]

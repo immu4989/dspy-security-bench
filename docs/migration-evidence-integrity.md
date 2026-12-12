@@ -6,6 +6,16 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**TraceProof raw admission:** raw JSON/JSON Lines files now use bounded strict
+ordinary-file reading. Malformed structural entries and competing aliases are
+rejected instead of being silently omitted; group/document/span quotas apply
+before normalization. **Correction:** flat JSON Lines now retains each document's
+resource/scope metadata, so affected imports can have different evidence hashes
+and redaction counts. Preserve originals and producer revisions; valid grouped
+reference hashes and scoring are unchanged. This is not full OTLP conformance or
+a claim that every telemetry field has been validated. See
+[raw admission and correction](traceproof.md#structural-admission-on-main-after-v0190).
+
 **TraceProof CLI preservation:** all output commands now use staged publication;
 input aliases are rejected before processing and rechecked before writing. Analysis
 prepares all three formats and the demo all five files before publication, with

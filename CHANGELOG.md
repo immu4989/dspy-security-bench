@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- TraceProof raw import rejects malformed structural entries and competing
+  aliases instead of silently dropping them. Strict bounded JSON/JSON Lines and
+  traversal quotas preserve reference hashes and findings. **Correction:** flat
+  JSON Lines now retains per-document resource/scope metadata; affected imports
+  can have different evidence hashes and redaction counts. Preserve old artifacts
+  and review producer revisions; this is not full telemetry-field validation.
 - TraceProof CLI exports protect source evidence, prepare complete analysis/demo
   sets before publication, and use bounded rollback for up to five artifacts.
   Saved JSON intake rejects ambiguity and malformed values within a 50 MiB limit.

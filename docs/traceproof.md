@@ -67,8 +67,9 @@ error returns `2`; retained older files are not proof of a successful new analys
 Saved JSON artifacts read by `analyze`, `synthesize`, `export`, `verify`, MCP, and
 bundle review use strict ordinary-file intake bounded to 50 MiB. Duplicate keys,
 nonfinite numbers, invalid Unicode, and excessive nesting are rejected before
-artifact processing. This admission rule is separate from raw OTLP import and YAML
-policy parsing; it is not a new frozen scoring protocol or a claim of authenticity.
+artifact processing. Raw telemetry has additional structural admission rules below;
+YAML policy parsing is separate. This is not a new frozen scoring protocol or a
+claim of authenticity.
 
 The shared writer admits at most five outputs, each up to 50 MiB, and the same
 per-file limit applies to prior recovery bytes. These are byte/file limits, not
@@ -108,6 +109,42 @@ and keeps security assertions under the project-owned `dsb.*` namespace.
 An attribute beginning with `dsb.` is not trusted merely because of its prefix:
 only names in `allowed_dsb_attributes` survive. Secret-shaped values are
 dropped even from approved keys.
+
+### Structural admission on main after v0.19.0
+
+Raw files use strict UTF-8 JSON or LF-delimited JSON Lines, with CRLF accepted.
+Reading is limited to 50 MiB plus one overflow-probe byte; overflow fails before
+decoding. The final file component must be an ordinary non-symlink file. Duplicate
+JSON keys, nonfinite numbers, invalid Unicode, and excessive nesting fail rather
+than being interpreted differently by different parsers. Library mappings are
+detached and checked against the same JSON byte/depth rules after serialization;
+this is not a bound on peak memory or arbitrary Python object behavior.
+
+Exactly one grouped (`resourceSpans` or `resource_spans`) or flat (`spans`) array
+is accepted per document. JSON Lines cannot mix grouped and flat documents, even
+when one is empty. Recognized competing aliases are rejected, including equal
+values. Resource/scope groups and span entries must be objects; malformed entries
+are no longer skipped. Optional resource/scope objects and nested collections may
+be absent or null. A nonempty surviving subset is not a substitute for a valid
+complete input document.
+
+The admission profile caps JSON Lines at 10,000 documents and traversal at 10,000
+resource groups and 10,000 scope groups, including empty ones. The configured
+span limit (at most 10,000) is enforced during traversal before normalization.
+These checks are not full OTLP/ProtoJSON conformance or complete validation of
+every attribute, event, timestamp, and dropped-record counter. Normalization
+still applies the documented redaction and truncation rules. Omitted spans,
+instrumentation gaps, and exporter honesty cannot be established from this file.
+
+**Correction:** flat JSON Lines previously lost per-document resource and scope
+metadata when merging spans. Import now preserves and sanitizes that metadata
+using the same rules as individual flat documents. Reimporting affected raw files
+can therefore produce different evidence hashes, metadata, and redaction counts.
+The source hash still identifies the exact original file bytes; valid grouped
+reference evidence, reports, and scoring remain unchanged. Retain historical
+artifacts and producer revisions; do not overwrite them or mix corrected imports
+into prior comparisons without review. If admission fails, correct/re-export the
+source with its owner rather than silently deleting rejected records.
 
 ## Redaction challenge
 
