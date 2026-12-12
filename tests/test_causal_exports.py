@@ -186,8 +186,8 @@ def test_starter_export_failures_return_cli_error_and_do_not_touch_existing_outp
     assert all(path.read_bytes() == b"KEEP" for path in outputs)
 
 
-@pytest.mark.parametrize("count", [0, 4])
-def test_shared_writer_rejects_sets_outside_the_three_artifact_limit(tmp_path, count):
-    with pytest.raises(ValueError, match="one through three"):
+@pytest.mark.parametrize("count", [0, 6])
+def test_shared_writer_rejects_sets_outside_the_five_artifact_limit(tmp_path, count):
+    with pytest.raises(ValueError, match="one through five"):
         runtimeio.write_runtime_artifacts([(tmp_path / str(i), b"data") for i in range(count)])
     assert not list(tmp_path.iterdir())

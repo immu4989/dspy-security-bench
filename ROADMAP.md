@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- TraceProof exports protect source inputs, stage complete JSON/SARIF/OSCAL and
+  demo sets, and recover handled partial publications. Strict saved-artifact
+  intake and installed-package tests preserve adverse findings without implying
+  multi-file atomicity, authenticity, or safe arbitrary raw telemetry.
 - Causal command-line assessments protect input evidence from output aliases,
   recover failed multi-file publications, and fail explicit safety/completeness
   gates when no schedule exists instead of treating missing analysis as a pass.

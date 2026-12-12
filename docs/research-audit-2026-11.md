@@ -8,6 +8,22 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: preserve every TraceProof export, including derived formats
+
+The same local audit found sequential direct writes in TraceProof's report,
+SARIF/OSCAL, starter, and five-file demo paths. A derived-format failure could
+leave a mixed assessment set, while an output alias could destroy its source.
+The [documented file replacement boundary](https://docs.python.org/3/library/os.html#os.replace)
+supports single-file replacement, not a multi-file transaction.
+
+All TraceProof CLI writers now use shared staged publication, with an explicit
+five-artifact cap, preflight/recheck of source aliases, and complete derivation
+and encoding before installation. Failure injection covers all five publication
+indices, interrupts after rename, and all ten hard-link pairs; installed-wheel
+checks retain valid adverse findings and verify source/stale-set preservation.
+Saved JSON artifacts use bounded strict decoding. These changes preserve frozen
+scoring and do not imply complete telemetry, safe raw data, or crash-safe storage.
+
 ### Follow-up: command-line review must preserve its evidence inputs — December 1, 2026
 
 [Python's replacement semantics](https://docs.python.org/3/library/os.html#os.replace)

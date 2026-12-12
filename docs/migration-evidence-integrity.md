@@ -6,6 +6,16 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**TraceProof CLI preservation:** all output commands now use staged publication;
+input aliases are rejected before processing and rechecked before writing. Analysis
+prepares all three formats and the demo all five files before publication, with
+bounded rollback on handled failure. Saved JSON artifact intake is strict and
+limited to 50 MiB; old ambiguous JSON must not be silently repaired and treated as
+original evidence. Valid scoring and adverse-result exit codes remain unchanged.
+The shared writer now permits up to five artifacts; this does not make a set an
+atomic transaction or guarantee crash durability. See
+[preservation and limits](traceproof.md#cli-evidence-preservation-on-main-after-v0190).
+
 **Causal CLI publication and gates:** commands now prepare complete output sets
 before recoverable publication, reject output/input aliases, and retain prior
 sets when requested schedule artifacts cannot be generated. Up to three outputs

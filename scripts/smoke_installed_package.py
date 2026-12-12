@@ -1005,6 +1005,29 @@ def smoke_structural_reviews(directory: Path) -> None:
     metadata = ["--submitter", "fictional-wheel-smoke", "--runtime", "synthetic",
                 "--source-repository", "https://example.com/synthetic"]
     run_cli(directory, ["trace", "demo", "--out-dir", "trace"])
+    trace_source = directory / "trace/trace-evidence.json"
+    trace_before = trace_source.read_bytes()
+    run_cli(directory, ["trace", "analyze", "trace/trace-evidence.json", "--out", "trace/trace-evidence.json"], 2)
+    if trace_source.read_bytes() != trace_before:
+        raise RuntimeError("installed TraceProof exporter replaced input evidence")
+    run_cli(directory, ["trace", "analyze", "trace/trace-evidence.json", "--out", "trace-analysis.json",
+                        "--sarif-out", "trace-analysis.sarif", "--oscal-out", "trace-assessment.json"], 1)
+    trace_outputs = [directory / name for name in ("trace-analysis.json", "trace-analysis.sarif", "trace-assessment.json")]
+    trace_prior = [path.read_bytes() for path in trace_outputs]
+    if not json.loads(trace_prior[0])["summary"]["finding_count"]:
+        raise RuntimeError("installed TraceProof analysis lost adverse evidence")
+    (directory / "trace-blocked-output").mkdir()
+    run_cli(directory, ["trace", "analyze", "trace/trace-evidence.json", "--out", "trace-analysis.json",
+                        "--sarif-out", "trace-analysis.sarif", "--oscal-out", "trace-blocked-output"], 2)
+    if [path.read_bytes() for path in trace_outputs] != trace_prior:
+        raise RuntimeError("installed TraceProof exporter changed a failed output set")
+    report_before = (directory / "trace/trace-report.json").read_bytes()
+    run_cli(directory, ["trace", "synthesize", "trace/trace-evidence.json", "--report", "trace/trace-report.json",
+                        "--out", "trace/trace-report.json"], 2)
+    if (directory / "trace/trace-report.json").read_bytes() != report_before:
+        raise RuntimeError("installed TraceProof synthesis replaced its report input")
+    (directory / "trace-ambiguous.json").write_bytes(b'{"schema_version":1,"schema_version":1}')
+    run_cli(directory, ["trace", "verify", "trace-ambiguous.json"], 2)
     run_cli(directory, ["trace", "bundle", "trace/trace-evidence.json", "trace/trace-report.json",
                         *metadata, "--out", "trace-bundle.json"])
     run_cli(directory, ["causal", "init", "--trace-out", "causal-trace.json", "--manifest-out", "causal-manifest.json"])

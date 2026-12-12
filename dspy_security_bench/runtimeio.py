@@ -1,4 +1,4 @@
-"""Staged replacement for up to three owner-controlled evidence artifacts.
+"""Staged replacement for up to five owner-controlled evidence artifacts.
 
 Individual replacements are atomic, not a multi-file transaction or a durability
 guarantee. Parent directories must remain stable and owned by the caller.
@@ -18,7 +18,7 @@ from dspy_security_bench.jsonio import read_regular_bytes
 from dspy_security_bench.outputio import write_new_file
 
 MAX_RUNTIME_ARTIFACT_BYTES = 50 * 1024 * 1024
-MAX_RUNTIME_ARTIFACTS = 3
+MAX_RUNTIME_ARTIFACTS = 5
 
 
 class RuntimeArtifactExportError(OSError):
@@ -46,7 +46,7 @@ def runtime_destinations(paths) -> tuple[Path, ...]:
     """Resolve parents, reject known aliases/links, and do not create anything."""
     paths = tuple(Path(path) for path in paths)
     if not 1 <= len(paths) <= MAX_RUNTIME_ARTIFACTS:
-        raise ValueError("runtime export requires one through three destinations")
+        raise ValueError("runtime export requires one through five destinations")
     resolved = tuple(path.parent.resolve() / path.name for path in paths)
     # Conservative on case-sensitive filesystems so a pair also works on Windows
     # and common macOS filesystems. Do not follow a final-component link.

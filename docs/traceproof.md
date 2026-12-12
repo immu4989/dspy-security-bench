@@ -48,6 +48,38 @@ usable review gate. It exits `0` when no such finding exists and `2` for an
 invalid input or configuration. A finding is deterministic protocol evidence,
 not a vulnerability verdict; the accountable owner evaluates context and risk.
 
+## CLI evidence preservation on main after v0.19.0
+
+Outputs must be distinct ordinary files or absent, and must not alias any input
+(including a policy, optional report, or MCP report). Checks reject final-component
+symlinks, known hard-link aliases, case-only aliases, and parent/child destinations
+before reading inputs, then recheck before publication. `--force` for starter
+files does not bypass these protections. A runtime scaffold cannot overwrite its
+configured future telemetry path.
+
+Analysis prepares all requested JSON/SARIF/OSCAL outputs before writing any of
+them; the demo does the same for all five files. Serialization rejects nonfinite
+numbers. All CLI writers use private staged UTF-8/LF output, with bounded rollback
+on handled publication failure. Existing adverse-result exit codes are unchanged:
+exit `1` from analysis still retains the complete requested findings set. An export
+error returns `2`; retained older files are not proof of a successful new analysis.
+
+Saved JSON artifacts read by `analyze`, `synthesize`, `export`, `verify`, MCP, and
+bundle review use strict ordinary-file intake bounded to 50 MiB. Duplicate keys,
+nonfinite numbers, invalid Unicode, and excessive nesting are rejected before
+artifact processing. This admission rule is separate from raw OTLP import and YAML
+policy parsing; it is not a new frozen scoring protocol or a claim of authenticity.
+
+The shared writer admits at most five outputs, each up to 50 MiB, and the same
+per-file limit applies to prior recovery bytes. These are byte/file limits, not
+a total memory bound. Individual replacements are atomic; **the set is not**.
+Concurrent readers may see an intermediate set. Stable owner-controlled parent
+directories and a single writer remain required; process death, power loss,
+hostile directory races, and original metadata restoration are not covered.
+Incomplete rollback or cleanup reports owner-local recovery paths. Review those
+privately before retrying; final outputs still require privacy review. See
+[recovery details](traceproof-runtime-kit.md#recoverable-runtime-exports).
+
 ## Input contract
 
 TraceProof accepts a single OTLP JSON object, newline-delimited OTLP JSON

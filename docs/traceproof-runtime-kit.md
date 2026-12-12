@@ -128,8 +128,8 @@ comparing old and new captures.
 ### Recoverable runtime exports
 
 On main after v0.19.0, `TraceRecorder.write` and `CausalRuntimeSession.write`
-share a staged local writer. It accepts at most three artifacts (including the
-CausalProof CLI's report/scenario/schedule set), each at most
+share a staged local writer. It accepts at most five artifacts (including the
+TraceProof CLI's five-file demo and CausalProof's three-file assessment), each at most
 50 MiB, and applies the same limit to each prior file retained for recovery.
 It writes exact UTF-8/LF bytes into unique private sibling directories before
 replacing any output. Staging is `0700` and new files are `0600` on POSIX;

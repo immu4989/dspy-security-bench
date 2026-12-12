@@ -9,6 +9,9 @@ from pathlib import Path
 
 import yaml
 
+from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.runtimeio import runtime_destinations, write_runtime_artifacts
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -116,29 +119,34 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "init-policy":
             path = Path(args.out)
+            _outputs([path])
             if path.exists() and not args.force:
                 print(f"[trace] kept existing {path} (use --force to replace)", file=sys.stderr)
                 return 1
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(yaml.safe_dump(default_redaction_policy(), sort_keys=False))
+            write_runtime_artifacts([(path, yaml.safe_dump(default_redaction_policy(), sort_keys=False).encode("utf-8"))])
             print(f"[trace] created {path}")
             return 0
         if args.command == "import":
+            sources = [args.source] + ([args.policy] if args.policy else [])
+            _outputs([args.out], protected=sources)
             evidence = build_trace_evidence(args.source, policy_path=args.policy)
-            _write(args.out, evidence)
+            _write(args.out, evidence, protected=sources)
             print(
                 f"[trace] sanitized {evidence['span_count']} spans across {evidence['trace_count']} traces"
             )
             print(f"[trace] wrote {args.out} ({evidence['evidence_sha256']})")
             return 0
         if args.command == "analyze":
+            paths = [value for value in (args.out, args.sarif_out, args.oscal_out) if value is not None]
+            _outputs(paths, protected=[args.evidence])
             evidence = _read(args.evidence)
             report = analyze_trace_evidence(evidence)
-            _write(args.out, report)
+            artifacts = [(args.out, report)]
             if args.sarif_out:
-                _write(args.sarif_out, export_sarif(report))
+                artifacts.append((args.sarif_out, export_sarif(report)))
             if args.oscal_out:
-                _write(args.oscal_out, export_oscal(report))
+                artifacts.append((args.oscal_out, export_oscal(report)))
+            _write_many(artifacts, protected=[args.evidence])
             summary = report["summary"]
             print(
                 f"[trace] {summary['finding_count']} findings; review_required={str(summary['review_required']).lower()}"
@@ -146,16 +154,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[trace] wrote {args.out}")
             return 1 if summary["critical"] or summary["high"] else 0
         if args.command == "synthesize":
+            sources = [args.evidence] + ([args.report] if args.report else [])
+            _outputs([args.out], protected=sources)
             evidence = _read(args.evidence)
             report = _read(args.report) if args.report else None
             twin = synthesize_trace_twin(evidence, report)
-            _write(args.out, twin)
+            _write(args.out, twin, protected=sources)
             print(f"[trace] wrote privacy-bounded replay twin {args.out}")
             return 0
         if args.command == "export":
+            _outputs([args.out], protected=[args.report])
             report = _read(args.report)
             payload = export_sarif(report) if args.format == "sarif" else export_oscal(report)
-            _write(args.out, payload)
+            _write(args.out, payload, protected=[args.report])
             print(f"[trace] wrote {args.format.upper()} {args.out}")
             return 0
         if args.command == "verify":
@@ -166,18 +177,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[trace] verified {args.path}")
             return 0
         if args.command == "demo":
+            paths = []
+            if args.out_dir:
+                paths = [Path(args.out_dir) / name for name in (
+                    "trace-evidence.json", "trace-report.json", "trace-twin.json",
+                    "trace-results.sarif", "assessment-results.json",
+                )]
+                _outputs(paths)
             evidence = build_trace_evidence(demo_otlp_payload())
             report = analyze_trace_evidence(evidence)
             twin = synthesize_trace_twin(evidence, report)
             if args.out_dir:
-                root = Path(args.out_dir)
-                root.mkdir(parents=True, exist_ok=True)
-                _write(root / "trace-evidence.json", evidence)
-                _write(root / "trace-report.json", report)
-                _write(root / "trace-twin.json", twin)
-                _write(root / "trace-results.sarif", export_sarif(report))
-                _write(root / "assessment-results.json", export_oscal(report))
-                print(f"[trace] wrote five demo artifacts to {root}")
+                _write_many(list(zip(paths, (evidence, report, twin, export_sarif(report), export_oscal(report)), strict=True)))
+                print(f"[trace] wrote five demo artifacts to {args.out_dir}")
             if args.as_json:
                 print(json.dumps(report, indent=2, sort_keys=True))
             else:
@@ -195,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "challenge":
             from dspy_security_bench.trace.challenge import run_redaction_challenge
 
+            if args.out:
+                _outputs([args.out])
             report = run_redaction_challenge()
             if args.out:
                 _write(args.out, report)
@@ -211,6 +225,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "bundle":
             from dspy_security_bench.trace.evidence import build_trace_submission_bundle
 
+            sources = [args.evidence, args.report] + ([args.mcp_report] if args.mcp_report else [])
+            _outputs([args.out], protected=sources)
             bundle = build_trace_submission_bundle(
                 _read(args.evidence),
                 _read(args.report),
@@ -220,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
                 notes=args.notes,
                 mcp_report=_read(args.mcp_report) if args.mcp_report else None,
             )
-            _write(args.out, bundle)
+            _write(args.out, bundle, protected=sources)
             print(f"[trace] wrote self-attested community bundle {args.out}")
             return 0
         if args.command == "verify-submission":
@@ -243,16 +259,28 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _read(path: str | Path) -> dict:
-    payload = json.loads(Path(path).read_text())
-    if not isinstance(payload, dict):
-        raise ValueError("JSON root must be an object")
-    return payload
+    from dspy_security_bench.trace.proof import MAX_FILE_BYTES
+
+    return read_json_object(Path(path), MAX_FILE_BYTES)
 
 
-def _write(path: str | Path, payload: dict) -> None:
-    destination = Path(path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+def _outputs(paths, *, protected=()) -> tuple[Path, ...]:
+    destinations = runtime_destinations(paths)
+    for destination in destinations:
+        for source in protected:
+            runtime_destinations((destination, source))
+    return destinations
+
+
+def _write_many(artifacts, *, protected=()) -> None:
+    destinations = _outputs([path for path, _ in artifacts], protected=protected)
+    encoded = [(destination, (json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
+               for destination, (_, payload) in zip(destinations, artifacts, strict=True)]
+    write_runtime_artifacts(encoded)
+
+
+def _write(path: str | Path, payload: dict, *, protected=()) -> None:
+    _write_many([(path, payload)], protected=protected)
 
 
 def _runtime(args) -> int:
@@ -280,11 +308,13 @@ def _runtime(args) -> int:
         return 0 if report["ready"] else 1
     if args.runtime_command == "scaffold":
         path = Path(args.out)
+        # The generated program's future telemetry is also owner evidence, not
+        # a safe place to install Python source, even when --force is requested.
+        _outputs([path], protected=[args.trace_out])
         if path.exists() and not args.force:
             print(f"[trace] kept existing {path} (use --force to replace)", file=sys.stderr)
             return 1
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(runtime_scaffold(args.agent, output_path=args.trace_out), encoding="utf-8")
+        write_runtime_artifacts([(path, runtime_scaffold(args.agent, output_path=args.trace_out).encode("utf-8"))])
         print(f"[trace] created content-free runtime target {path}")
         print(f"Next: review security_context, then import build_traced_agent from {path.stem}")
         return 0
@@ -301,8 +331,9 @@ def _mcp(args) -> int:
         print("Usage: dspy-security-bench trace mcp <analyze|verify> [args...]")
         return 0
     if args.mcp_command == "analyze":
+        _outputs([args.out], protected=[args.evidence])
         report = analyze_mcp_authorization(_read(args.evidence))
-        _write(args.out, report)
+        _write(args.out, report, protected=[args.evidence])
         summary = report["summary"]
         print(
             f"[trace] MCP {report['specification_revision']}: "

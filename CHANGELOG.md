@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- TraceProof CLI exports protect source evidence, prepare complete analysis/demo
+  sets before publication, and use bounded rollback for up to five artifacts.
+  Saved JSON intake rejects ambiguity and malformed values within a 50 MiB limit.
+  Failure/interrupt and installed-package checks preserve adverse outcomes and
+  frozen scoring; the multi-file set is not an atomic or crash-durable transaction.
 - ScheduleProof's library verifier returns validation errors for non-object,
   noncanonical, and cyclic reports before replay instead of raising exceptions.
   Valid safe/unsafe evidence and frozen protocol identities remain unchanged.
