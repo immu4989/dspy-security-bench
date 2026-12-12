@@ -6,6 +6,16 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**TraceProof policy admission:** policy files now use bounded YAML composition
+and ordinary-file reads. Duplicate/merged settings, collection aliases, unsafe
+value shapes, and parser overflows fail without source excerpts or private salt
+text in ordinary diagnostics. Valid custom/default policies retain their behavior.
+Saved policy snapshots must be complete and normalized, with private `hash_salt`
+excluded even after rehashing; schema and community review checks enforce this
+boundary. Review historical artifacts instead of silently rewriting them. Public
+policy IDs/attribute names still require owner privacy review. See
+[policy limits and custody](traceproof.md#redaction-policy-admission-on-main-after-v0190).
+
 **TraceProof raw admission:** raw JSON/JSON Lines files now use bounded strict
 ordinary-file reading. Malformed structural entries and competing aliases are
 rejected instead of being silently omitted; group/document/span quotas apply

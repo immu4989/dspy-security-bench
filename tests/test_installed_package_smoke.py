@@ -45,6 +45,15 @@ def test_unexpected_exit_and_timeout_fail_the_smoke(tmp_path, monkeypatch):
         smoke.run_cli(tmp_path, ["--version"])
 
 
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_private_policy_output_fails_even_on_expected_exit(tmp_path, monkeypatch, stream):
+    result = SimpleNamespace(returncode=2, stdout="", stderr="")
+    setattr(result, stream, smoke.PRIVATE_POLICY_CANARY)
+    monkeypatch.setattr(smoke.subprocess, "run", lambda *a, **k: result)
+    with pytest.raises(RuntimeError, match="disclosed private fixture"):
+        smoke.run_cli(tmp_path, ["trace", "import"], 2)
+
+
 def test_bootstrap_blocks_accidental_python_socket_calls():
     assert "socket.socket.connect = offline" in smoke.BOOTSTRAP
     assert "socket.socket.connect_ex = offline" in smoke.BOOTSTRAP
@@ -76,11 +85,13 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
         with monkeypatch.context() as scoped:
             scoped.chdir(directory)
             assert main(arguments) == expected
-        return capsys.readouterr().out
+        captured = capsys.readouterr()
+        assert smoke.PRIVATE_POLICY_CANARY not in captured.out + captured.err
+        return captured.out
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 200
+    assert len(calls) == 205
     for prefix, name in (("", "graph-v1"), ("v2-", "graph-v2")):
         assert (["graph", f"{prefix}verify", f"{name}.json"], 0) in calls
         assert (["graph", f"{prefix}verify", f"{name}-invalid.json"], 1) in calls

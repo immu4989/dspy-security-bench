@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- TraceProof policy loading bounds parsing and withholds private error excerpts.
+  Evidence/schema/community review reject malformed public policy snapshots and
+  private salt fields, including fully rehashed artifacts. Installed CLI checks
+  detect private canaries in both output streams, not just unexpected exit codes.
 - TraceProof raw intake rejects malformed structural records and ambiguous
   aliases, bounds JSON/traversal, and preserves flat JSON Lines resource/scope
   metadata. The metadata-loss correction is explicit in migration guidance;

@@ -199,6 +199,39 @@ selected evidence check, not full MCP certification. See the
 Rules operate only on sanitized, declared evidence. Absence of a finding is not
 proof that an undeclared event was safe or that instrumentation was complete.
 
+## Redaction-policy admission on main after v0.19.0
+
+Policy files use bounded UTF-8 JSON/YAML from ordinary non-symlink files. Limits
+are 1,000,000 source bytes, 50 nesting levels, 10,000 composed YAML nodes (including
+alias references), and 128 characters per numeric literal. The normalized public
+policy also has a 1,000,000-byte serialized UTF-8 limit. These are admission limits,
+not a peak-memory bound or a filesystem-latency guarantee; use stable owner-controlled
+local files.
+
+Duplicate mapping keys, YAML merge keys, collection aliases/cycles, non-string
+mapping keys, unsupported tags/types, nonfinite numbers, and invalid Unicode are
+rejected. Scalar aliases and quoted dates remain supported. Schema checks retain
+the existing boolean/integer distinctions, list normalization, defaults, and
+valid custom policy behavior. Parser errors and unknown-field diagnostics do not
+echo source excerpts, unknown keys, or salt values; ordinary formatted exception
+tracebacks suppress the underlying parser error. Debuggers that capture locals,
+external logging, and copies of the original policy remain owner-controlled.
+
+Saved evidence must contain a complete, normalized public policy with no extra
+fields. A `hash_salt` field is forbidden there even if the policy, evidence, report,
+and bundle hashes have all been recomputed. The published JSON schema enforces
+representable public-policy shape constraints; native verification additionally
+checks normalization and the byte limit. A hash is not a substitute for policy
+validation. A rejected historical artifact should be retained for review, not
+rewritten to look like an original producer output.
+
+The policy ID and allow/hash/drop attribute names are public settings copied into
+evidence. Do not put secrets in those fields or reuse a private salt through a
+scalar alias in a public field. This check does not classify arbitrary text as
+secret-free, establish that a custom allowlist is appropriate, or make pseudonyms
+anonymous. The default salt is public; organizations should select and protect
+their own salt according to their data-handling policy.
+
 ## Privacy and custody boundary
 
 The default policy is deny-by-default:

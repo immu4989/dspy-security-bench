@@ -21,6 +21,7 @@ import yaml
 
 from dspy_security_bench.jsonio import decode_json_object, read_regular_bytes
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.yamlio import BoundedSafeLoader
 
 EVIDENCE_TYPE = "traceproof-normalized-trace"
 REPORT_TYPE = "TraceProof / Privacy-bounded agent trace analysis"
@@ -32,6 +33,10 @@ MAX_SPANS = 10_000
 MAX_JSONL_DOCUMENTS = 10_000
 MAX_RESOURCE_GROUPS = 10_000
 MAX_SCOPE_GROUPS = 10_000
+MAX_POLICY_BYTES = 1_000_000
+MAX_POLICY_DEPTH = 50
+MAX_POLICY_NODES = 10_000
+MAX_POLICY_NUMBER_CHARS = 128
 MAX_ATTRIBUTES = 256
 MAX_VALUE_CHARS = 512
 DISCLAIMER = (
@@ -144,22 +149,39 @@ def default_redaction_policy() -> dict[str, Any]:
     }
 
 
+class _RedactionPolicyLoader(BoundedSafeLoader):
+    def __init__(self, stream):
+        super().__init__(stream, max_depth=MAX_POLICY_DEPTH, max_nodes=MAX_POLICY_NODES,
+                         max_number_chars=MAX_POLICY_NUMBER_CHARS)
+
+
 def load_redaction_policy(path: str | Path | None) -> tuple[dict[str, Any], str]:
     """Load and validate a JSON/YAML policy; return the public policy and hash salt."""
 
     raw: Any = default_redaction_policy()
     if path is not None:
-        source = Path(path)
         try:
-            raw = yaml.safe_load(source.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError) as exc:
-            raise ValueError(f"could not read redaction policy: {exc}") from exc
+            source = Path(path)
+        except TypeError:
+            raise ValueError("redaction policy must be an ordinary local file") from None
+        encoded = read_regular_bytes(source, MAX_POLICY_BYTES)
+        if len(encoded) > MAX_POLICY_BYTES:
+            raise ValueError("redaction policy exceeds the input byte limit")
+        try:
+            raw = yaml.load(encoded.decode("utf-8"), Loader=_RedactionPolicyLoader)
+        except (yaml.YAMLError, UnicodeError, RecursionError):
+            # Parser exceptions carry source excerpts and marks. Do not chain
+            # them into ordinary tracebacks or echo a private hash salt in CI.
+            raise ValueError("redaction policy must be bounded valid UTF-8 YAML") from None
+    return _validated_redaction_policy(raw)
+
+
+def _validated_redaction_policy(raw: Any) -> tuple[dict[str, Any], str]:
     if not isinstance(raw, Mapping):
         raise ValueError("redaction policy must be an object")
     allowed = set(default_redaction_policy()) | {"hash_salt"}
-    extra = sorted(set(raw) - allowed)
-    if extra:
-        raise ValueError("unsupported redaction policy fields: " + ", ".join(extra))
+    if set(raw) - allowed:
+        raise ValueError("redaction policy contains unsupported fields")
     merged = {**default_redaction_policy(), **dict(raw)}
     if type(merged.get("schema_version")) is not int or merged.get("schema_version") != 1:
         raise ValueError("redaction policy schema_version must be 1")
@@ -193,7 +215,23 @@ def load_redaction_policy(path: str | Path | None) -> tuple[dict[str, Any], str]
     salt = merged.pop("hash_salt", "traceproof-local-v1")
     if not isinstance(salt, str) or len(salt) < 8:
         raise ValueError("redaction policy hash_salt must contain at least 8 characters")
-    return json.loads(json.dumps(merged)), salt
+    try:
+        encoded = json.dumps(merged, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, RecursionError):
+        raise ValueError("public redaction policy must be valid JSON data") from None
+    if len(encoded) > MAX_POLICY_BYTES:
+        raise ValueError("normalized public redaction policy exceeds the byte limit")
+    return json.loads(encoded), salt
+
+
+def _valid_public_policy(value: Any) -> bool:
+    if not isinstance(value, Mapping) or set(value) != set(default_redaction_policy()):
+        return False
+    try:
+        normalized, _ = _validated_redaction_policy(value)
+    except (TypeError, ValueError, RecursionError):
+        return False
+    return normalized == value
 
 
 def build_trace_evidence(
@@ -357,6 +395,8 @@ def verify_trace_evidence(payload: Mapping[str, Any]) -> tuple[str, ...]:
         if not _is_digest(payload.get(field)):
             errors.append(f"{field} must be a SHA-256 digest")
     policy = payload.get("policy")
+    if not _valid_public_policy(policy):
+        errors.append("policy must be a complete normalized public redaction policy without private fields")
     if not isinstance(policy, Mapping) or payload.get("policy_sha256") != _safe_hash(policy):
         errors.append("policy_sha256 does not match canonical policy")
     spans = payload.get("spans")
@@ -1279,7 +1319,7 @@ def _is_digest(value: Any) -> bool:
 def _safe_hash(value: Any) -> str | None:
     try:
         return canonical_sha256(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return None
 
 

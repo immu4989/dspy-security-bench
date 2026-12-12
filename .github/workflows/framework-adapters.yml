@@ -11,6 +11,8 @@ on:
       - "dspy_security_bench/trace/**"
       - "tests/test_trace_exports.py"
       - "tests/test_trace_intake.py"
+      - "tests/test_trace_policy.py"
+      - "dspy_security_bench/yamlio.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
       - "tests/test_trace_runtime_lifecycle.py"
@@ -44,6 +46,8 @@ on:
       - "dspy_security_bench/trace/**"
       - "tests/test_trace_exports.py"
       - "tests/test_trace_intake.py"
+      - "tests/test_trace_policy.py"
+      - "dspy_security_bench/yamlio.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
       - "tests/test_trace_runtime_lifecycle.py"
@@ -129,3 +133,4 @@ jobs:
           tests/test_causal_exports.py
           tests/test_trace_exports.py
           tests/test_trace_intake.py
+          tests/test_trace_policy.py

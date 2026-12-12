@@ -3,13 +3,13 @@
   "$id": "https://immu4989.github.io/dspy-security-bench/schemas/trace-evidence.schema.json",
   "title": "TraceProof normalized trace evidence",
   "type": "object",
-  "required": ["schema_version", "evidence_type", "source_sha256", "policy_sha256", "trace_count", "span_count", "spans", "redaction_summary", "evidence_sha256", "disclaimer"],
+  "required": ["schema_version", "evidence_type", "source_format", "source_sha256", "policy", "policy_sha256", "salt_sha256", "trace_count", "span_count", "spans", "redaction_summary", "evidence_sha256", "disclaimer"],
   "properties": {
     "schema_version": {"const": 1},
     "evidence_type": {"const": "traceproof-normalized-trace"},
     "source_format": {"const": "opentelemetry-json"},
     "source_sha256": {"$ref": "#/$defs/digest"},
-    "policy": {"type": "object"},
+    "policy": {"$ref": "#/$defs/publicPolicy"},
     "policy_sha256": {"$ref": "#/$defs/digest"},
     "salt_sha256": {"$ref": "#/$defs/digest"},
     "trace_count": {"type": "integer", "minimum": 1},
@@ -44,6 +44,26 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "publicPolicy": {
+      "type": "object",
+      "description": "Complete normalized public settings. Private hash_salt is forbidden. Native verification additionally checks sorted lists and the serialized byte limit.",
+      "required": ["schema_version", "policy_id", "allow_attributes", "allowed_dsb_attributes", "hash_attributes", "drop_attributes", "allow_dsb_security_attributes", "keep_span_names", "max_spans", "max_attributes_per_span", "max_value_chars"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"type": "integer", "const": 1},
+        "policy_id": {"type": "string", "minLength": 1},
+        "allow_attributes": {"$ref": "#/$defs/policyNames"},
+        "allowed_dsb_attributes": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^dsb\\."}},
+        "hash_attributes": {"$ref": "#/$defs/policyNames"},
+        "drop_attributes": {"$ref": "#/$defs/policyNames"},
+        "allow_dsb_security_attributes": {"type": "boolean"},
+        "keep_span_names": {"type": "boolean"},
+        "max_spans": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "max_attributes_per_span": {"type": "integer", "minimum": 1, "maximum": 256},
+        "max_value_chars": {"type": "integer", "minimum": 1, "maximum": 512}
+      }
+    },
+    "policyNames": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "pseudonym": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
   }

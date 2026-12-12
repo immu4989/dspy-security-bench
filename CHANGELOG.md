@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- TraceProof policy loading rejects ambiguous/oversized YAML without exposing
+  private source values in ordinary diagnostics. Saved evidence requires complete
+  normalized public settings, excluding `hash_salt` even after rehashing; the
+  schema, community review, and installed-output canary checks cover this boundary.
+  Valid custom/default policies and reference hashes remain unchanged; public
+  policy text and custom allowlists still require owner review.
 - TraceProof raw import rejects malformed structural entries and competing
   aliases instead of silently dropping them. Strict bounded JSON/JSON Lines and
   traversal quotas preserve reference hashes and findings. **Correction:** flat

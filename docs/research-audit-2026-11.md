@@ -8,6 +8,23 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: configuration errors and self-hashes are not privacy boundaries
+
+[PyYAML's error and mark documentation](https://pyyaml.org/wiki/PyYAMLDocumentation#yamlerror)
+describes parser diagnostics that can reference source positions and buffers.
+Local tests reproduced raw policy values in error messages and silent duplicate-key
+replacement. Saved TraceProof policy dictionaries were only hash-checked, so a
+rehashed artifact could include the otherwise private `hash_salt` field.
+
+Policy input now uses the shared bounded safe loader, fixed diagnostics, and
+typed normalization. Native evidence checks and the public JSON schema enforce
+the public-policy shape; rehashed private-field bundles fail family and downstream
+structural review. Tests include ordinary formatted tracebacks, CLI output
+preservation, independent schema checks, and installed-child stdout/stderr canary
+detection even on expected failure exits. Valid custom/default policy behavior
+and the existing reference hashes remain controls. This does not classify arbitrary
+public policy text as secret-free or establish a safe deployment allowlist.
+
 ### Follow-up: raw TraceProof records must not vanish during admission
 
 The [OTLP JSON encoding profile](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding)

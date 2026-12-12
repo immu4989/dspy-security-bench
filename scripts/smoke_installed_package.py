@@ -14,6 +14,8 @@ import tempfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+PRIVATE_POLICY_CANARY = "synthetic-private-policy-canary"
+
 BOOTSTRAP = r'''
 import importlib.metadata
 import importlib.resources
@@ -629,6 +631,8 @@ def run_cli(directory: Path, arguments: list[str], expected: int = 0) -> str:
         [sys.executable, "-I", "-c", BOOTSTRAP, *arguments],
         cwd=directory, capture_output=True, text=True, timeout=60, check=False,
     )
+    if PRIVATE_POLICY_CANARY in result.stdout + result.stderr:
+        raise RuntimeError("installed policy diagnostics disclosed private fixture content")
     if result.returncode != expected:
         raise RuntimeError(
             f"installed CLI {arguments[:2]!r}: expected exit {expected}, got {result.returncode}\n"
@@ -1055,6 +1059,35 @@ def smoke_structural_reviews(directory: Path) -> None:
         raise RuntimeError("installed TraceProof JSON Lines import lost per-document metadata")
     run_cli(directory, ["trace", "bundle", "trace/trace-evidence.json", "trace/trace-report.json",
                         *metadata, "--out", "trace-bundle.json"])
+    policy_path = directory / "trace-policy.yaml"
+    policy_path.write_text("hash_salt: " + PRIVATE_POLICY_CANARY + "\n", encoding="utf-8")
+    run_cli(directory, ["trace", "import", "trace-raw.json", "--policy", "trace-policy.yaml", "--out", "trace-policy-evidence.json"])
+    private_before = (directory / "trace-policy-evidence.json").read_bytes()
+    if PRIVATE_POLICY_CANARY.encode() in private_before:
+        raise RuntimeError("installed TraceProof policy import retained private salt text")
+    for source in ("hash_salt: [" + PRIVATE_POLICY_CANARY, "policy_id: first\npolicy_id: second"):
+        policy_path.write_text(source, encoding="utf-8")
+        run_cli(directory, ["trace", "import", "trace-raw.json", "--policy", "trace-policy.yaml", "--out", "trace-policy-evidence.json"], 2)
+        if (directory / "trace-policy-evidence.json").read_bytes() != private_before:
+            raise RuntimeError("installed policy failure changed prior evidence")
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    def rehash_field(payload, field):
+        payload.pop(field, None)
+        payload[field] = canonical_sha256(payload)
+
+    private_bundle = json.loads((directory / "trace-bundle.json").read_bytes())
+    private_evidence = private_bundle["evidence"]
+    private_evidence["policy"]["hash_salt"] = PRIVATE_POLICY_CANARY
+    private_evidence["policy_sha256"] = canonical_sha256(private_evidence["policy"])
+    rehash_field(private_evidence, "evidence_sha256")
+    private_bundle["report"]["source_evidence_sha256"] = private_evidence["evidence_sha256"]
+    private_bundle["report"]["policy_sha256"] = private_evidence["policy_sha256"]
+    rehash_field(private_bundle["report"], "report_sha256")
+    rehash_field(private_bundle, "bundle_sha256")
+    (directory / "trace-private-policy-bundle.json").write_text(json.dumps(private_bundle), encoding="utf-8")
+    run_cli(directory, ["trace", "verify-submission", "trace-private-policy-bundle.json"], 2)
+    run_cli(directory, ["proofrun", "verify", "trace-private-policy-bundle.json", "--structural", "--offline"], 2)
     run_cli(directory, ["causal", "init", "--trace-out", "causal-trace.json", "--manifest-out", "causal-manifest.json"])
     run_cli(directory, ["causal", "bundle", "causal-trace.json", "causal-manifest.json",
                         *metadata, "--out", "causal-bundle.json"])
