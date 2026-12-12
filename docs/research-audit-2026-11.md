@@ -8,6 +8,30 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: self-consistent evidence must still obey its privacy policy
+
+[OpenTelemetry's sensitive-data guidance](https://opentelemetry.io/docs/security/handling-sensitive-data/)
+emphasizes context-specific review, data minimization, and the limits of hashing
+for anonymization. The local audit reproduced successful verification after adding
+forbidden prompt attributes, unhashed identity values, or secret-shaped scope
+metadata and recomputing the artifact hash. Digest consistency alone did not check
+whether retained data conformed to the declared redaction boundary.
+
+Native review now applies the declared attribute policy across span/resource/event
+maps, requires pseudonym shape where hashing is prescribed, and checks bounded
+normalized metadata and event structure. Generated evidence passes the same
+verification before it is returned. Regression cases distinguish forged-but-rehashed
+violations from valid custom policies and existing reference outputs.
+
+Two producer corrections are explicit in migration guidance: known secret-shaped
+kept names/scopes are redacted before truncation, and the ellipsis fits within the
+configured text limit. Affected imported hashes/counts may change; historical
+artifacts remain preserved for owner review. The schema describes representable
+structure, while policy-dependent and pattern checks require native verification.
+These checks neither authenticate pseudonyms nor recognize arbitrary sensitive
+text, prove source completeness, validate every security assertion, or authorize
+sharing or deployment.
+
 ### Follow-up: configuration errors and self-hashes are not privacy boundaries
 
 [PyYAML's error and mark documentation](https://pyyaml.org/wiki/PyYAMLDocumentation#yamlerror)

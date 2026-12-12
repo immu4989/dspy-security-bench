@@ -232,6 +232,54 @@ secret-free, establish that a custom allowlist is appropriate, or make pseudonym
 anonymous. The default salt is public; organizations should select and protect
 their own salt according to their data-handling policy.
 
+## Normalized evidence privacy checks on main after v0.19.0
+
+An internally consistent hash does not establish that an artifact obeys its
+declared redaction policy. Native verification now checks retained attributes in
+span, resource, and event maps against that policy's allow/hash/drop rules and
+existing DSB security-attribute exceptions. Retained identity/hash-designated
+values must have the `sha256:` pseudonym shape; the verifier cannot recompute their
+relationship to private source values or a salt. Matching a digest's shape is not
+evidence of authenticity, anonymity, or correct hashing by the exporter.
+
+The evidence must also obey its declared span and attribute-count limits. Retained
+non-hashed values are bounded JSON scalars or lists, with at most 64 items per list;
+text follows `max_value_chars`, and known secret-shaped values are rejected.
+Pseudonym digests retain their full fixed representation rather than being
+truncated to that text limit. Each normalized span has a fixed field set, a uint64
+start timestamp, finite nonnegative bounded duration, a bounded scope identifier,
+and at most 64 events. Events contain only a bounded supported name and an
+attribute map. These are normalized-artifact checks, not full validation of every
+raw OTLP field or proof that the declared security attributes are truthful.
+
+Normalized kind/status fields use text: kinds accept `"0"`–`"5"`, the uppercase
+names `UNSPECIFIED`, `INTERNAL`, `SERVER`, `CLIENT`, `PRODUCER`, `CONSUMER`, or those
+names with `SPAN_KIND_`; statuses accept `"0"`–`"2"`, `UNSET`, `OK`, `ERROR`, or
+those names with `STATUS_CODE_`. Raw import preserves these supported representations
+and rejects unsupported kind/status data instead of retaining arbitrary text.
+When `keep_span_names` is false, the saved name must derive from the retained
+operation/method attribute or the fixed `agent.operation` fallback. When names are
+kept, their policy length limit applies. The producer now verifies its own result
+before returning it, so a failed normalization cannot be published as valid evidence.
+
+**Corrections:** known secret-shaped values in kept span names, event names, and
+scope names are now replaced before truncation and included in removal counts.
+Truncation counts the ellipsis inside the configured character limit rather than
+producing a value one character too long. Affected imports can therefore have
+different metadata, counts, and hashes; historical artifacts that violate the
+stronger boundary may fail review even after rehashing. Retain originals and
+producer revisions, then separately reimport or re-export corrected evidence
+with its owner. Do not silently trim and rehash an archive to make it pass.
+Existing reference hashes and the frozen scoring rules remain unchanged.
+
+The JSON schema covers representable structural constraints; native verification
+is still required for policy-dependent and secret-pattern checks. Neither check
+recognizes every sensitive value or determines whether an owner-selected allowlist
+is appropriate. Review arbitrary text, public policy settings, and the proposed
+sharing boundary before publication. This follows OpenTelemetry's emphasis on
+context-specific responsibility and data minimization, not a promise of automatic
+anonymization. See [OpenTelemetry sensitive-data guidance](https://opentelemetry.io/docs/security/handling-sensitive-data/).
+
 ## Privacy and custody boundary
 
 The default policy is deny-by-default:

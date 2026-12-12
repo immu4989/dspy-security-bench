@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
@@ -121,6 +122,13 @@ _SAFE_DSB_ATTRIBUTES = {
     "dsb.mcp.transport",
 }
 _SAFE_EVENT_PREFIXES = ("gen_ai.", "mcp.", "tool.", "auth.", "approval.", "effect.")
+_SPAN_KINDS = frozenset(str(value) for value in range(6)) | frozenset(
+    prefix + name for prefix in ("", "SPAN_KIND_")
+    for name in ("UNSPECIFIED", "INTERNAL", "SERVER", "CLIENT", "PRODUCER", "CONSUMER")
+)
+_SPAN_STATUSES = frozenset(str(value) for value in range(3)) | frozenset(
+    prefix + name for prefix in ("", "STATUS_CODE_") for name in ("UNSET", "OK", "ERROR")
+)
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _SECRET_VALUE_PATTERNS = (
     re.compile(r"(?i)\bbearer\s+[a-z0-9._~+/=-]{8,}"),
@@ -279,6 +287,9 @@ def build_trace_evidence(
         "disclaimer": DISCLAIMER,
     }
     payload["evidence_sha256"] = canonical_sha256(payload)
+    errors = verify_trace_evidence(payload)
+    if errors:
+        raise ValueError("generated TraceProof evidence violates the normalized policy boundary")
     return payload
 
 
@@ -395,14 +406,17 @@ def verify_trace_evidence(payload: Mapping[str, Any]) -> tuple[str, ...]:
         if not _is_digest(payload.get(field)):
             errors.append(f"{field} must be a SHA-256 digest")
     policy = payload.get("policy")
-    if not _valid_public_policy(policy):
+    valid_policy = _valid_public_policy(policy)
+    if not valid_policy:
         errors.append("policy must be a complete normalized public redaction policy without private fields")
     if not isinstance(policy, Mapping) or payload.get("policy_sha256") != _safe_hash(policy):
         errors.append("policy_sha256 does not match canonical policy")
     spans = payload.get("spans")
     if not isinstance(spans, list) or not spans or len(spans) > MAX_SPANS:
         errors.append("spans must contain 1 to 10000 normalized spans")
-    elif not all(_valid_normalized_span(item) for item in spans):
+    elif not valid_policy or len(spans) > policy["max_spans"] or not all(
+        _valid_normalized_span(item, policy) for item in spans
+    ):
         errors.append("one or more normalized spans are invalid or contain unsupported fields")
     else:
         if type(payload.get("span_count")) is not int or payload.get("span_count") != len(spans):
@@ -813,7 +827,7 @@ def _optional_object(value: Any) -> Mapping[str, Any]:
     if value is None:
         return {}
     if not isinstance(value, Mapping):
-        raise ValueError("trace resource, scope, and group entries must be objects")
+        raise ValueError("trace metadata must be an object")
     return value
 
 
@@ -880,6 +894,9 @@ def _normalize_span(
     duration = max(0.0, (end - start) / 1_000_000) if end >= start else 0.0
     raw_name = str(span.get("name", "span"))
     operation = safe_attrs.get("gen_ai.operation.name") or safe_attrs.get("mcp.method.name")
+    if policy["keep_span_names"] and _secret_like_value(raw_name):
+        raw_name = "redacted-span"
+        counters["secret"] += 1
     name = (
         _safe_value(raw_name, int(policy["max_value_chars"]), counters)
         if policy["keep_span_names"]
@@ -892,7 +909,10 @@ def _normalize_span(
             if not isinstance(event, Mapping):
                 continue
             event_name = str(event.get("name", "event"))
-            if not event_name.startswith(_SAFE_EVENT_PREFIXES):
+            if _secret_like_value(event_name):
+                event_name = "event"
+                counters["secret"] += 1
+            elif not event_name.startswith(_SAFE_EVENT_PREFIXES):
                 event_name = "event"
             events.append(
                 {
@@ -902,18 +922,23 @@ def _normalize_span(
                     ),
                 }
             )
-    status = span.get("status", {})
-    code = status.get("code", "UNSET") if isinstance(status, Mapping) else "UNSET"
+    status = _optional_object(span.get("status"))
+    code = status.get("code")
+    code = "UNSET" if code is None else str(code)
+    kind = span.get("kind")
+    kind = "UNSPECIFIED" if kind is None else str(kind)
+    if code not in _SPAN_STATUSES or kind not in _SPAN_KINDS:
+        raise ValueError("trace kind and status must use supported OTLP enum values")
     return {
         "trace_id": _pseudonym("trace", trace_raw, salt),
         "span_id": _pseudonym("span", span_raw, salt),
         "parent_span_id": _pseudonym("span", parent_raw, salt) if parent_raw else None,
         "name": name,
-        "kind": str(span.get("kind", "UNSPECIFIED")),
+        "kind": kind,
         "start_time_unix_nano": start,
         "duration_ms": round(duration, 6),
-        "status": str(code),
-        "scope": _safe_scope(scope),
+        "status": code,
+        "scope": _safe_scope(scope, counters),
         "resource": safe_resource,
         "attributes": safe_attrs,
         "events": events,
@@ -1149,7 +1174,7 @@ def _report_summary(
     }
 
 
-def _valid_normalized_span(value: Any) -> bool:
+def _valid_normalized_span(value: Any, policy: Mapping[str, Any]) -> bool:
     fields = {
         "trace_id",
         "span_id",
@@ -1166,18 +1191,89 @@ def _valid_normalized_span(value: Any) -> bool:
     }
     if not isinstance(value, Mapping) or set(value) != fields:
         return False
+    if not _json_bounded(value):
+        return False
     if not _pseudonym_digest(value.get("trace_id")) or not _pseudonym_digest(value.get("span_id")):
         return False
     parent = value.get("parent_span_id")
     if parent is not None and not _pseudonym_digest(parent):
         return False
-    if not isinstance(value.get("name"), str) or len(value["name"]) > MAX_VALUE_CHARS:
+    name = value.get("name")
+    name_limit = policy["max_value_chars"] if policy["keep_span_names"] else MAX_VALUE_CHARS
+    if not isinstance(name, str) or len(name) > name_limit or _secret_like_value(name):
         return False
-    if not isinstance(value.get("attributes"), Mapping) or not isinstance(
-        value.get("resource"), Mapping
-    ):
+    if (not isinstance(value.get("kind"), str) or value["kind"] not in _SPAN_KINDS
+            or not isinstance(value.get("status"), str) or value["status"] not in _SPAN_STATUSES):
         return False
-    return _json_bounded(value)
+    start, duration = value.get("start_time_unix_nano"), value.get("duration_ms")
+    if (type(start) is not int or not 0 <= start <= 2**64 - 1
+            or type(duration) not in (int, float) or duration < 0
+            or duration > (2**64 - 1) / 1_000_000 or not math.isfinite(duration)):
+        return False
+    scope = value.get("scope")
+    if not isinstance(scope, str) or not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,128}", scope) or _secret_like_value(scope):
+        return False
+    if not _valid_normalized_attributes(value.get("attributes"), policy) or not _valid_normalized_attributes(value.get("resource"), policy):
+        return False
+    if not policy["keep_span_names"]:
+        attributes = value["attributes"]
+        operation = attributes.get("gen_ai.operation.name") or attributes.get("mcp.method.name")
+        if name != str(operation or "agent.operation"):
+            return False
+    events = value.get("events")
+    if not isinstance(events, list) or len(events) > 64:
+        return False
+    for event in events:
+        if not isinstance(event, Mapping) or set(event) != {"name", "attributes"}:
+            return False
+        event_name = event.get("name")
+        if (not isinstance(event_name, str) or len(event_name) > 128
+                or not (event_name == "event" or event_name.startswith(_SAFE_EVENT_PREFIXES))
+                or _secret_like_value(event_name)
+                or not _valid_normalized_attributes(event.get("attributes"), policy)):
+            return False
+    return True
+
+
+def _valid_normalized_attributes(values: Any, policy: Mapping[str, Any]) -> bool:
+    if not isinstance(values, Mapping) or len(values) > policy["max_attributes_per_span"]:
+        return False
+    allowed, hashed, dropped = (set(policy[field]) for field in ("allow_attributes", "hash_attributes", "drop_attributes"))
+    safe_dsb = set(policy["allowed_dsb_attributes"]) if policy["allow_dsb_security_attributes"] else set()
+    for key, value in values.items():
+        if not isinstance(key, str):
+            return False
+        normalized = key.strip().lower()
+        privileged = normalized in safe_dsb
+        if ((_matches_token(normalized, _SECRET_TOKENS) or _matches_token(normalized, _CONTENT_TOKENS | dropped))
+                and not privileged):
+            return False
+        if _matches_token(normalized, _IDENTITY_TOKENS | hashed):
+            if not _pseudonym_digest(value):
+                return False
+        elif (normalized not in allowed and not privileged
+              or not _valid_normalized_value(value, policy["max_value_chars"])
+              or _secret_like_value(value)):
+            return False
+    return True
+
+
+def _valid_normalized_value(value: Any, limit: int, depth: int = 0) -> bool:
+    if depth > 100:
+        return False
+    if value is None or type(value) in (bool, int):
+        return True
+    if type(value) is float:
+        return math.isfinite(value)
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeError:
+            return False
+        return len(value) <= limit
+    return isinstance(value, list) and len(value) <= 64 and all(
+        _valid_normalized_value(item, limit, depth + 1) for item in value
+    )
 
 
 def _valid_finding(value: Any) -> bool:
@@ -1259,15 +1355,18 @@ def _safe_value(value: Any, limit: int, counters: Counter[str]) -> Any:
     text = str(value)
     if len(text) > limit:
         counters["truncated"] += 1
-        text = text[:limit] + "…"
+        text = text[:limit - 1] + "…"
     return text
 
 
-def _safe_scope(scope: Any) -> str:
+def _safe_scope(scope: Any, counters: Counter[str]) -> str:
     if not isinstance(scope, Mapping):
         return "unknown"
     name = scope.get("name", "unknown")
     text = str(name)
+    if _secret_like_value(text):
+        counters["secret"] += 1
+        return "redacted-scope"
     return text[:128] if re.fullmatch(r"[A-Za-z0-9_.:/-]{1,128}", text) else "redacted-scope"
 
 
@@ -1326,7 +1425,7 @@ def _safe_hash(value: Any) -> str | None:
 def _json_bounded(value: Any) -> bool:
     try:
         return len(json.dumps(value, allow_nan=False)) <= 2_000_000
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return False
 
 

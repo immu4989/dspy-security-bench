@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://immu4989.github.io/dspy-security-bench/schemas/trace-evidence.schema.json",
   "title": "TraceProof normalized trace evidence",
+  "description": "Structural constraints for normalized JSON evidence. Native verification additionally checks hashes, declared policy bounds and key admission, secret-shaped values, pseudonyms, derived names, finite values, Unicode, and nesting depth.",
   "type": "object",
   "required": ["schema_version", "evidence_type", "source_format", "source_sha256", "policy", "policy_sha256", "salt_sha256", "trace_count", "span_count", "spans", "redaction_summary", "evidence_sha256", "disclaimer"],
   "properties": {
@@ -27,14 +28,14 @@
           "span_id": {"$ref": "#/$defs/pseudonym"},
           "parent_span_id": {"oneOf": [{"$ref": "#/$defs/pseudonym"}, {"type": "null"}]},
           "name": {"type": "string", "maxLength": 512},
-          "kind": {"type": "string"},
-          "start_time_unix_nano": {"type": "integer", "minimum": 0},
-          "duration_ms": {"type": "number", "minimum": 0},
-          "status": {"type": "string"},
-          "scope": {"type": "string"},
-          "resource": {"type": "object"},
-          "attributes": {"type": "object"},
-          "events": {"type": "array"}
+          "kind": {"$ref": "#/$defs/spanKind"},
+          "start_time_unix_nano": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+          "duration_ms": {"type": "number", "minimum": 0, "maximum": 18446744073709.55},
+          "status": {"$ref": "#/$defs/spanStatus"},
+          "scope": {"type": "string", "minLength": 1, "maxLength": 128, "not": {"pattern": "[^A-Za-z0-9_.:/-]"}},
+          "resource": {"$ref": "#/$defs/normalizedAttributes"},
+          "attributes": {"$ref": "#/$defs/normalizedAttributes"},
+          "events": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/normalizedEvent"}}
         }
       }
     },
@@ -44,6 +45,37 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "spanKind": {
+      "type": "string",
+      "enum": ["0", "1", "2", "3", "4", "5", "UNSPECIFIED", "INTERNAL", "SERVER", "CLIENT", "PRODUCER", "CONSUMER", "SPAN_KIND_UNSPECIFIED", "SPAN_KIND_INTERNAL", "SPAN_KIND_SERVER", "SPAN_KIND_CLIENT", "SPAN_KIND_PRODUCER", "SPAN_KIND_CONSUMER"]
+    },
+    "spanStatus": {
+      "type": "string",
+      "enum": ["0", "1", "2", "UNSET", "OK", "ERROR", "STATUS_CODE_UNSET", "STATUS_CODE_OK", "STATUS_CODE_ERROR"]
+    },
+    "normalizedAttributes": {
+      "type": "object",
+      "maxProperties": 256,
+      "propertyNames": {"type": "string"},
+      "description": "Native verification additionally applies this artifact's policy and pseudonym/secret checks to every key and value.",
+      "additionalProperties": {"$ref": "#/$defs/normalizedValue"}
+    },
+    "normalizedValue": {
+      "oneOf": [
+        {"type": ["null", "boolean", "number"]},
+        {"type": "string", "maxLength": 512},
+        {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/normalizedValue"}}
+      ]
+    },
+    "normalizedEvent": {
+      "type": "object",
+      "required": ["name", "attributes"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "maxLength": 128, "anyOf": [{"const": "event"}, {"pattern": "^(gen_ai\\.|mcp\\.|tool\\.|auth\\.|approval\\.|effect\\.)"}]},
+        "attributes": {"$ref": "#/$defs/normalizedAttributes"}
+      }
+    },
     "publicPolicy": {
       "type": "object",
       "description": "Complete normalized public settings. Private hash_salt is forbidden. Native verification additionally checks sorted lists and the serialized byte limit.",

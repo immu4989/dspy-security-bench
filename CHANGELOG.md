@@ -10,6 +10,14 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- TraceProof verifies normalized evidence against its declared attribute policy
+  across span/resource/events, including pseudonym shape, typed bounded metadata,
+  and supported kind/status text. The producer checks its own result before export.
+  **Corrections:** known secret-shaped kept names/scopes are redacted before
+  truncation, and the ellipsis fits within the configured limit. Affected hashes
+  and counts can change; retain historical artifacts and producer revisions.
+  Reference hashes/scoring remain unchanged; these checks do not prove anonymity,
+  authenticity, complete telemetry, or that arbitrary text is safe to publish.
 - TraceProof policy loading rejects ambiguous/oversized YAML without exposing
   private source values in ordinary diagnostics. Saved evidence requires complete
   normalized public settings, excluding `hash_salt` even after rehashing; the

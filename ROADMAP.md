@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- TraceProof native verification checks declared redaction rules across normalized
+  attributes and events, with bounded metadata and a producer self-check. Rehashed
+  privacy violations fail review. Metadata redaction and truncation corrections
+  are documented without claiming pseudonym authenticity or automatic anonymization.
 - TraceProof policy loading bounds parsing and withholds private error excerpts.
   Evidence/schema/community review reject malformed public policy snapshots and
   private salt fields, including fully rehashed artifacts. Installed CLI checks

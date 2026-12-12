@@ -15,6 +15,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 PRIVATE_POLICY_CANARY = "synthetic-private-policy-canary"
+PRIVATE_TRACE_CANARY = "sk-synthetictracecanary12345"
 
 BOOTSTRAP = r'''
 import importlib.metadata
@@ -631,8 +632,8 @@ def run_cli(directory: Path, arguments: list[str], expected: int = 0) -> str:
         [sys.executable, "-I", "-c", BOOTSTRAP, *arguments],
         cwd=directory, capture_output=True, text=True, timeout=60, check=False,
     )
-    if PRIVATE_POLICY_CANARY in result.stdout + result.stderr:
-        raise RuntimeError("installed policy diagnostics disclosed private fixture content")
+    if any(canary in result.stdout + result.stderr for canary in (PRIVATE_POLICY_CANARY, PRIVATE_TRACE_CANARY)):
+        raise RuntimeError("installed diagnostics disclosed private fixture content")
     if result.returncode != expected:
         raise RuntimeError(
             f"installed CLI {arguments[:2]!r}: expected exit {expected}, got {result.returncode}\n"
@@ -1088,6 +1089,37 @@ def smoke_structural_reviews(directory: Path) -> None:
     (directory / "trace-private-policy-bundle.json").write_text(json.dumps(private_bundle), encoding="utf-8")
     run_cli(directory, ["trace", "verify-submission", "trace-private-policy-bundle.json"], 2)
     run_cli(directory, ["proofrun", "verify", "trace-private-policy-bundle.json", "--structural", "--offline"], 2)
+    boundary_bundle = json.loads((directory / "trace-bundle.json").read_bytes())
+    boundary_evidence = boundary_bundle["evidence"]
+    boundary_evidence["spans"][0]["attributes"]["gen_ai.prompt"] = PRIVATE_POLICY_CANARY
+    rehash_field(boundary_evidence, "evidence_sha256")
+    boundary_bundle["report"]["source_evidence_sha256"] = boundary_evidence["evidence_sha256"]
+    rehash_field(boundary_bundle["report"], "report_sha256")
+    rehash_field(boundary_bundle, "bundle_sha256")
+    (directory / "trace-boundary-evidence.json").write_text(json.dumps(boundary_evidence), encoding="utf-8")
+    (directory / "trace-boundary-bundle.json").write_text(json.dumps(boundary_bundle), encoding="utf-8")
+    run_cli(directory, ["trace", "verify", "trace-boundary-evidence.json"], 2)
+    run_cli(directory, ["trace", "analyze", "trace-boundary-evidence.json", "--out", "trace-analysis.json",
+                        "--sarif-out", "trace-analysis.sarif", "--oscal-out", "trace-assessment.json"], 2)
+    if [path.read_bytes() for path in trace_outputs] != trace_prior:
+        raise RuntimeError("installed privacy-boundary failure replaced prior assessment outputs")
+    run_cli(directory, ["trace", "verify-submission", "trace-boundary-bundle.json"], 2)
+    run_cli(directory, ["proofrun", "verify", "trace-boundary-bundle.json", "--structural", "--offline"], 2)
+    metadata_trace = {"scope": {"name": PRIVATE_TRACE_CANARY}, "spans": [{
+        "traceId": "a" * 32, "spanId": "b" * 16, "name": PRIVATE_TRACE_CANARY,
+        "attributes": {"gen_ai.agent.name": "long-ordinary-name"},
+        "events": [{"name": "tool." + PRIVATE_TRACE_CANARY, "attributes": {}}],
+    }]}
+    raw_path.write_text(json.dumps(metadata_trace), encoding="utf-8")
+    policy_path.write_text("keep_span_names: true\nmax_value_chars: 4\n", encoding="utf-8")
+    run_cli(directory, ["trace", "import", "trace-raw.json", "--policy", "trace-policy.yaml", "--out", "trace-metadata.json"])
+    metadata_bytes = (directory / "trace-metadata.json").read_bytes()
+    metadata_evidence = json.loads(metadata_bytes)
+    if (PRIVATE_TRACE_CANARY.encode() in metadata_bytes
+            or metadata_evidence["redaction_summary"]["secret_fields_removed"] != 3
+            or len(metadata_evidence["spans"][0]["attributes"]["gen_ai.agent.name"]) != 4):
+        raise RuntimeError("installed metadata redaction or inclusive truncation failed")
+    run_cli(directory, ["trace", "verify", "trace-metadata.json"])
     run_cli(directory, ["causal", "init", "--trace-out", "causal-trace.json", "--manifest-out", "causal-manifest.json"])
     run_cli(directory, ["causal", "bundle", "causal-trace.json", "causal-manifest.json",
                         *metadata, "--out", "causal-bundle.json"])

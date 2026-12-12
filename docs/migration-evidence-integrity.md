@@ -6,6 +6,19 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**TraceProof normalized privacy boundary:** rehashed evidence now has to satisfy
+its declared allow/hash/drop rules across span, resource, and event attributes,
+including pseudonym shape for retained hashed identities and bounded normalized
+metadata. Supported kind/status text replaces permissive arbitrary metadata;
+the producer verifies its own result before returning it. **Corrections:** known
+secret-shaped kept names/scopes are redacted before truncation, and the ellipsis
+now fits inside the configured character limit. Affected hashes/counts can change,
+and older violating artifacts may fail review. Preserve originals and review
+producer revisions rather than trimming or rehashing archives to pass. Existing
+reference hashes and frozen scoring remain unchanged. Pseudonym shape does not
+establish authenticity or anonymity; public/custom text still requires owner review.
+See [normalized evidence checks](traceproof.md#normalized-evidence-privacy-checks-on-main-after-v0190).
+
 **TraceProof policy admission:** policy files now use bounded YAML composition
 and ordinary-file reads. Duplicate/merged settings, collection aliases, unsafe
 value shapes, and parser overflows fail without source excerpts or private salt

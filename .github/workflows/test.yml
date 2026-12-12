@@ -137,6 +137,8 @@ jobs:
           tests/test_trace_exports.py
           tests/test_trace_intake.py
           tests/test_trace_policy.py
+          tests/test_trace_privacy_boundary.py
+          tests/test_trace_privacy_schema.py
           tests/test_causal_runtime.py
           tests/test_causal_intake.py
           tests/test_causal_exports.py
