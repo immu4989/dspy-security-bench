@@ -209,13 +209,24 @@ def verify_trace_submission_bundle(
 
 
 def _bundle_snapshot(bundle: Mapping[str, Any]) -> dict[str, Any]:
-    """Match file intake without coercing tuples, nontext keys, or custom values."""
+    """Admit JSON trees without coercing tuples, nontext keys, or custom values.
+
+    Library inputs must not reuse dict/list identities, including cycles. A
+    compact aliased graph could otherwise expand exponentially during this walk
+    or JSON serialization despite satisfying the nesting bound.
+    """
     snapshot = dict(bundle)
     pending = [(snapshot, 0)]
+    containers: set[int] = set()
     while pending:
         item, depth = pending.pop()
         if depth > MAX_JSON_DEPTH:
             raise ValueError("unsupported JSON depth")
+        if type(item) in (dict, list):
+            identity = id(item)
+            if identity in containers:
+                raise ValueError("unsupported JSON container alias")
+            containers.add(identity)
         if type(item) is dict:
             if any(type(key) is not str for key in item):
                 raise ValueError("unsupported JSON key type")

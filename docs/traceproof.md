@@ -433,10 +433,10 @@ score. Raw source telemetry is never accepted into the registry.
 
 `trace verify-submission` reads the bundle once and separately reports evidence
 validity, registry eligibility, recorded TraceProof findings, and the optional
-MCP assessment. Valid, eligible negative evidence still exits `0`; that verifies
+MCP assessment. By default, valid, eligible negative evidence still exits `0`; that verifies
 the evidence, not a clean security outcome. The assessment can simultaneously say
 **review required**. Invalid input exits `2`; valid but registry-ineligible
-evidence retains exit `1`. No new assessment-gating option is introduced.
+evidence retains exit `1`. Optional assessment gates are described below.
 
 A missing MCP report is labeled **not assessed**, not a pass. STDIO-only evidence
 is explicitly **not HTTP-ready**. When supplied, MCP assessment disclosure includes
@@ -450,7 +450,10 @@ Recipient bundle validation also rejects malformed nested span/resource/source
 shapes, non-JSON values, cycles, and excessive nesting with fixed source-redacted
 errors instead of calling downstream helpers on invalid evidence. Library intake
 matches the existing 50 MiB and depth-100 JSON profile and does not silently coerce
-tuples or nontext keys. This is not a total-memory bound or source authentication.
+tuples or nontext keys. Library bundles must be JSON trees: repeated dict/list
+container identities are rejected before serialization to prevent shared-container
+expansion. Independent equal containers and reused scalars remain accepted;
+file-decoded JSON is unaffected. This is not a total-memory bound or source authentication.
 
 [ProofRun recipient review](proofrun.md#verification-and-assessment-are-separate-on-main-after-v0190)
 exposes the same assessment separately in version-2 single/collection review
@@ -459,6 +462,36 @@ rerun from original artifacts, retained pins, and policy; do not relabel archive
 Plans, requirement documents, default verification policies, registry eligibility,
 and published benchmark results are unchanged. Neither verification nor a ready
 assessment establishes complete telemetry, certification, or deployment approval.
+
+### Opt-in CI assessment gates
+
+For a workflow that requires both zero recorded TraceProof findings and readiness
+for the selected MCP HTTP probes, run:
+
+```bash
+dspy-security-bench trace verify-submission artifacts/vendor-runtime.json \
+  --require-no-trace-findings \
+  --require-mcp-ready
+```
+
+The flags are independent and combine with **AND** when both are supplied:
+
+- `--require-no-trace-findings` requires zero recorded TraceProof findings. It
+  does not require an MCP report or establish MCP readiness.
+- `--require-mcp-ready` requires the freshly derived MCP assessment to be
+  `conformance_ready`. Missing reports, STDIO-only evidence, unknown transport,
+  partial coverage, and adverse MCP assessments do not satisfy it. It does not
+  require zero TraceProof findings.
+
+Invalid evidence returns `2`. Valid but registry-ineligible evidence returns `1`.
+For otherwise valid, eligible evidence, an unmet selected gate returns `1`; all
+selected gates satisfied returns `0`. Without either flag, existing verification
+behavior is unchanged. Preserve nonzero exit codes in CI and retain the original
+bundle for review; do not suppress an unmet gate with `|| true`.
+
+These are local checks on declared observations, not certification, authenticated
+telemetry, proof of completeness, or deployment approval. They do not modify the
+bundle, registry eligibility, ProofRun policies/plans/schemas, or published scores.
 
 ## Threat model and non-claims
 

@@ -1386,6 +1386,16 @@ def smoke_mcp_coverage(directory: Path) -> None:
     verification = run_cli(directory, ["trace", "verify-submission", "mcp-assessment-bundle.json"])
     if "review required" not in verification.lower():
         raise RuntimeError("installed recipient verification concealed adverse assessment")
+    gates = ["--require-no-trace-findings", "--require-mcp-ready"]
+    run_cli(directory, ["trace", "verify-submission", "mcp-assessment-bundle.json", *gates], 1)
+    run_cli(directory, ["trace", "verify-submission", "mcp-assessment-bundle.json",
+                        "--require-no-trace-findings"])
+    run_cli(directory, ["trace", "analyze", "mcp-complete-evidence.json", "--out", "mcp-complete-trace-report.json"])
+    run_cli(directory, ["trace", "bundle", "mcp-complete-evidence.json", "mcp-complete-trace-report.json",
+                        "--mcp-report", "mcp-complete-report.json", "--submitter", "fictional-wheel-smoke",
+                        "--runtime", "synthetic", "--source-repository", "https://example.com/synthetic",
+                        "--out", "mcp-ready-bundle.json"])
+    run_cli(directory, ["trace", "verify-submission", "mcp-ready-bundle.json", *gates])
     arguments = ["proofrun", "verify", "mcp-assessment-bundle.json", "--structural", "--offline"]
     review = json.loads(run_cli(directory, [*arguments, "--json"]))
     if (review["schema_version"] != 2 or review["exit_code"] != 0
@@ -1423,6 +1433,7 @@ def smoke_mcp_coverage(directory: Path) -> None:
     malformed["evidence"]["spans"][0]["resource"] = PRIVATE_POLICY_CANARY
     (directory / "mcp-malformed-bundle.json").write_text(json.dumps(malformed), encoding="utf-8")
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json"], 2)
+    run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2)
     run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
 
 

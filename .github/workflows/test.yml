@@ -158,6 +158,8 @@ jobs:
           tests/test_pytest_ids.py
           tests/test_structural_review.py
           tests/test_trace_recipient_assessment.py
+          tests/test_trace_assessment_gates.py
+          tests/test_trace_bundle_alias_bounds.py
           tests/test_proofrun_assessment.py
           tests/test_proofrun_assessment_presentation.py
           tests/test_proofrun_collection.py

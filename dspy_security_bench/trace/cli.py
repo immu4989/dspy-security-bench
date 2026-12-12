@@ -96,6 +96,14 @@ def build_parser() -> argparse.ArgumentParser:
         "verify-submission", help="verify a community TraceProof bundle offline"
     )
     submission.add_argument("path")
+    submission.add_argument(
+        "--require-no-trace-findings", action="store_true",
+        help="also require zero recorded trace findings (not proof of safety)",
+    )
+    submission.add_argument(
+        "--require-mcp-ready", action="store_true",
+        help="also require an included MCP report with complete, passing selected HTTP probes",
+    )
     return parser
 
 
@@ -252,15 +260,38 @@ def main(argv: list[str] | None = None) -> int:
             assessment = project_trace_assessment(bundle)
             print("[trace] evidence validity: verified; assessment outcome is separate")
             _print_submission_assessment(assessment)
+            gates_met = _print_submission_gates(
+                assessment, require_no_trace_findings=args.require_no_trace_findings,
+                require_mcp_ready=args.require_mcp_ready,
+            )
             if not verification.community_eligible:
                 print("[trace] valid but not eligible for the community registry", file=sys.stderr)
                 return 1
             print(f"[trace] verified community-eligible bundle {args.path}")
-            return 0
+            return 0 if gates_met else 1
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         print(f"[trace] failed: {exc}", file=sys.stderr)
         return 2
     return 2
+
+
+def _print_submission_gates(
+    assessment: dict, *, require_no_trace_findings: bool, require_mcp_ready: bool
+) -> bool:
+    """Apply only explicitly selected gates to the freshly bound assessment."""
+    outcomes = []
+    if require_no_trace_findings:
+        met = assessment["trace_finding_count"] == 0
+        outcomes.append(met)
+        print(f"[trace] selected gate zero recorded trace findings: {'met' if met else 'unmet'}")
+    if require_mcp_ready:
+        mcp = assessment["mcp"]
+        met = mcp is not None and mcp["status"] == "conformance_ready"
+        outcomes.append(met)
+        print(f"[trace] selected gate MCP HTTP readiness: {'met' if met else 'unmet'}")
+    if outcomes:
+        print("[trace] Selected assessment gates do not establish deployment approval or complete telemetry.")
+    return all(outcomes)
 
 
 def _print_submission_assessment(assessment: dict) -> None:

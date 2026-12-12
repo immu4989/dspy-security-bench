@@ -92,7 +92,11 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 242
+    assert len(calls) == 248
+    gates = ["--require-no-trace-findings", "--require-mcp-ready"]
+    assert (["trace", "verify-submission", "mcp-assessment-bundle.json", *gates], 1) in calls
+    assert (["trace", "verify-submission", "mcp-ready-bundle.json", *gates], 0) in calls
+    assert (["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2) in calls
     for prefix, name in (("", "graph-v1"), ("v2-", "graph-v2")):
         assert (["graph", f"{prefix}verify", f"{name}.json"], 0) in calls
         assert (["graph", f"{prefix}verify", f"{name}-invalid.json"], 1) in calls

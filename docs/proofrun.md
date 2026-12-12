@@ -334,9 +334,14 @@ the presence of a bundle digest. Keep nonzero exit codes when piping CLI output
 
 Single-artifact and collection **review outputs** now use `schema_version: 2`.
 Collection **plans**, requirement documents, selected policies, registry
-eligibility, and default exit-code rules are unchanged. This adds assessment
-disclosure, not a new readiness gate. A valid, eligible adverse bundle can still
+eligibility, and default exit-code rules are unchanged. This ProofRun interface adds
+assessment disclosure, not an assessment gate. A valid, eligible adverse bundle can still
 return exit `0` for offline verification while its assessment requires review.
+
+The separate `trace verify-submission` command offers opt-in
+[`--require-no-trace-findings` and `--require-mcp-ready`](traceproof.md#opt-in-ci-assessment-gates).
+Those flags are not ProofRun policy fields or collection-plan requirements and
+do not change ProofRun schemas, eligibility, or default verification outcomes.
 
 For valid TraceProof bundles, the single review's `assessment` is freshly derived
 from the bound evidence. Collections retain it in each entry's `review`. It

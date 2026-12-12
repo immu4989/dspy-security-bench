@@ -10,6 +10,17 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- TraceProof recipient CLI adds independent `--require-no-trace-findings` and
+  `--require-mcp-ready` gates, combined with AND when both are selected. Default
+  verification remains unchanged; unmet selected gates return `1`, invalid
+  evidence returns `2`, and valid registry-ineligible evidence remains `1`.
+  Missing/STDIO/unknown/incomplete/adverse MCP assessments cannot satisfy MCP
+  readiness. These flags do not change ProofRun policies/plans/schemas, registry
+  eligibility, published scores, or the non-certification boundary.
+- TraceProof library bundle intake rejects shared dict/list container aliases
+  before serialization, preventing shared-container expansion. Independent equal
+  containers and reused scalars remain valid; file-decoded JSON is unaffected.
+  This bound does not promise a total-memory limit.
 - **Recipient assessment disclosure / ProofRun review v2:** single/collection
   review outputs separate evidence validity and eligibility from fresh,
   source-redacted TraceProof findings and optional MCP status/coverage/counts.
@@ -17,7 +28,7 @@ several of them changed published numbers.
   without changing native verification outcomes or rejecting valid negative
   evidence. Missing MCP is not assessed; unsupported/invalid assessment is null.
   Plans, requirement documents, policies, default exits, and registry eligibility
-  are unchanged; no assessment gate option is added. Preserve v1 review archives
+  are unchanged; ProofRun review remains disclosure-only. Preserve v1 review archives
   and rerun originals with retained pins/policy. Recipient malformed nested JSON
   now yields safe errors; no published claims or scores are revised.
 - **MCP coverage correction / report v2:** per-probe applicable, observed, missing,
