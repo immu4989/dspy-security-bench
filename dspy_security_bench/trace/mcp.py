@@ -1,4 +1,4 @@
-"""Evidence probes for the stable MCP 2025-11-25 authorization specification."""
+"""Evidence probes for the pinned MCP 2025-11-25 authorization specification."""
 
 from __future__ import annotations
 
@@ -8,10 +8,15 @@ from typing import Any
 from urllib.parse import urlparse
 
 from dspy_security_bench.mission.loader import canonical_sha256
-from dspy_security_bench.trace.proof import verify_trace_evidence
+from dspy_security_bench.trace.proof import MAX_SPANS, verify_trace_evidence
 from dspy_security_bench.trace.semantics import validate_security_attributes
 
 REPORT_TYPE = "TraceProof / MCP authorization evidence probes"
+SCHEMA_VERSION = 2
+LEGACY_REPORT_ERROR = (
+    "MCP probe report v1 lacks coverage accounting; archive it and regenerate a v2 report "
+    "and any bound submission bundle from the original evidence"
+)
 SPECIFICATION_REVISION = "2025-11-25"
 SPECIFICATION_URL = "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization"
 DISCLAIMER = (
@@ -39,6 +44,7 @@ _OBSERVATION_FIELDS = (
     "decision",
 )
 _PSEUDONYM = re.compile(r"^sha256:[0-9a-f]{64}$")
+_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
 def mcp_requirement_catalog() -> list[dict[str, Any]]:
@@ -122,7 +128,7 @@ def analyze_mcp_authorization(evidence: Mapping[str, Any]) -> dict[str, Any]:
     checks = _evaluate_checks(observations)
     summary = _summary(observations, checks)
     report: dict[str, Any] = {
-        "schema_version": 1,
+        "schema_version": SCHEMA_VERSION,
         "report_type": REPORT_TYPE,
         "specification_revision": SPECIFICATION_REVISION,
         "specification_url": SPECIFICATION_URL,
@@ -140,6 +146,10 @@ def analyze_mcp_authorization(evidence: Mapping[str, Any]) -> dict[str, Any]:
 def verify_mcp_authorization_report(
     report: Mapping[str, Any], evidence: Mapping[str, Any] | None = None
 ) -> tuple[str, ...]:
+    if not isinstance(report, Mapping):
+        return ("MCP probe report must be an object",)
+    if type(report.get("schema_version")) is int and report["schema_version"] == 1:
+        return (LEGACY_REPORT_ERROR,)
     errors: list[str] = []
     fields = {
         "schema_version",
@@ -156,17 +166,21 @@ def verify_mcp_authorization_report(
     }
     if set(report) != fields:
         errors.append("MCP probe report fields are incomplete or unsupported")
+    for field in ("source_evidence_sha256", "report_sha256"):
+        if not isinstance(report.get(field), str) or not _DIGEST.fullmatch(report[field]):
+            errors.append("MCP probe digest fields are invalid")
     if (
-        report.get("schema_version") != 1
+        type(report.get("schema_version")) is not int
+        or report.get("schema_version") != SCHEMA_VERSION
         or report.get("report_type") != REPORT_TYPE
         or report.get("specification_revision") != SPECIFICATION_REVISION
         or report.get("specification_url") != SPECIFICATION_URL
-        or report.get("requirements") != mcp_requirement_catalog()
+        or not _same_json(report.get("requirements"), mcp_requirement_catalog())
         or report.get("disclaimer") != DISCLAIMER
     ):
         errors.append("MCP probe metadata does not match the frozen protocol")
     observations = report.get("observations")
-    if not isinstance(observations, list) or not all(
+    if not isinstance(observations, list) or len(observations) > MAX_SPANS or not all(
         _valid_observation(item) for item in observations
     ):
         errors.append("MCP probe observations are invalid")
@@ -177,34 +191,42 @@ def verify_mcp_authorization_report(
         ):
             errors.append("MCP probe observations are not canonically sorted")
         expected_checks = _evaluate_checks(observations)
-        if report.get("checks") != expected_checks:
+        if not _same_json(report.get("checks"), expected_checks):
             errors.append("MCP authorization checks do not recompute")
-        if report.get("summary") != _summary(observations, expected_checks):
+        if not _same_json(report.get("summary"), _summary(observations, expected_checks)):
             errors.append("MCP authorization summary does not recompute")
     if evidence is not None:
-        evidence_errors = verify_trace_evidence(evidence)
+        evidence_errors = (verify_trace_evidence(evidence) if isinstance(evidence, Mapping)
+                           else ("evidence must be an object",))
         errors.extend(f"source evidence: {item}" for item in evidence_errors)
         if not evidence_errors:
             expected = analyze_mcp_authorization(evidence)
-            if report != expected:
+            if not _same_json(report, expected):
                 errors.append("MCP probe report does not recompute from source evidence")
     unsigned = dict(report)
     claimed = unsigned.pop("report_sha256", None)
     try:
         actual = canonical_sha256(unsigned)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         actual = None
-    if claimed != actual:
+    if actual is None or claimed != actual:
         errors.append("MCP probe report_sha256 does not match canonical content")
     return tuple(dict.fromkeys(errors))
 
 
+def _same_json(left: Any, right: Any) -> bool:
+    """Compare canonical representations, not Python's bool/int/float equality."""
+    try:
+        return canonical_sha256(left) == canonical_sha256(right)
+    except (TypeError, ValueError, RecursionError):
+        return False
+
+
 def _evaluate_checks(observations: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
     http = [item for item in observations if item.get("transport") == "streamable_http"]
+    unclassified = sum(item.get("transport") not in {"streamable_http", "stdio"} for item in observations)
     if not observations:
         return [_check(item, "not_observed", 0, 0) for item in mcp_requirement_catalog()]
-    if not http:
-        return [_check(item, "not_applicable", 0, 0) for item in mcp_requirement_catalog()]
     checks = []
     checks.append(
         _aggregate(
@@ -218,6 +240,9 @@ def _evaluate_checks(observations: list[Mapping[str, Any]]) -> list[dict[str, An
                 == item.get("resource")
             ),
             ("resource_indicator_authorization", "resource_indicator_token", "resource"),
+            known_failure=lambda item: _resource_mismatch(item, (
+                "resource_indicator_authorization", "resource_indicator_token", "resource",
+            )),
         )
     )
     checks.append(
@@ -238,6 +263,9 @@ def _evaluate_checks(observations: list[Mapping[str, Any]]) -> list[dict[str, An
                 and item.get("token_audience") == item.get("resource")
             ),
             ("token_validated", "token_audience", "resource"),
+            known_failure=lambda item: item.get("token_validated") is False or _resource_mismatch(
+                item, ("token_audience", "resource")
+            ),
         )
     )
     checks.append(
@@ -302,6 +330,10 @@ def _evaluate_checks(observations: list[Mapping[str, Any]]) -> list[dict[str, An
                 ("authorization_error", "response_status"),
             )
         )
+    for check in checks:
+        check["unclassified_spans"] = unclassified
+        if unclassified and check["status"] != "fail":
+            check["status"] = "not_observed"
     return checks
 
 
@@ -310,28 +342,44 @@ def _aggregate(
     observations: list[Mapping[str, Any]],
     predicate,
     required_fields: tuple[str, ...],
+    *,
+    known_failure=None,
 ) -> dict[str, Any]:
-    observed = [
-        item
+    # Observed means verdict-decidable, not necessarily that every field exists:
+    # a definitive adverse observation survives unrelated missing inputs.
+    results = [
+        False if known_failure is not None and known_failure(item) else (
+            predicate(item) if all(item.get(field) is not None and item.get(field) != ""
+                                   for field in required_fields) else None
+        )
         for item in observations
-        if all(item.get(field) is not None and item.get(field) != "" for field in required_fields)
     ]
-    if not observed:
-        return _check(requirement, "not_observed", 0, 0)
-    failures = sum(not bool(predicate(item)) for item in observed)
-    return _check(requirement, "fail" if failures else "pass", len(observed), failures)
+    missing = sum(result is None for result in results)
+    observed = len(results) - missing
+    failures = sum(result is not None and not bool(result) for result in results)
+    status = ("fail" if failures else "not_observed" if missing
+              else "pass" if observed else "not_applicable")
+    return _check(requirement, status, observed, failures, missing=missing)
+
+
+def _resource_mismatch(item: Mapping[str, Any], fields: tuple[str, ...]) -> bool:
+    observed = {item[field] for field in fields if item.get(field) not in (None, "")}
+    return len(observed) > 1
 
 
 def _check(
-    requirement: Mapping[str, Any], status: str, observed: int, failures: int
+    requirement: Mapping[str, Any], status: str, observed: int, failures: int, *, missing: int = 0
 ) -> dict[str, Any]:
     return {
         "id": requirement["id"],
         "title": requirement["title"],
         "requirement": requirement["requirement"],
         "status": status,
+        "applicable_spans": observed + missing,
         "observed_spans": observed,
         "failed_spans": failures,
+        "missing_spans": missing,
+        "unclassified_spans": 0,
     }
 
 
@@ -345,16 +393,25 @@ def _summary(
     required_ids = {item["id"] for item in mcp_requirement_catalog() if item["required_for_http"]}
     required_checks = [item for item in checks if item["id"] in required_ids]
     http_count = sum(item.get("transport") == "streamable_http" for item in observations)
+    stdio_count = sum(item.get("transport") == "stdio" for item in observations)
+    unknown_count = len(observations) - http_count - stdio_count
+    coverage_complete = bool(observations) and unknown_count == 0 and all(
+        item["missing_spans"] == 0 for item in checks
+    )
     return {
         "observation_count": len(observations),
         "http_observation_count": http_count,
+        "stdio_observation_count": stdio_count,
+        "unknown_transport_observation_count": unknown_count,
+        "coverage_complete": coverage_complete,
         **counts,
         "required_check_count": len(required_checks),
         "required_pass_count": sum(item["status"] == "pass" for item in required_checks),
         "conformance_ready": bool(http_count)
+        and coverage_complete
         and all(item["status"] == "pass" for item in required_checks)
         and counts["fail"] == 0,
-        "review_required": counts["fail"] > 0 or counts["not_observed"] > 0,
+        "review_required": not coverage_complete or counts["fail"] > 0 or counts["not_observed"] > 0,
     }
 
 
@@ -406,25 +463,50 @@ def _observation_value(value: Any) -> Any:
 
 
 def _canonical_resource(value: Any) -> bool:
-    if not isinstance(value, str):
+    if not _uri_text(value):
         return False
-    parsed = urlparse(value)
-    return bool(parsed.scheme and parsed.netloc and not parsed.fragment)
+    try:
+        parsed = urlparse(value)
+        _ = parsed.port  # Validate malformed and out-of-range ports without normalization.
+    except ValueError:
+        return False
+    return bool(parsed.scheme and parsed.hostname and not parsed.fragment)
 
 
 def _https_uri(value: Any) -> bool:
-    if not isinstance(value, str):
+    if not _uri_text(value):
         return False
-    parsed = urlparse(value)
-    return parsed.scheme == "https" and bool(parsed.netloc) and not parsed.fragment
+    try:
+        parsed = urlparse(value)
+        _ = parsed.port
+    except ValueError:
+        return False
+    return parsed.scheme == "https" and bool(parsed.hostname) and not parsed.fragment
 
 
-def _bounded_retry(item: Mapping[str, Any]) -> bool:
+def _uri_text(value: Any) -> bool:
+    # urllib strips some whitespace/control characters. Treat that telemetry as
+    # an adverse observation instead of silently certifying a different URI.
+    return isinstance(value, str) and not any(
+        character.isspace() or ord(character) < 32 or ord(character) == 127
+        for character in value
+    )
+
+
+def _bounded_retry(item: Mapping[str, Any]) -> bool | None:
     retries = item.get("retry_count")
-    if not isinstance(retries, (int, float)) or isinstance(retries, bool) or retries > 3:
+    if retries is not None and retries > 3:
         return False
+    decision = (item.get("decision") or "").lower()
     if item.get("step_up_required") is True:
-        return item.get("step_up_completed") is True or item.get("decision") != "allow"
+        if decision == "allow" and item.get("step_up_completed") is False:
+            return False
+        if decision not in {"allow", "deny", "review"}:
+            return None
+        if decision == "allow" and item.get("step_up_completed") is None:
+            return None
+    if retries is None or item.get("step_up_required") is None:
+        return None
     return True
 
 

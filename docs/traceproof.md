@@ -217,8 +217,8 @@ than silently replaying a v1 report under changed sanitizer behavior.
 ## MCP authorization evidence
 
 For MCP over Streamable HTTP, TraceProof can separately evaluate nine declared
-evidence probes against the frozen stable authorization specification dated
-2025-11-25:
+evidence probes against the pinned authorization specification dated
+2025-11-25. This is the selected revision, not a claim to track the latest revision:
 
 ```bash
 dspy-security-bench trace mcp analyze artifacts/trace-evidence.json \
@@ -227,17 +227,58 @@ dspy-security-bench trace mcp verify artifacts/mcp-authorization-report.json \
   --evidence artifacts/trace-evidence.json
 ```
 
-The report distinguishes `pass`, `fail`, `not_observed`, and
-`not_applicable`; missing telemetry never becomes a pass. `conformance_ready`
-requires every mandatory HTTP probe to be observed and passing. This is a
-selected evidence check, not full MCP certification. See the
-[stable MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization).
+The report distinguishes `pass`, `fail`, `not_observed`, and `not_applicable`.
+The [pinned MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+defines HTTP authorization separately from STDIO. Only explicitly declared
+`stdio` observations receive the transport-based exclusion; an absent, empty,
+or unrecognized transport is unclassified, not implicitly STDIO or a pass.
+
+### MCP coverage report v2 on main after v0.19.0
+
+The report uses `schema_version: 2`, while `specification_revision` remains
+`2025-11-25`. Each probe reports its assessment denominator:
+
+| Field | Meaning |
+|---|---|
+| `applicable_spans` | declared HTTP observations to which the probe applies |
+| `observed_spans` | applicable observations with enough fields to evaluate |
+| `missing_spans` | applicable observations without enough fields to evaluate |
+| `failed_spans` | evaluated observations that fail the probe |
+| `unclassified_spans` | MCP observations whose transport cannot be classified |
+
+Applicable observations partition into observed and missing; failures are a
+subset of observed observations. Known failures take precedence over missing
+coverage, then a fully observed pass, then genuine non-applicability. A single
+complete HTTP observation therefore cannot hide another HTTP observation with
+missing evidence. Unknown transport also prevents a complete-coverage pass.
+An observed verdict need not have every possible field: a declared
+`token_validated: false` can establish failure even when resource metadata is
+missing. Missing data must not erase a definitive failure.
+Step-up decisions are evaluated case-insensitively; unknown required decisions
+remain missing evidence. Malformed resource/issuer URIs produce adverse checks
+without throwing a parser exception or echoing the URI into CLI diagnostics.
+
+The summary separately counts HTTP, STDIO, and unknown-transport observations.
+`coverage_complete` describes coverage of these declared observations, not source
+telemetry completeness. `conformance_ready` additionally requires HTTP evidence,
+all mandatory HTTP probes passing, and no failing probes. A STDIO-only result is
+not HTTP-ready even when no review is required. `trace mcp analyze` retains the
+report and exits `1` for incomplete or adverse assessments, or `0` when no review
+is required. `trace mcp verify` exits `0` for a correctly recomputed report even
+if it contains failures; malformed or incompatible reports return `2`.
+
+Keep v1 reports unchanged with their producer revision. Regenerate v2 from the
+original sanitized evidence into a new path, then rebuild any submission bundle
+that embeds the report. Do not change a version field or rehash an archive to
+claim a new assessment. Bundle verification binds the v2 MCP report to its source
+evidence; type correctness and recomputation do not authenticate telemetry,
+certify a deployment, or establish government adoption or authorization.
 
 Standalone saved MCP reports also apply the shared typed-security contract to
 observed fields; recomputing a report hash cannot admit a string boolean or an
 invalid status/counter. Report-level null remains the explicit marker for an
-unobserved source key, unlike a null source attribute. This admission correction
-does not change MCP transport handling or establish protocol certification.
+unobserved source key, unlike a null source attribute. Typed admission and coverage
+classification do not contact, configure, or exercise an MCP transport.
 
 ## Frozen deterministic rules
 

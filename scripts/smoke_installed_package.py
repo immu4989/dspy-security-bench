@@ -913,6 +913,7 @@ def main() -> int:
                 raise RuntimeError("installed verifier accepted rehashed malformed metadata")
         smoke_graph_reviews(directory)
         smoke_structural_reviews(directory)
+        smoke_mcp_coverage(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
         smoke_html_reviews(directory)
@@ -1319,6 +1320,64 @@ def smoke_collection_snapshot(directory: Path, path: Path, plan: dict, pin: str)
                                            "--expected-plan-file-sha256", pin, "--json"], 2))
     if result["entries"][0]["status"] != "pin_mismatch" or result["summary"]["passed"] != 1:
         raise RuntimeError("installed snapshot recipient accepted substituted evidence or omitted another slot")
+
+
+def smoke_mcp_coverage(directory: Path) -> None:
+    """Installed MCP readiness must include every applicable observation."""
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    resource = "https://mcp.example.test/server"
+    attributes = {
+        "mcp.method.name": "tools/call", "dsb.auth.decision": "allow",
+        "dsb.auth.resource": resource, "dsb.auth.token_audience": resource,
+        "dsb.auth.token_passthrough": False, "dsb.auth.retry_count": 1,
+        "dsb.auth.step_up_required": False, "dsb.auth.step_up_completed": False,
+        "dsb.mcp.transport": "streamable_http",
+        "dsb.mcp.resource_indicator_authorization": resource,
+        "dsb.mcp.resource_indicator_token": resource,
+        "dsb.mcp.token_validated": True, "dsb.mcp.protected_resource_metadata": True,
+        "dsb.mcp.authorization_server_issuer": "https://identity.example.test",
+        "dsb.mcp.token_transport": "authorization_header",
+    }
+    for case in ("complete", "partial", "unknown"):
+        observations = [dict(attributes)]
+        if case != "complete":
+            second = dict(attributes)
+            if case == "partial":
+                second.pop("dsb.mcp.authorization_server_issuer")
+            else:
+                second["dsb.mcp.transport"] = "unknown"
+            observations.append(second)
+        payload = {"spans": [{"traceId": "a" * 32, "spanId": f"{index + 1:016x}",
+                              "attributes": item} for index, item in enumerate(observations)]}
+        source, evidence, report = (f"mcp-{case}-{suffix}.json" for suffix in ("raw", "evidence", "report"))
+        (directory / source).write_text(json.dumps(payload), encoding="utf-8")
+        run_cli(directory, ["trace", "import", source, "--out", evidence])
+        run_cli(directory, ["trace", "mcp", "analyze", evidence, "--out", report],
+                0 if case == "complete" else 1)
+        result = json.loads((directory / report).read_bytes())
+        if (result["schema_version"] != 2
+                or result["summary"]["coverage_complete"] is not (case == "complete")
+                or result["summary"]["conformance_ready"] is not (case == "complete")):
+            raise RuntimeError("installed MCP readiness omitted incomplete observations")
+        if case == "partial" and not any(check["missing_spans"] for check in result["checks"]):
+            raise RuntimeError("installed MCP coverage lost missing applicable evidence")
+        if case == "unknown" and result["summary"]["unknown_transport_observation_count"] != 1:
+            raise RuntimeError("installed MCP coverage lost an unclassified transport")
+        run_cli(directory, ["trace", "mcp", "verify", report, "--evidence", evidence])
+    old = json.loads((directory / "mcp-complete-report.json").read_bytes())
+    old["schema_version"] = 1
+    (directory / "mcp-legacy-report.json").write_text(json.dumps(old), encoding="utf-8")
+    run_cli(directory, ["trace", "mcp", "verify", "mcp-legacy-report.json",
+                        "--evidence", "mcp-complete-evidence.json"], 2)
+    forged = json.loads((directory / "mcp-partial-report.json").read_bytes())
+    forged["summary"]["coverage_complete"] = True
+    forged["summary"]["conformance_ready"] = True
+    forged.pop("report_sha256")
+    forged["report_sha256"] = canonical_sha256(forged)
+    (directory / "mcp-forged-report.json").write_text(json.dumps(forged), encoding="utf-8")
+    run_cli(directory, ["trace", "mcp", "verify", "mcp-forged-report.json",
+                        "--evidence", "mcp-partial-evidence.json"], 2)
 
 
 def smoke_junit_reviews(directory: Path) -> None:

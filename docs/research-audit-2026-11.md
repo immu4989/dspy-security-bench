@@ -8,6 +8,31 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: a passing observed subset is not complete MCP coverage
+
+The [pinned MCP authorization revision](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+scopes its authorization flow to HTTP and distinguishes STDIO from alternative
+transports. The local implementation review found that a passing observation
+could hide a second incomplete HTTP observation, while an unknown transport
+could be treated like a genuine non-applicable STDIO observation. This was a
+denominator and classification issue, not a new requirement from a newer spec.
+
+MCP report v2 retains the `2025-11-25` specification pin and exposes per-probe
+applicable, observed, missing, failed, and unclassified counts. Known failure takes
+precedence over missing coverage; explicit STDIO is separated from unknown
+transport. Readiness requires complete declared coverage and passing mandatory
+HTTP checks, without confusing a reproducible adverse report with a successful
+assessment. Case-insensitive step-up decisions, missing required-decision checks,
+safe malformed-URI handling, and strict recomputation protect the same boundary.
+CLI regression tests cover complete/incomplete/adverse exits, absent versus unknown
+transport, v1 archive preservation, and v2 source-bound submission bundles.
+
+This is an explicit report-version migration: preserve v1 artifacts and regenerate
+v2 from original sanitized evidence, rebuilding bound bundles separately. Do not
+relabel or rehash archives. These checks do not establish source completeness,
+telemetry authenticity, protocol certification, government adoption, or independent
+execution; the pinned revision is not a claim to implement the latest MCP spec.
+
 ### Follow-up: typed observations must survive privacy normalization
 
 The local audit extended privacy checks to the meaning of consumed observations:

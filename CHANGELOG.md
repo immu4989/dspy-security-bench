@@ -10,6 +10,14 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **MCP coverage correction / report v2:** per-probe applicable, observed, missing,
+  failed, and unclassified counts prevent partial HTTP evidence or unknown
+  transport from becoming a coverage pass. Known failures retain precedence;
+  explicit STDIO is excluded separately. Readiness requires complete declared
+  coverage. Step-up decision handling and malformed URI checks preserve adverse
+  results without parser exceptions. The `2025-11-25` specification pin is
+  unchanged, not advertised as latest. Keep v1 archives, regenerate from original
+  evidence, and rebuild bound submission bundles rather than rehashing old reports.
 - TraceProof admits 28 consumed security fields with exact types across raw
   decoding, normalized evidence, runtime capture, and standalone MCP reports.
   Duplicate keys, wrapper ambiguity, recognized-key aliases, and lossy privacy

@@ -20,6 +20,10 @@ on:
       - "tests/test_trace_security_decisions.py"
       - "tests/test_trace_security_runtime.py"
       - "tests/test_trace_security_schema.py"
+      - "tests/test_trace_mcp_coverage.py"
+      - "tests/test_trace_mcp_coverage_schema.py"
+      - "tests/test_trace_mcp_coverage_admission.py"
+      - "tests/test_trace_mcp_coverage_cli.py"
       - "dspy_security_bench/yamlio.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
@@ -63,6 +67,10 @@ on:
       - "tests/test_trace_security_decisions.py"
       - "tests/test_trace_security_runtime.py"
       - "tests/test_trace_security_schema.py"
+      - "tests/test_trace_mcp_coverage.py"
+      - "tests/test_trace_mcp_coverage_schema.py"
+      - "tests/test_trace_mcp_coverage_admission.py"
+      - "tests/test_trace_mcp_coverage_cli.py"
       - "dspy_security_bench/yamlio.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
@@ -158,3 +166,7 @@ jobs:
           tests/test_trace_security_decisions.py
           tests/test_trace_security_runtime.py
           tests/test_trace_security_schema.py
+          tests/test_trace_mcp_coverage.py
+          tests/test_trace_mcp_coverage_schema.py
+          tests/test_trace_mcp_coverage_admission.py
+          tests/test_trace_mcp_coverage_cli.py

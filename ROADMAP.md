@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- MCP coverage report v2 exposes missing and unclassified denominators, preserves
+  known failures, separates explicit STDIO from unknown transport, and requires
+  complete declared coverage for HTTP readiness. CLI and source-bound bundle
+  regressions support migration from retained v1 archives without changing the
+  pinned `2025-11-25` specification or claiming telemetry authenticity/certification.
 - TraceProof's 28 consumed security fields use shared typed admission across raw
   evidence, normalized review, runtime recording, and standalone MCP reports.
   Ambiguous or lossy observations fail rather than becoming a clean surviving

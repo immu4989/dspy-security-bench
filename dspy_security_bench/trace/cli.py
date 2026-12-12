@@ -67,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     runtime_scaffold.add_argument("--trace-out", default="artifacts/traceproof-otlp.json")
     runtime_scaffold.add_argument("--force", action="store_true")
     mcp = commands.add_parser(
-        "mcp", help="probe sanitized evidence against the stable MCP authorization spec"
+        "mcp", help="probe sanitized evidence against the pinned MCP authorization spec"
     )
     mcp_commands = mcp.add_subparsers(dest="mcp_command")
     mcp_analyze = mcp_commands.add_parser("analyze", help="build an MCP authorization probe")
@@ -338,6 +338,11 @@ def _mcp(args) -> int:
         print(
             f"[trace] MCP {report['specification_revision']}: "
             f"{summary['required_pass_count']}/{summary['required_check_count']} required probes pass"
+        )
+        print(
+            f"[trace] evidence coverage: {'complete' if summary['coverage_complete'] else 'incomplete'}; "
+            f"{summary['unknown_transport_observation_count']} unclassified transport observations; "
+            f"conformance ready: {'yes' if summary['conformance_ready'] else 'no'}"
         )
         print(f"[trace] wrote {args.out}")
         return 1 if summary["review_required"] else 0

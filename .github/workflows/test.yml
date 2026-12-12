@@ -145,6 +145,10 @@ jobs:
           tests/test_trace_security_decisions.py
           tests/test_trace_security_runtime.py
           tests/test_trace_security_schema.py
+          tests/test_trace_mcp_coverage.py
+          tests/test_trace_mcp_coverage_schema.py
+          tests/test_trace_mcp_coverage_admission.py
+          tests/test_trace_mcp_coverage_cli.py
           tests/test_causal_runtime.py
           tests/test_causal_intake.py
           tests/test_causal_exports.py

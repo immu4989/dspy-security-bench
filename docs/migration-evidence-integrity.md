@@ -6,6 +6,25 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**MCP coverage report v2:** reports now distinguish applicable, observed, missing,
+failed, and unclassified-transport spans per probe. Partial HTTP coverage cannot
+pass merely because another observation is complete; known failures retain
+precedence over missing observations. Only explicit `stdio` is excluded as STDIO;
+absent/empty/unknown transports require review. Summary counts distinguish HTTP,
+STDIO, and unknown transports, and `coverage_complete` is required for HTTP
+readiness. Case-insensitive step-up decisions and exception-safe URI checks
+preserve adverse or missing outcomes. These are selected declared-evidence
+checks, not telemetry authentication, protocol certification, or agency adoption.
+
+The report schema version changes from 1 to 2; the pinned specification revision
+remains `2025-11-25` and is not advertised as the latest revision. Archive v1
+reports with their producer revision and regenerate v2 from original sanitized
+evidence into new files. Rebuild any submission bundle embedding that report so
+its hashes bind the new report to the same evidence. Do not rewrite or rehash v1
+archives to make them pass. CLI verification rejects incompatible v1 reports
+without modifying them; valid adverse v2 reports verify but analysis exits `1`.
+See [coverage and migration](traceproof.md#mcp-coverage-report-v2-on-main-after-v0190).
+
 **TraceProof typed observations and no-loss admission:** the 28 recognized
 security fields now require exact booleans, bounded typed counters/statuses,
 text/digests, and scopes; null source observations, duplicate KeyValue entries,
@@ -15,8 +34,9 @@ also fail rather than silently creating an incomplete assessment. Identity
 pseudonyms, omitted fields, empty/unknown/adverse observations, custom approved
 attributes, and existing runtime tuple-array forms remain supported. Runtime
 context is validated before effects; standalone MCP reports enforce the shared
-types while retaining null as their unobserved-field marker. No MCP transport
-change or full OTLP-conformance claim is included. See
+types while retaining null as their unobserved-field marker. This type-admission
+correction does not itself change transport classification or claim full OTLP
+conformance; the separate MCP v2 correction above does change coverage reporting. See
 [typed observations](traceproof.md#typed-security-observations-on-main-after-v0190).
 Raw event lists now require at most 64 objects; malformed entries and oversized
 tails are rejected, while absent/null/empty collections remain supported.
