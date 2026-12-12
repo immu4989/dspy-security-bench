@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 from dspy_security_bench.mission.loader import canonical_sha256
 from dspy_security_bench.trace.proof import verify_trace_evidence
+from dspy_security_bench.trace.semantics import validate_security_attributes
 
 REPORT_TYPE = "TraceProof / MCP authorization evidence probes"
 SPECIFICATION_REVISION = "2025-11-25"
@@ -366,6 +367,13 @@ def _valid_observation(value: Any) -> bool:
         if not isinstance(current, str) or not _PSEUDONYM.fullmatch(current):
             return False
     try:
+        # Saved reports can be checked without their source trace. Apply the
+        # same field contract here rather than trusting rehashed observations.
+        # None is the report's explicit marker for an unobserved source key.
+        validate_security_attributes({
+            _attribute_name(field): value[field]
+            for field in _OBSERVATION_FIELDS if value[field] is not None
+        })
         canonical_sha256(value)
     except (TypeError, ValueError):
         return False

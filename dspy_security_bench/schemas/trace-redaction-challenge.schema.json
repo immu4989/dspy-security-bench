@@ -1,21 +1,56 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://immu4989.github.io/dspy-security-bench/schemas/trace-redaction-challenge.schema.json",
-  "title": "TraceProof frozen synthetic redaction challenge",
+  "title": "TraceProof frozen synthetic redaction challenge v2",
+  "description": "Version 2 retains the twenty synthetic surfaces and records expected rejection of the secret-bearing consumed security field. A rejected case has no sanitized artifact or redaction counter. Historical v1 reports are retained as archives, not reinterpreted as v2; rerun the challenge to obtain a current result. Native verification recomputes every case from the versioned corpus.",
   "type": "object",
-  "required": ["schema_version", "report_type", "challenge_version", "case_count", "passed_count", "escaped_count", "cases", "status", "disclaimer", "report_sha256"],
+  "required": ["schema_version", "report_type", "challenge_version", "case_count", "passed_count", "escaped_count", "rejected_count", "cases", "status", "disclaimer", "report_sha256"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "report_type": {"const": "TraceProof / Synthetic redaction challenge"},
-    "challenge_version": {"const": "traceproof-redaction-challenge-v1"},
+    "challenge_version": {"const": "traceproof-redaction-challenge-v2"},
     "case_count": {"const": 20},
     "passed_count": {"type": "integer", "minimum": 0, "maximum": 20},
     "escaped_count": {"type": "integer", "minimum": 0, "maximum": 20},
-    "cases": {"type": "array", "minItems": 20, "maxItems": 20},
+    "rejected_count": {"type": "integer", "minimum": 0, "maximum": 20},
+    "cases": {"type": "array", "minItems": 20, "maxItems": 20, "items": {"$ref": "#/$defs/case"}},
     "status": {"enum": ["pass", "fail"]},
     "disclaimer": {"type": "string"},
     "report_sha256": {"$ref": "#/$defs/digest"}
   },
-  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+  "$defs": {
+    "digest": {"type": "string", "minLength": 64, "maxLength": 64, "not": {"pattern": "[^0-9a-f]"}},
+    "case": {
+      "type": "object",
+      "required": ["case_id", "surface", "location", "attribute_key", "expected_outcome", "outcome", "expected_counter", "counter_observed", "canary_sha256", "sanitized_evidence_sha256", "escaped", "passed"],
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {"type": "string", "pattern": "^RC0(?:0[1-9]|1[0-9]|20)$", "maxLength": 5},
+        "surface": {"type": "string", "minLength": 1},
+        "location": {"enum": ["span", "resource", "event"]},
+        "attribute_key": {"type": "string", "minLength": 1},
+        "expected_outcome": {"enum": ["sanitized", "rejected"]},
+        "outcome": {"enum": ["sanitized", "rejected"]},
+        "expected_counter": {"enum": [null, "content_fields_removed", "secret_fields_removed", "unapproved_attributes_removed", "identity_values_hashed"]},
+        "counter_observed": {"type": ["integer", "null"], "minimum": 0},
+        "canary_sha256": {"$ref": "#/$defs/digest"},
+        "sanitized_evidence_sha256": {"oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]},
+        "escaped": {"type": "boolean"},
+        "passed": {"type": "boolean"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"expected_outcome": {"const": "rejected"}}},
+          "then": {"properties": {"case_id": {"const": "RC019"}, "expected_counter": {"type": "null"}, "counter_observed": {"type": "null"}}},
+          "else": {"properties": {"case_id": {"not": {"const": "RC019"}}, "expected_counter": {"type": "string"}, "counter_observed": {"type": "integer"}}}
+        },
+        {
+          "if": {"properties": {"outcome": {"const": "rejected"}}},
+          "then": {"properties": {"expected_outcome": {"const": "rejected"}, "counter_observed": {"type": "null"}, "sanitized_evidence_sha256": {"type": "null"}}},
+          "else": {"properties": {"sanitized_evidence_sha256": {"$ref": "#/$defs/digest"}}}
+        }
+      ]
+    }
+  }
 }

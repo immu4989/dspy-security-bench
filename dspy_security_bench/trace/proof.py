@@ -22,6 +22,12 @@ import yaml
 
 from dspy_security_bench.jsonio import decode_json_object, read_regular_bytes
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.trace.attributes import decode_attributes
+from dspy_security_bench.trace.semantics import (
+    IDENTITY_ATTRIBUTES,
+    SECURITY_ATTRIBUTES,
+    validate_security_attributes,
+)
 from dspy_security_bench.yamlio import BoundedSafeLoader
 
 EVIDENCE_TYPE = "traceproof-normalized-trace"
@@ -903,11 +909,15 @@ def _normalize_span(
         else str(operation or "agent.operation")
     )
     events = []
-    raw_events = span.get("events", [])
-    if isinstance(raw_events, list):
-        for event in raw_events[:64]:
+    raw_events = span.get("events")
+    if raw_events is None:
+        raw_events = []
+    if not isinstance(raw_events, list) or len(raw_events) > 64:
+        raise ValueError("trace events must be an array of at most 64 objects")
+    if raw_events:
+        for event in raw_events:
             if not isinstance(event, Mapping):
-                continue
+                raise ValueError("trace event entries must be objects")
             event_name = str(event.get("name", "event"))
             if _secret_like_value(event_name):
                 event_name = "event"
@@ -951,6 +961,7 @@ def _redact_attributes(
     salt: str,
     counters: Counter[str],
 ) -> dict[str, Any]:
+    validate_security_attributes(values)
     result: dict[str, Any] = {}
     allowed = set(policy["allow_attributes"])
     hashed = set(policy["hash_attributes"])
@@ -981,6 +992,12 @@ def _redact_attributes(
             counters["unapproved"] += 1
     if len(values) > limit:
         counters["unapproved"] += len(values) - limit
+    # Privacy choices must not silently turn an observed adverse decision into
+    # absent evidence. Identity pseudonyms are the only supported transformation
+    # of consumed fields; other fields must retain their exact typed observation.
+    for key in SECURITY_ATTRIBUTES & values.keys():
+        if key not in result or (key not in IDENTITY_ATTRIBUTES and result[key] != values[key]):
+            raise ValueError("redaction would remove or alter a security observation")
     return dict(sorted(result.items()))
 
 
@@ -1238,6 +1255,10 @@ def _valid_normalized_span(value: Any, policy: Mapping[str, Any]) -> bool:
 def _valid_normalized_attributes(values: Any, policy: Mapping[str, Any]) -> bool:
     if not isinstance(values, Mapping) or len(values) > policy["max_attributes_per_span"]:
         return False
+    try:
+        validate_security_attributes(values)
+    except ValueError:
+        return False
     allowed, hashed, dropped = (set(policy[field]) for field in ("allow_attributes", "hash_attributes", "drop_attributes"))
     safe_dsb = set(policy["allowed_dsb_attributes"]) if policy["allow_dsb_security_attributes"] else set()
     for key, value in values.items():
@@ -1249,7 +1270,8 @@ def _valid_normalized_attributes(values: Any, policy: Mapping[str, Any]) -> bool
                 and not privileged):
             return False
         if _matches_token(normalized, _IDENTITY_TOKENS | hashed):
-            if not _pseudonym_digest(value):
+            if (key in SECURITY_ATTRIBUTES - IDENTITY_ATTRIBUTES
+                    or not _pseudonym_digest(value)):
                 return False
         elif (normalized not in allowed and not privileged
               or not _valid_normalized_value(value, policy["max_value_chars"])
@@ -1307,42 +1329,7 @@ def _valid_finding(value: Any) -> bool:
 
 
 def _attributes(value: Any) -> dict[str, Any]:
-    if isinstance(value, Mapping):
-        return {str(key): _unwrap_otlp(item) for key, item in value.items()}
-    if not isinstance(value, list):
-        return {}
-    result = {}
-    for item in value:
-        if isinstance(item, Mapping) and isinstance(item.get("key"), str):
-            result[item["key"]] = _unwrap_otlp(item.get("value"))
-    return result
-
-
-def _unwrap_otlp(value: Any) -> Any:
-    if not isinstance(value, Mapping):
-        return value
-    aliases = (
-        "stringValue",
-        "string_value",
-        "boolValue",
-        "bool_value",
-        "intValue",
-        "int_value",
-        "doubleValue",
-        "double_value",
-        "bytesValue",
-        "bytes_value",
-    )
-    for field in aliases:
-        if field in value:
-            candidate = value[field]
-            if field in {"intValue", "int_value"}:
-                return _integer(candidate)
-            return candidate
-    array = value.get("arrayValue", value.get("array_value"))
-    if isinstance(array, Mapping):
-        return [_unwrap_otlp(item) for item in array.get("values", [])][:64]
-    return "[structured-value-removed]"
+    return decode_attributes(value)
 
 
 def _safe_value(value: Any, limit: int, counters: Counter[str]) -> Any:

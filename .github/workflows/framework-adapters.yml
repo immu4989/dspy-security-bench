@@ -14,6 +14,12 @@ on:
       - "tests/test_trace_policy.py"
       - "tests/test_trace_privacy_boundary.py"
       - "tests/test_trace_privacy_schema.py"
+      - "tests/test_trace_semantics.py"
+      - "tests/test_trace_attribute_intake.py"
+      - "tests/test_trace_event_intake.py"
+      - "tests/test_trace_security_decisions.py"
+      - "tests/test_trace_security_runtime.py"
+      - "tests/test_trace_security_schema.py"
       - "dspy_security_bench/yamlio.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
@@ -51,6 +57,12 @@ on:
       - "tests/test_trace_policy.py"
       - "tests/test_trace_privacy_boundary.py"
       - "tests/test_trace_privacy_schema.py"
+      - "tests/test_trace_semantics.py"
+      - "tests/test_trace_attribute_intake.py"
+      - "tests/test_trace_event_intake.py"
+      - "tests/test_trace_security_decisions.py"
+      - "tests/test_trace_security_runtime.py"
+      - "tests/test_trace_security_schema.py"
       - "dspy_security_bench/yamlio.py"
       - "dspy_security_bench/runtimeio.py"
       - "tests/test_runtime_exports.py"
@@ -140,3 +152,9 @@ jobs:
           tests/test_trace_policy.py
           tests/test_trace_privacy_boundary.py
           tests/test_trace_privacy_schema.py
+          tests/test_trace_semantics.py
+          tests/test_trace_attribute_intake.py
+          tests/test_trace_event_intake.py
+          tests/test_trace_security_decisions.py
+          tests/test_trace_security_runtime.py
+          tests/test_trace_security_schema.py

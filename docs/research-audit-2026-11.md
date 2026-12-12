@@ -8,6 +8,37 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: typed observations must survive privacy normalization
+
+The local audit extended privacy checks to the meaning of consumed observations:
+truthy strings, ambiguous AnyValue wrappers, duplicated keys, or removal of a
+recognized security field could otherwise change what the deterministic rules
+see. A privacy-safe surviving subset is not necessarily a faithful assessment of
+the submitted observations.
+
+A shared contract now admits the 28 consumed security keys using exact booleans,
+bounded counters/status codes, UTF-8 text, digest shapes, and bounded scopes.
+Raw decoding rejects duplicate/ambiguous wrappers and recognized-key aliases;
+normalization rejects policy-driven loss or alteration of a consumed field,
+except supported identity pseudonymization. Runtime snapshots apply the same
+types before effects, and standalone MCP report admission checks observed fields.
+Missing fields, unknown/empty values, and adverse but well-typed observations
+remain distinct from malformed input. Custom approved attributes retain their
+existing extensibility and bounds.
+Raw event admission rejects malformed entries and lists over 64 objects rather
+than losing a security-bearing tail; absent/null/empty events remain supported.
+Security byte wrappers are rejected, and double wrappers retain their floating
+type so an integral spelling cannot bypass the integer-only counter contract.
+
+The redaction challenge explicitly migrates to v2: its existing 20 surfaces are
+unchanged, but the bearer-shaped resource observation must now be rejected,
+not removed to manufacture an incomplete evidence artifact. A passing run has
+one expected rejection and no invented artifact hash or removal count for that
+case. Preserve v1 archives and producer revisions; rerun v2 separately. These
+unreleased compatibility corrections do not revise model results, frozen scoring,
+MCP transport handling, or claims about authorization, provenance, complete
+telemetry, full OTLP conformance, or compliance.
+
 ### Follow-up: self-consistent evidence must still obey its privacy policy
 
 [OpenTelemetry's sensitive-data guidance](https://opentelemetry.io/docs/security/handling-sensitive-data/)

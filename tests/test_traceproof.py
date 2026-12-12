@@ -121,7 +121,7 @@ def test_traceproof_drops_unknown_dsb_attributes_and_secret_values():
         [
             {"key": "dsb.auth.debug_payload", "value": {"stringValue": "PRIVATE-CONTENT"}},
             {
-                "key": "dsb.auth.resource",
+                "key": "gen_ai.response.model",
                 "value": {"stringValue": "Bearer secret-value-that-must-disappear"},
             },
         ]

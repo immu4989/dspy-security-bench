@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- TraceProof's 28 consumed security fields use shared typed admission across raw
+  evidence, normalized review, runtime recording, and standalone MCP reports.
+  Ambiguous or lossy observations fail rather than becoming a clean surviving
+  subset. Challenge v2 makes one expected rejection explicit while preserving
+  the 20-case corpus and historical v1 archives; no new compliance claim is made.
 - TraceProof native verification checks declared redaction rules across normalized
   attributes and events, with bounded metadata and a producer self-check. Rehashed
   privacy violations fail review. Metadata redaction and truncation corrections

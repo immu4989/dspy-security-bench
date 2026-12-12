@@ -6,6 +6,32 @@ have been recalculated or revised by this work.
 
 ## Scanner behavior changes
 
+**TraceProof typed observations and no-loss admission:** the 28 recognized
+security fields now require exact booleans, bounded typed counters/statuses,
+text/digests, and scopes; null source observations, duplicate KeyValue entries,
+ambiguous wrappers, and recognized-key aliases fail. Privacy settings that would
+drop, truncate, quota-exclude, secret-remove, or hash a nonidentity observation
+also fail rather than silently creating an incomplete assessment. Identity
+pseudonyms, omitted fields, empty/unknown/adverse observations, custom approved
+attributes, and existing runtime tuple-array forms remain supported. Runtime
+context is validated before effects; standalone MCP reports enforce the shared
+types while retaining null as their unobserved-field marker. No MCP transport
+change or full OTLP-conformance claim is included. See
+[typed observations](traceproof.md#typed-security-observations-on-main-after-v0190).
+Raw event lists now require at most 64 objects; malformed entries and oversized
+tails are rejected, while absent/null/empty collections remain supported.
+Security byte wrappers fail, and integral-looking double wrappers do not satisfy
+integer-only fields.
+
+**Redaction challenge v2:** the same 20 synthetic surfaces now include explicit
+sanitized/rejected outcomes. RC019 must reject the loss of a bearer-shaped
+`dsb.auth.resource`, so a passing v2 report has one rejection, 20 passed cases,
+and zero escapes. The rejected case has no sanitized artifact hash or removal
+counter. Keep v1 reports unchanged with their producer revision and rerun v2 to a
+new path; do not rehash old archives to claim a new run. These are unreleased
+compatibility corrections after v0.19.0, not revised published model scores or a
+change to frozen TraceProof scoring rules.
+
 **TraceProof normalized privacy boundary:** rehashed evidence now has to satisfy
 its declared allow/hash/drop rules across span, resource, and event attributes,
 including pseudonym shape for retained hashed identities and bounded normalized

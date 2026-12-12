@@ -10,6 +10,18 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- TraceProof admits 28 consumed security fields with exact types across raw
+  decoding, normalized evidence, runtime capture, and standalone MCP reports.
+  Duplicate keys, wrapper ambiguity, recognized-key aliases, and lossy privacy
+  transformations fail explicitly; identity pseudonyms, omitted/unknown/adverse
+  observations, custom fields, and runtime tuple arrays remain supported.
+  Malformed/over-limit raw events fail instead of losing a security-bearing tail;
+  absent/null/empty events remain valid. Security bytes and integer-looking double
+  wrappers cannot bypass consumed-field types.
+  **Compatibility correction:** redaction challenge v2 retains 20 surfaces but
+  expects RC019 to reject loss of a security observation (one rejection, 20 passed,
+  zero escapes). Preserve v1 archives and rerun separately; no fabricated hash or
+  counter is recorded for rejection. Frozen scoring and published claims are unchanged.
 - TraceProof verifies normalized evidence against its declared attribute policy
   across span/resource/events, including pseudonym shape, typed bounded metadata,
   and supported kind/status text. The producer checks its own result before export.

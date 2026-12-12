@@ -1120,6 +1120,41 @@ def smoke_structural_reviews(directory: Path) -> None:
             or len(metadata_evidence["spans"][0]["attributes"]["gen_ai.agent.name"]) != 4):
         raise RuntimeError("installed metadata redaction or inclusive truncation failed")
     run_cli(directory, ["trace", "verify", "trace-metadata.json"])
+    for attributes in (
+        {"dsb.auth.required": "true", "dsb.auth.decision": "unknown"},
+        [{"key": "dsb.auth.required", "value": {"boolValue": True}},
+         {"key": "dsb.auth.required", "value": {"boolValue": False}}],
+        {"dsb.auth.requested_scopes": ["read"] * 64 + ["admin"]},
+    ):
+        raw_path.write_text(json.dumps({"spans": [{"attributes": attributes}]}), encoding="utf-8")
+        run_cli(directory, ["trace", "import", "trace-raw.json", "--out", "trace-import.json"], 2)
+        if (directory / "trace-import.json").read_bytes() != imported_before:
+            raise RuntimeError("installed typed-security intake replaced prior evidence")
+    raw_path.write_text(json.dumps({"spans": [{"attributes": {
+        "dsb.auth.required": True, "dsb.auth.decision": "unknown"}}]}), encoding="utf-8")
+    policy_path.write_text("hash_attributes: [required]\n", encoding="utf-8")
+    run_cli(directory, ["trace", "import", "trace-raw.json", "--policy", "trace-policy.yaml", "--out", "trace-import.json"], 2)
+    if (directory / "trace-import.json").read_bytes() != imported_before:
+        raise RuntimeError("installed redaction erased a security observation")
+    typed_bundle = json.loads((directory / "trace-bundle.json").read_bytes())
+    typed_evidence = typed_bundle["evidence"]
+    typed_evidence["spans"][0]["attributes"]["dsb.auth.required"] = "true"
+    rehash_field(typed_evidence, "evidence_sha256")
+    typed_bundle["report"]["source_evidence_sha256"] = typed_evidence["evidence_sha256"]
+    rehash_field(typed_bundle["report"], "report_sha256")
+    rehash_field(typed_bundle, "bundle_sha256")
+    (directory / "trace-typed-evidence.json").write_text(json.dumps(typed_evidence), encoding="utf-8")
+    (directory / "trace-typed-bundle.json").write_text(json.dumps(typed_bundle), encoding="utf-8")
+    run_cli(directory, ["trace", "verify", "trace-typed-evidence.json"], 2)
+    run_cli(directory, ["trace", "analyze", "trace-typed-evidence.json", "--out", "trace-analysis.json",
+                        "--sarif-out", "trace-analysis.sarif", "--oscal-out", "trace-assessment.json"], 2)
+    if [path.read_bytes() for path in trace_outputs] != trace_prior:
+        raise RuntimeError("installed typed-security failure replaced prior assessment outputs")
+    run_cli(directory, ["trace", "mcp", "analyze", "trace-typed-evidence.json", "--out", "trace-typed-mcp.json"], 2)
+    if (directory / "trace-typed-mcp.json").exists():
+        raise RuntimeError("installed MCP analysis published malformed security evidence")
+    run_cli(directory, ["trace", "verify-submission", "trace-typed-bundle.json"], 2)
+    run_cli(directory, ["proofrun", "verify", "trace-typed-bundle.json", "--structural", "--offline"], 2)
     run_cli(directory, ["causal", "init", "--trace-out", "causal-trace.json", "--manifest-out", "causal-manifest.json"])
     run_cli(directory, ["causal", "bundle", "causal-trace.json", "causal-manifest.json",
                         *metadata, "--out", "causal-bundle.json"])

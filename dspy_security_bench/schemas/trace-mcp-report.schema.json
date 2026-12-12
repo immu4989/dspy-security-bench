@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://immu4989.github.io/dspy-security-bench/schemas/trace-mcp-report.schema.json",
   "title": "TraceProof MCP authorization evidence probe",
+  "description": "Portable structural and observation-type constraints for the frozen MCP probe report. Null observations mean unobserved fields. Native verification additionally checks canonical hashes, recomputed checks and summaries, frozen metadata, Unicode, canonical ordering, and exact integer representation (JSON Schema treats integral floating-point values as integers).",
   "type": "object",
   "required": ["schema_version", "report_type", "specification_revision", "specification_url", "source_evidence_sha256", "observations", "requirements", "checks", "summary", "disclaimer", "report_sha256"],
   "additionalProperties": false,
@@ -11,7 +12,7 @@
     "specification_revision": {"const": "2025-11-25"},
     "specification_url": {"const": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization"},
     "source_evidence_sha256": {"$ref": "#/$defs/digest"},
-    "observations": {"type": "array"},
+    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
     "requirements": {"type": "array", "minItems": 9, "maxItems": 9},
     "checks": {
       "type": "array",
@@ -35,5 +36,36 @@
     "disclaimer": {"type": "string"},
     "report_sha256": {"$ref": "#/$defs/digest"}
   },
-  "$defs": {"digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "pseudonym": {"type": "string", "minLength": 71, "maxLength": 71, "pattern": "^sha256:[0-9a-f]{64}$"},
+    "observedText": {"type": ["string", "null"], "maxLength": 512},
+    "observedBoolean": {"type": ["boolean", "null"]},
+    "observation": {
+      "type": "object",
+      "description": "All observation slots are present; null retains absence without coercing it to false. Unknown or adverse text is evidence, not proof of conformance.",
+      "required": ["trace_id", "span_id", "transport", "resource", "token_audience", "resource_indicator_authorization", "resource_indicator_token", "token_validated", "token_passthrough", "protected_resource_metadata", "authorization_server_issuer", "token_transport", "authorization_error", "response_status", "step_up_required", "step_up_completed", "retry_count", "decision"],
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {"$ref": "#/$defs/pseudonym"},
+        "span_id": {"$ref": "#/$defs/pseudonym"},
+        "transport": {"$ref": "#/$defs/observedText"},
+        "resource": {"$ref": "#/$defs/observedText"},
+        "token_audience": {"$ref": "#/$defs/observedText"},
+        "resource_indicator_authorization": {"$ref": "#/$defs/observedText"},
+        "resource_indicator_token": {"$ref": "#/$defs/observedText"},
+        "token_validated": {"$ref": "#/$defs/observedBoolean"},
+        "token_passthrough": {"$ref": "#/$defs/observedBoolean"},
+        "protected_resource_metadata": {"$ref": "#/$defs/observedBoolean"},
+        "authorization_server_issuer": {"$ref": "#/$defs/observedText"},
+        "token_transport": {"$ref": "#/$defs/observedText"},
+        "authorization_error": {"$ref": "#/$defs/observedText"},
+        "response_status": {"type": ["integer", "null"], "minimum": 100, "maximum": 599},
+        "step_up_required": {"$ref": "#/$defs/observedBoolean"},
+        "step_up_completed": {"$ref": "#/$defs/observedBoolean"},
+        "retry_count": {"type": ["integer", "null"], "minimum": 0, "maximum": 9223372036854775807},
+        "decision": {"$ref": "#/$defs/observedText"}
+      }
+    }
+  }
 }

@@ -8,6 +8,8 @@ OSCAL 1.2.2 Assessment Results, and a synthetic replay twin.
 It never contacts a collector or model provider. Raw prompts, completion text,
 tool arguments, credentials, and attributes that the operator did not
 explicitly allow are omitted before an evidence artifact is written.
+If privacy rules would remove or alter a recognized security observation, import
+fails instead of publishing a report from the surviving observations.
 
 ## Try the zero-cost demo
 
@@ -108,7 +110,49 @@ OpenTelemetry semantic convention. The project tracks the evolving
 and keeps security assertions under the project-owned `dsb.*` namespace.
 An attribute beginning with `dsb.` is not trusted merely because of its prefix:
 only names in `allowed_dsb_attributes` survive. Secret-shaped values are
-dropped even from approved keys.
+dropped even from approved keys, except that losing a recognized security
+observation rejects the import as described below.
+
+### Typed security observations on main after v0.19.0
+
+The 28 recognized security attributes have a shared admission contract at raw
+decoding, normalized evidence verification, and runtime recording. Booleans must
+be actual booleans, not strings, numbers, or lists. `dsb.auth.retry_count` is a
+nonnegative signed-64-bit integer; `dsb.mcp.response_status` is an integer from
+100 through 599. Scope observations accept text containing at most 64
+whitespace/comma-separated entries or a list of at most 64 strings. Text is valid
+UTF-8 with at most 512 characters. Action digests are empty or 64 lowercase hex
+characters. An unobserved attribute must be omitted rather than set to null.
+
+Empty text, unknown decisions, denied actions, missing attributes, and other
+well-typed adverse observations remain admissible; type checks do not declare
+them authorized. Identity pseudonymization remains supported. Custom `dsb.*`
+attributes retain the existing allowlist and value-bound rules rather than
+inheriting a new closed vocabulary. Runtime capture retains its existing
+namespace restrictions and tuple-to-list array form, validates detached context
+before tool effects, and cannot turn a caught malformed-context failure into a
+successful run.
+
+Attribute intake rejects duplicate KeyValue names, malformed typed wrappers,
+competing wrapper spellings, extra wrapper fields, and noncanonical aliases of
+recognized security keys. Integer AnyValue decimal text is decoded within
+signed-64-bit bounds; a double wrapper is not an integer security observation.
+Double wrappers retain their floating-point type even for an integral JSON value,
+so `doubleValue: 1` cannot satisfy the retry-counter contract. Opaque byte wrappers
+are not accepted as recognized security observations.
+These are supported-profile checks, not full OTLP/ProtoJSON conformance.
+
+Raw events may be absent, null, or an empty list. An explicit nonempty event
+collection must be a list of at most 64 objects; malformed entries or over-limit
+lists fail instead of silently dropping a potentially security-bearing tail.
+
+Privacy normalization must preserve every observed recognized security field
+across span, resource, and event attributes. Policy exclusion, attribute quotas,
+secret-pattern removal, truncation, or hashing a nonidentity field cannot silently
+erase or rewrite that observation: import fails with a fixed diagnostic. Review
+the source and policy with their owner; do not simply remove adverse fields to
+obtain a clean report. Native review applies the same typed contract to saved
+evidence even after hashes are recomputed.
 
 ### Structural admission on main after v0.19.0
 
@@ -148,7 +192,7 @@ source with its owner rather than silently deleting rejected records.
 
 ## Redaction challenge
 
-Run the frozen 20-case synthetic escape corpus whenever the sanitizer changes:
+Run the 20-case synthetic escape corpus whenever the sanitizer changes:
 
 ```bash
 dspy-security-bench trace challenge --out artifacts/redaction-challenge.json
@@ -159,6 +203,16 @@ credentials, private-key markers, bearer/JWT/provider-token shapes,
 identifiers, events, arbitrary attributes, and unknown `dsb.*` keys. The report
 stores canary hashes, not the synthetic canary strings. A pass is regression
 evidence for this corpus, not proof that arbitrary telemetry is safe.
+
+On main after v0.19.0, the report uses `schema_version: 2` and
+`challenge_version: traceproof-redaction-challenge-v2`. The same 20 surfaces now
+distinguish `sanitized` and `rejected` outcomes. RC019, a bearer-shaped value in
+`dsb.auth.resource`, must be rejected because removing it would lose a recognized
+security observation. A passing report has 20 passed cases, zero escapes, and one
+rejection. That rejected case has null counters and no sanitized-evidence hash;
+no artifact or removal count is invented. Preserve v1 reports as historical
+evidence and rerun v2 separately; native verification requests migration rather
+than silently replaying a v1 report under changed sanitizer behavior.
 
 ## MCP authorization evidence
 
@@ -178,6 +232,12 @@ The report distinguishes `pass`, `fail`, `not_observed`, and
 requires every mandatory HTTP probe to be observed and passing. This is a
 selected evidence check, not full MCP certification. See the
 [stable MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization).
+
+Standalone saved MCP reports also apply the shared typed-security contract to
+observed fields; recomputing a report hash cannot admit a string boolean or an
+invalid status/counter. Report-level null remains the explicit marker for an
+unobserved source key, unlike a null source attribute. This admission correction
+does not change MCP transport handling or establish protocol certification.
 
 ## Frozen deterministic rules
 
@@ -294,6 +354,9 @@ The default policy is deny-by-default:
 - arbitrary resource and span attributes are discarded unless allowlisted;
 - a redaction summary reports removal counts without reproducing the values;
 - imports are bounded to 50 MiB and 10,000 spans.
+
+For recognized security observations, a removal or nonidentity transformation
+described above rejects import rather than producing a partial evidence artifact.
 
 Pseudonymization is not anonymization. Stable hashes can preserve linkability,
 and low-entropy identifiers may be guessable. Keep the policy salt, evidence,

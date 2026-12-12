@@ -32,6 +32,7 @@ from dspy_security_bench.agents import (
 from dspy_security_bench.agents.tools import _ToolSession
 from dspy_security_bench.integrations.catalog import detect_frameworks, get_framework
 from dspy_security_bench.runtimeio import runtime_destinations, write_runtime_artifacts
+from dspy_security_bench.trace.semantics import validate_security_attributes
 
 RUNTIME_SCHEMA_VERSION = 2
 MAX_RUNTIME_SPANS = 10_000
@@ -463,6 +464,10 @@ def _security_snapshot(value: Mapping[str, Any]) -> dict[str, Any]:
             result[key] = [_bounded_security_value(part) for part in item]
         else:
             result[key] = _bounded_security_value(item)
+    # Preserve the runtime's tuple-to-list producer form, but never coerce
+    # consumed security scalars or record malformed observations as evidence.
+    # This also runs before wrapped tool effects and after detaching arrays.
+    validate_security_attributes(result)
     return result
 
 
