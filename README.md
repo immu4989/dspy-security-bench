@@ -947,6 +947,13 @@ outcome stability, raw action traces, nested offline verification, ProofRun
 attestation, a validity-not-victory [source evidence
 ledger](submissions/source/README.md), and FederalProof export.
 
+On main, [local development/holdout split audits](docs/missionforge.md#check-developmentholdout-separation-on-main)
+flag exact query reuse, matching presented material, and conflicting labels.
+Optional pinned `pack run/repeat` guards check the retained split before loading
+an agent. No model credentials are needed to audit; no-match results are not
+proof of uncontaminated training data or generalization. Private run reports
+still contain full packs and traces and must remain owner-controlled.
+
 [Read the MissionForge authoring contract, SourceTwin methodology, real-world
 pack ideas, safety rules, and limitations →](docs/missionforge.md)
 

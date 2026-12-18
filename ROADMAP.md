@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Local MissionPack split audits identify exact development/holdout query and
+  presented-material reuse, with expected-label conflicts kept visible. Pinned
+  pre-run guards enforce a reviewed single-target split before agent loading;
+  role-local reports omit task content but do not establish semantic independence,
+  complete exposure history, uncontaminated training, or private-result publication.
 - One-step native-source comparison reduces stale-intermediate handoff mistakes.
   Mandatory evidence-kind selection, optional independent canonical source pins,
   fresh embedded snapshots, and explicit CI review/error exits preserve the

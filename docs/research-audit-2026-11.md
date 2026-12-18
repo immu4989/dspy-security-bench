@@ -8,6 +8,35 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: local split checks before evaluation — December 18, 2026
+
+NIST's [evaluation-cheating review](https://www.nist.gov/caissi/cheating-ai-agent-evaluations)
+distinguishes solution contamination from grader gaming and recommends examining
+evaluation behavior and closing task-design loopholes. [NIST AI 800-3's overview](https://www.nist.gov/news-events/news/2026/02/new-report-expanding-ai-evaluation-toolbox-statistical-models)
+distinguishes performance on a fixed benchmark from performance on a broader
+item population. Together these motivate explicit corpus boundaries; neither
+source makes a successful local overlap check proof of generalization.
+
+MissionPack previously validated each pack independently. A different pack digest
+did not establish separation from development material, and EvalIntegrityProof's
+declared process checks did not inspect those contents. The new
+[`pack split-audit` workflow](missionforge.md#check-developmentholdout-separation-on-main)
+compares supplied local development and holdout packs, retaining exact query-reuse
+signals, ID/order-independent presented-material matches, and expected-label
+conflicts. Optional pinned guards on `pack run/repeat` recompute the single-target
+audit before importing an agent or loading a model. Reviewable overlap blocks
+guarded execution; missing/invalid evidence cannot become a passing audit.
+
+This is bounded exact-content auditing, not semantic deduplication or a new
+contamination detector. Text is not normalized, prose references are not renamed,
+and undisclosed data, exposure histories, and training contamination remain
+outside its observations. Reports omit task text, paths, and per-case hashes;
+whole-pack digests remain linkable. Existing evaluation artifacts still embed
+private source packs and traces and require owner-controlled retention. The
+sidecar supports reproducible local review, not independent execution attestation,
+government certification, or evidence of adoption. Broader private-holdout
+governance, grader calibration, and independent model studies remain open work.
+
 ### Follow-up: evidence coverage is part of change review — December 18, 2026
 
 The [NIST AI RMF Playbook MEASURE guidance](https://airc.nist.gov/airmf-resources/playbook/measure/)

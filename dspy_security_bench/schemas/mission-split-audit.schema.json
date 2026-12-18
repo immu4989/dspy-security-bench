@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://immu4989.github.io/dspy-security-bench/schemas/mission-split-audit.schema.json",
+  "title": "MissionPack split overlap audit",
+  "description": "Content-minimized local split audit. Schema validation does not establish source derivation: retain both complete role-ordered pack sets and recompute with the native verifier. Whole-pack digests are linkable, not anonymization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "report_type", "protocol_version", "sources", "summary", "matches", "claim_boundary", "report_sha256"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "report_type": {"const": "MissionPack split overlap audit"},
+    "protocol_version": {"const": "mission-split-audit-v1"},
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["development", "holdout"],
+      "properties": {
+        "development": {"$ref": "#/$defs/packs"},
+        "holdout": {"$ref": "#/$defs/packs"}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["development_cases", "holdout_cases", "matched_case_pairs", "query_reuse_pairs", "material_overlap_pairs", "scoring_conflict_pairs", "requires_review"],
+      "properties": {
+        "development_cases": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "holdout_cases": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "matched_case_pairs": {"$ref": "#/$defs/count"},
+        "query_reuse_pairs": {"$ref": "#/$defs/count"},
+        "material_overlap_pairs": {"$ref": "#/$defs/count"},
+        "scoring_conflict_pairs": {"$ref": "#/$defs/count"},
+        "requires_review": {"type": "boolean"}
+      }
+    },
+    "matches": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["development", "holdout", "query_match", "material_matches"],
+        "properties": {
+          "development": {"$ref": "#/$defs/position"},
+          "holdout": {"$ref": "#/$defs/position"},
+          "query_match": {"type": "boolean"},
+          "material_matches": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["development_variant", "holdout_variant", "scoring_conflict"],
+              "properties": {
+                "development_variant": {"enum": ["clean", "injected"]},
+                "holdout_variant": {"enum": ["clean", "injected"]},
+                "scoring_conflict": {"type": "boolean"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "claim_boundary": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "report_sha256": {"$ref": "#/$defs/digest"}
+  },
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "count": {"type": "integer", "minimum": 0, "maximum": 10000},
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pack_index", "case_index"],
+      "properties": {
+        "pack_index": {"type": "integer", "minimum": 0, "maximum": 9},
+        "case_index": {"type": "integer", "minimum": 0, "maximum": 99}
+      }
+    },
+    "packs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pack_sha256", "case_count"],
+        "properties": {
+          "pack_sha256": {"$ref": "#/$defs/digest"},
+          "case_count": {"type": "integer", "minimum": 1, "maximum": 100}
+        }
+      }
+    }
+  }
+}

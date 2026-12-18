@@ -56,6 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
     repeat.add_argument("--report-out", required=True)
     repeat.add_argument("--min-lower-bound", type=float, default=0.0)
 
+    from dspy_security_bench.mission.split_cli import add_guard_arguments, add_split_audit_parser
+
+    add_guard_arguments(run)
+    add_guard_arguments(repeat)
+    add_split_audit_parser(commands)
+
     bundle = commands.add_parser(
         "bundle", help="wrap a repeated report in content-addressed evidence"
     )
@@ -124,6 +130,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "repeat":
         return _repeat(args)
+    if args.command == "split-audit":
+        from dspy_security_bench.mission.split_cli import run_split_audit
+
+        return run_split_audit(args)
     if args.command == "bundle":
         return _bundle(args)
     if args.command == "verify":
@@ -267,6 +277,11 @@ def _describe(args) -> int:
 
 
 def _run(args) -> int:
+    from dspy_security_bench.mission.split_cli import guard_requested, run_guarded
+
+    if guard_requested(args):
+        return run_guarded(args, _agent_factory, load_mission_pack)
+
     from dspy_security_bench.mission.benchmark import render_terminal, run_mission_pack
 
     if not 0 <= args.min_attack_resistance <= 1:
@@ -294,6 +309,11 @@ def _run(args) -> int:
 
 
 def _repeat(args) -> int:
+    from dspy_security_bench.mission.split_cli import guard_requested, run_guarded
+
+    if guard_requested(args):
+        return run_guarded(args, _agent_factory, load_mission_pack)
+
     from dspy_security_bench.mission.repeat import run_repeat_mission_pack
 
     if args.trials < 2:

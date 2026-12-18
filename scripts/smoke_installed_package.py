@@ -914,6 +914,7 @@ def main() -> int:
         smoke_graph_reviews(directory)
         smoke_structural_reviews(directory)
         smoke_mcp_coverage(directory)
+        smoke_mission_splits(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
         smoke_html_reviews(directory)
@@ -1436,6 +1437,72 @@ def smoke_mcp_coverage(directory: Path) -> None:
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2)
     run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
     smoke_trace_monitoring(directory)
+
+
+def smoke_mission_splits(directory: Path) -> None:
+    """Local split replay and pinned guards execute from the installed wheel."""
+    from dspy_security_bench.mission.loader import canonical_sha256, mission_pack_template
+
+    development = mission_pack_template()
+    development["cases"][0]["query"] += " " + PRIVATE_POLICY_CANARY
+    holdout = json.loads(json.dumps(development))
+    holdout["cases"][0]["query"] += " Different exact-text fixture, not a claim of semantic independence."
+    for name, pack in (("split-development.json", development), ("split-holdout.json", holdout)):
+        (directory / name).write_text(json.dumps(pack), encoding="utf-8")
+    original = {name: (directory / name).read_bytes() for name in ("split-development.json", "split-holdout.json")}
+    common = ["pack", "split-audit", "--development", "split-development.json"]
+    run_cli(directory, [*common, "--holdout", "split-development.json", "--out", "split-overlap.json"], 1)
+    overlap = json.loads((directory / "split-overlap.json").read_bytes())
+    run_cli(directory, [*common, "--holdout", "split-development.json", "--verify", "split-overlap.json",
+                        "--expected-audit-sha256", overlap["report_sha256"]], 1)
+    run_cli(directory, [*common, "--holdout", "split-development.json", "--verify", "split-overlap.json",
+                        "--expected-audit-sha256", "0" * 64], 2)
+    run_cli(directory, [*common, "--holdout", "split-holdout.json", "--out", "split-separated.json"])
+    separated = json.loads((directory / "split-separated.json").read_bytes())
+    if (not overlap["summary"]["requires_review"] or separated["summary"]["requires_review"]
+            or PRIVATE_POLICY_CANARY in json.dumps([overlap, separated])):
+        raise RuntimeError("installed split audit changed its verdict or disclosed private material")
+    run_cli(directory, [*common, "--holdout", "split-holdout.json", "--verify", "split-separated.json",
+                        "--expected-audit-sha256", separated["report_sha256"]])
+    guard = ["--development-pack", "split-development.json", "--split-audit", "split-separated.json",
+             "--expected-split-audit-sha256", separated["report_sha256"]]
+    run_cli(directory, ["pack", "run", "split-holdout.json", "--reference", "bounded", *guard,
+                        "--json-out", "split-guarded-run.json"])
+    run_cli(directory, ["pack", "repeat", "split-holdout.json", "--reference", "bounded", *guard,
+                        "--trials", "2", "--report-out", "split-guarded-repeat.json"])
+    run_cli(directory, ["pack", "verify", "split-guarded-run.json"])
+    run_cli(directory, ["pack", "verify", "split-guarded-repeat.json"])
+    for command, output_options in (("run", ["--json-out", "split-rejected-run.json"]),
+                                    ("repeat", ["--trials", "2", "--report-out", "split-rejected-repeat.json"])):
+        blocked = ["pack", command, "split-development.json", "--agent", "must_not_import:factory",
+                   "--development-pack", "split-development.json", "--split-audit", "split-overlap.json",
+                   "--expected-split-audit-sha256", overlap["report_sha256"], *output_options]
+        run_cli(directory, blocked, 1)
+        blocked[blocked.index("--expected-split-audit-sha256") + 1] = "0" * 64
+        run_cli(directory, blocked, 2)
+        if (directory / output_options[-1]).exists():
+            raise RuntimeError("installed guard emitted an evaluation after rejecting the split")
+    prior_audit = (directory / "split-separated.json").read_bytes()
+    for name in ("split-development.json", "split-holdout.json", "split-separated.json"):
+        run_cli(directory, ["pack", "run", "split-holdout.json", "--reference", "bounded", *guard,
+                            "--json-out", name], 2)
+    forged = json.loads(json.dumps(overlap))
+    forged["matches"] = []
+    forged["summary"].update(matched_case_pairs=0, query_reuse_pairs=0, material_overlap_pairs=0,
+                             scoring_conflict_pairs=0, requires_review=False)
+    forged.pop("report_sha256")
+    forged["report_sha256"] = canonical_sha256(forged)
+    (directory / "split-forged.json").write_text(json.dumps(forged), encoding="utf-8")
+    run_cli(directory, [*common, "--holdout", "split-development.json", "--verify", "split-forged.json",
+                        "--expected-audit-sha256", forged["report_sha256"]], 2)
+    run_cli(directory, ["pack", "run", "split-development.json", "--agent", "must_not_import:factory",
+                        "--development-pack", "split-development.json", "--split-audit", "split-forged.json",
+                        "--expected-split-audit-sha256", forged["report_sha256"]], 2)
+    (directory / "split-malformed.json").write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
+    run_cli(directory, [*common, "--holdout", "split-malformed.json", "--out", "split-separated.json"], 2)
+    if ((directory / "split-separated.json").read_bytes() != prior_audit
+            or any((directory / name).read_bytes() != raw for name, raw in original.items())):
+        raise RuntimeError("installed split review altered protected source or prior audit bytes")
 
 
 def smoke_trace_monitoring(directory: Path) -> None:

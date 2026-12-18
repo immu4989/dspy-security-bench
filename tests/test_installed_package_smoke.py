@@ -92,7 +92,11 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 291
+    assert len(calls) == 310
+    assert (["pack", "split-audit", "--development", "split-development.json", "--holdout",
+             "split-development.json", "--out", "split-overlap.json"], 1) in calls
+    assert any(args[:3] == ["pack", "repeat", "split-holdout.json"]
+               and "--expected-split-audit-sha256" in args and expected == 0 for args, expected in calls)
     assert (["watch", "compare-sources", "mcp-ready-bundle.json", "mcp-assessment-bundle.json",
              "--kind", "trace", "--out", "trace-source-drift.json"], 2) in calls
     assert any(args[:4] == ["watch", "compare-sources", "mcp-assessment-bundle.json", "mcp-assessment-bundle.json"]

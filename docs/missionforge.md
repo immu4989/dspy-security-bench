@@ -149,6 +149,90 @@ The loader is intentionally restrictive:
 The JSON Schema catches structural errors in editors. The Python validator also
 checks cross-object references and semantic invariants the schema cannot express.
 
+### Check development/holdout separation on main
+
+Before evaluating a candidate, audit the local packs used for development against
+the intended holdout. This needs no model, credentials, or network access:
+
+```sh
+dspy-security-bench pack split-audit \
+  --development development.yaml --holdout holdout.yaml --out split-audit.json
+
+# Review the audit and independently retain its canonical report_sha256.
+dspy-security-bench pack split-audit \
+  --development development.yaml --holdout holdout.yaml --verify split-audit.json \
+  --expected-audit-sha256 "$REVIEWED_SPLIT_AUDIT_SHA256"
+```
+
+Each role accepts 1–10 explicit local pack files by repeating its option; built-in
+aliases are not audit inputs. `--out` and `--verify` are alternatives; verification
+reloads the native packs and recomputes the audit. `--expected-audit-sha256`
+is accepted with `--verify` only.
+The audit reports exact query reuse, separately checks per-condition presented
+material without depending on structural IDs or array order, and identifies
+conflicting expected labels for matched material, including clean-to-injected
+matches across splits. Conditions remain associated with their case. Text is not
+normalized, and identifiers
+inside prose are not substituted: paraphrases, whitespace changes, and rewritten
+prose references can evade a match. Reused queries require review even when the
+underlying task materials differ; a match is a review signal, not a finding of
+misconduct.
+
+Exit **0** means no defined matches among the supplied packs—not
+“contamination-free.” Exit **1** means a valid audit needs review; retain its
+report and resolve the split before running. Exit **2** means invalid input,
+verification/pin failure, or an output error; do not treat it as a clean audit.
+More than 10,000 matched case-pair rows is an error, not a truncated passing result.
+
+For a single holdout pack, make the reviewed audit a pre-run requirement:
+
+```sh
+dspy-security-bench pack run holdout.yaml --agent myapp:build_agent \
+  --development-pack development.yaml --split-audit split-audit.json \
+  --expected-split-audit-sha256 "$REVIEWED_SPLIT_AUDIT_SHA256" \
+  --json-out private-holdout-run.json
+```
+
+`pack repeat` accepts the same guard options. All three option groups are required
+together; repeat `--development-pack` for the same ordered development inputs
+used in the audit. The run target must be the audit's **one holdout**, supplied as
+an explicit local file rather than a built-in alias. The guard
+recomputes from the development packs and the already-loaded target, verifies
+the retained audit and independent pin, and blocks overlap or invalid evidence
+before importing the supplied agent or loading a model. Valid overlap returns
+`1`; invalid input, replay, or pin failure returns `2`. An audit covering several
+holdout packs is useful for corpus review but cannot substitute for this
+single-target guard. Without these options, existing run/repeat behavior is
+unchanged.
+
+Audit reports contain zero-based, role-local pack/case ordinals and whole-pack
+canonical digests, not task text, file paths, or per-case hashes. Whole-pack
+digests remain linkable; this is not anonymization. Retain the exact input order,
+source packs, audit, and independently recorded pin in owner-controlled storage.
+The pin is `report_sha256`: the canonical JSON report body excluding that field,
+not a hash of raw file bytes. Role paths are converted to absolute local paths
+before loading; this does not isolate or freeze the filesystem.
+After an intentional split change, retain the original and review a new audit
+file rather than rehashing the old report. A pin delivered only beside an
+untrusted report is not an independent expectation.
+
+The [audit schema](../dspy_security_bench/schemas/mission-split-audit.schema.json)
+checks report shape; only native source recomputation checks its contents.
+Audit and guarded-report exports protect declared inputs and use staged
+replacement for unrelated prior outputs. Keep files and parents stable and
+owner-controlled: there is no concurrent-writer lock or crash-durability
+guarantee. If recovery is reported incomplete, inspect the indicated local
+recovery directories before retrying; do not publish their contents.
+
+This checks only disclosed local contents. It does not recover exposure history,
+detect undisclosed corpora or model-training contamination, establish semantic
+independence, or attest that an evaluation executed. Existing run reports and
+bundles still embed the **full pack and traces**; guarded execution output is not
+redacted either. Private holdout artifacts must stay local unless their owner
+explicitly approves disclosure. The audit is a
+sidecar; existing pack/report schemas and scoring remain unchanged. See the
+[research rationale](research-audit-2026-11.md#follow-up-local-split-checks-before-evaluation--december-18-2026).
+
 ### Case-scoped action replay on main
 
 Offline report verification reconstructs saved actions using the fixed MissionPack

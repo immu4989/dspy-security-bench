@@ -10,6 +10,16 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- `pack split-audit` compares local development/holdout MissionPacks for exact
+  query reuse, ID/order-independent presented-material matches, and conflicting
+  expected labels. Bounded reports retain role-local ordinals and whole-pack
+  digests without task text, paths, or per-case hashes. Native replay and optional
+  independent pins support offline review; matching evidence returns `1`, invalid
+  input/replay/pins/output returns `2`. Optional all-or-nothing `pack run/repeat`
+  guards recompute the single-target split before agent import/model loading.
+  Existing pack/report schemas and unguarded execution are unchanged. This does
+  not detect paraphrases, undisclosed exposure, or model-training contamination;
+  native run artifacts still embed private packs and traces.
 - `watch compare-sources` verifies both retained native sources, builds fresh
   snapshots, and writes an existing-format drift report in one command. Required
   `--kind` checks prevent silently substituting detached TraceProof analysis for

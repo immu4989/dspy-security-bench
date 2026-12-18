@@ -101,6 +101,9 @@ jobs:
           tests/test_release_checkout.py
           tests/test_missionforge.py
           tests/test_mission_pack_intake.py
+          tests/test_mission_split_audit.py
+          tests/test_mission_split_cli.py
+          tests/test_mission_split_schema.py
           tests/test_mission_evidence_intake.py
           tests/test_mission_evidence_types.py
           tests/test_mission_trace_replay.py
