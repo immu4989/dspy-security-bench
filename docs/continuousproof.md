@@ -111,10 +111,101 @@ replay, avoiding needless amplification on malformed handoffs.
 Supported source reports are AgentGraphTwin v1/v2, AuthorityTwin,
 MissionPackTwin, IncidentTwin, TraceProof analysis, ScheduleProof,
 CollectiveGuard v1/v2, DefenderTwin, ResilienceGraph, and ValueProof observations.
+Bound TraceProof community bundles are additionally supported as `trace-bundle`,
+with the separate assessment profile described below.
 The source report is independently verified before a baseline can be created.
 Directionality is explicit: higher security/utility rates are better, while
 findings, severity counts, unsafe effects, cost, latency, review time, recovery
 time, and portability rework are lower-is-better.
+
+### Source-bound TraceProof and MCP coverage monitoring (on main)
+
+Use this workflow to review retained runtime evidence after an adapter,
+instrumentation, authorization policy, or MCP integration change. Supply the
+whole `dspy-security-bench-traceproof-community-evidence` bundle, including its
+sanitized evidence, TraceProof report, and optional MCP report. Native verification
+and recomputation happen before normalization; a standalone saved assessment or
+MCP report is not a substitute for the bound source.
+
+The new evidence kind is `trace-bundle`, with normalization protocol
+`continuous-trace-assessment-v1`. It uses a fixed review profile: **zero recorded
+TraceProof findings AND a supplied, `conformance_ready` MCP HTTP assessment**.
+Valid adverse evidence and valid registry-ineligible reference bundles can be
+captured; registry admission is not a prerequisite for local review. A missing
+MCP report, STDIO-only evidence, unknown transport, incomplete coverage, or an
+adverse assessment does not satisfy this profile. STDIO is not thereby declared
+unsafe: this profile checks selected HTTP authorization probes, not STDIO security.
+
+Snapshots retain fixed numeric assessment, coverage, transport, and per-probe
+counts. Missing observations stay distinct from failures and explicit
+non-applicability; omitted MCP evidence cannot become a zero-failure pass.
+Comparable identity binds the normalization/specification/catalog, redaction
+policy and salt digests, declared runtime/repository scope, and observation
+denominators/applicability. A changed denominator or scope requires review even if
+the surviving observed checks pass. Digests avoid copying raw labels and source
+attributes into these identity fields; they remain linkable, not anonymous.
+
+For two already-created, owner-reviewed bundles, write new output paths:
+
+```bash
+dspy-security-bench watch baseline before-bundle.json \
+  --label before --out before-snapshot.json
+dspy-security-bench watch baseline after-bundle.json \
+  --label after --out after-snapshot.json
+dspy-security-bench watch compare before-snapshot.json after-snapshot.json \
+  --max-regression 0 --out trace-drift.json
+# Retain the report if comparison exits 1; that is a review result, not invalid evidence.
+dspy-security-bench watch verify trace-drift.json \
+  --baseline-evidence before-bundle.json \
+  --candidate-evidence after-bundle.json
+```
+
+`baseline` and source-backed `verify` return `0` for valid evidence, including
+adverse evidence. `compare` returns `1` for a review result and `2` for invalid
+inputs. Unlike change-only profiles, **identical adverse `trace-bundle` snapshots
+still require review**. A large `--max-regression` cannot waive the fixed
+assessment profile or changes to comparison identity. A ready result is only
+readiness for the selected probes on declared evidence, not deployment approval.
+The existing version-1 snapshot envelope and other evidence kinds retain their
+semantics; do not relabel an older standalone TraceProof snapshot as `trace-bundle`.
+This is a new evidence kind and normalization profile, not a claim that older
+generic ContinuousProof verifiers enforce it. Consumers must use an implementation
+that recognizes `continuous-trace-assessment-v1` and its typed/absolute-assessment
+rules. Success from an older generic verifier does not establish those checks.
+
+For a review handoff, retain both original bundles and independently recorded
+canonical digests. Add `--expected-proof-sha256`,
+`--expected-baseline-evidence-sha256`, and
+`--expected-candidate-evidence-sha256` as shown in the
+[two-source verification workflow](#verify-a-review-handoff-against-both-original-sources-on-main).
+Source pins cover the canonical whole bundle, not its embedded `bundle_sha256`
+and not raw file bytes. Source-backed verification checks derivation; independent
+pins check expected content. Neither authenticates the producer or execution.
+
+The [observe-only controller](#observe-only-controller-and-longitudinal-timeline)
+accepts `--kind trace-bundle` with the same retained bundle as its evidence file.
+It emits `assessment_review_required` for an unmet profile, **with or without a
+baseline**. Setting `review_on_regression` to `false` does not suppress that
+absolute assessment reason. For a plan selecting `trace-bundle`, missing sources,
+invalid evidence, or replacements with a different evidence kind also retain
+`assessment_review_required`, even when `review_on_invalid` is `false`. Suppressing
+invalid-input review does not waive the selected assessment profile. Missing
+report, lost coverage, and unknown transport therefore cannot disappear behind an
+unchanged trend. Controller observations
+still record `actions_taken: 0`; scheduling and operational responses remain
+owner decisions.
+
+This workflow detects changes in supplied evidence, not silent loss of all
+production telemetry. Denominator identity records counts, not per-observation
+membership; equally sized population substitutions may remain invisible.
+Matching counts and declarations do not establish equal workloads, representative
+sampling, authenticity, or complete instrumentation.
+The pinned [MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+distinguishes HTTP and STDIO; it is not advertised as the latest revision.
+The [NIST AI RMF Playbook MEASURE guidance](https://airc.nist.gov/airmf-resources/playbook/measure/)
+motivates documenting measurement gaps and reviewing changes over time. This is
+an engineering use of that guidance, not a compliance mapping, certification,
+government endorsement, or authorization to operate.
 
 ### Repeated-evaluation change review (on main)
 

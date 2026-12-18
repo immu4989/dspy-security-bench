@@ -8,6 +8,47 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: evidence coverage is part of change review — December 18, 2026
+
+The [NIST AI RMF Playbook MEASURE guidance](https://airc.nist.gov/airmf-resources/playbook/measure/)
+describes documenting unmeasured risks, reassessing metric suitability, and
+tracking behavior and risk over time (MEASURE 1.1, 1.2, 2.4, and 3.1). The
+[pinned MCP authorization specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+distinguishes HTTP authorization from STDIO and sets requirements for audience
+validation, resource indicators, and token handling. Neither source makes a
+passing observed subset proof of complete telemetry. The engineering inference
+here is to track coverage loss and comparison-denominator changes alongside
+observed failures, not to claim a new normative requirement.
+
+ContinuousProof previously accepted a standalone TraceProof analysis but did not
+carry the bound MCP report's coverage into its monitoring projection. The new
+`trace-bundle` evidence kind verifies the complete bound bundle before deriving
+fixed assessment, transport, and per-probe counts. Its versioned normalization
+binds declared scope, policy, and comparison denominators so a changed denominator
+cannot masquerade as a like-for-like improvement. This remains a review of supplied
+evidence: counts do not bind observation membership, so equal-sized population
+substitutions may remain invisible. Matching counts do not establish representative
+or equal workloads.
+
+The fixed profile requires zero recorded TraceProof findings and a supplied,
+ready MCP HTTP assessment. Missing, STDIO-only, unknown, incomplete, or adverse
+evidence remains valid but requires assessment review, including when unchanged.
+That absolute requirement cannot be waived by a large regression threshold.
+Controller observations retain this reason even without a baseline or when
+regression review is disabled. A plan selecting `trace-bundle` also retains the
+assessment reason for missing, invalid, or wrong-kind evidence; disabling invalid
+review cannot downgrade the selected profile. No operational actions are taken.
+
+Source-backed verification reconstructs both snapshots from their retained
+bundles; independently retained canonical pins detect unexpected content
+replacement. These are integrity checks, not authenticated production execution,
+complete instrumentation, protocol certification, or government authorization.
+Existing snapshot envelopes and other evidence kinds are not reinterpreted.
+Profile-aware consumers are required: an older generic verifier's success does
+not enforce the new `trace-bundle` typing or absolute-assessment semantics.
+This is an informative use of published guidance, not an agency-specific
+compliance mapping or evidence of adoption.
+
 ### Follow-up: valid evidence can still describe an assessment requiring review
 
 The recipient audit constructed a valid synthetic TraceProof bundle with zero
@@ -23,7 +64,9 @@ from a verified bound bundle. TraceProof recipient CLI, ProofRun review outputs,
 HTML/JUnit presentations, and public cards disclose it independently of native
 verification success. Missing MCP means not assessed; unsupported or invalid
 assessment remains null. Valid negative evidence remains registry-eligible and
-can still verify with exit `0`; no new readiness-gating option is introduced.
+can still verify with exit `0` under default verification. The separate opt-in
+TraceProof CLI gates and `trace-bundle` monitoring profile do not change those
+default evidence-verification semantics.
 Malformed nested recipient inputs now return fixed safe errors rather than
 throwing from post-validation reference/source helpers.
 

@@ -107,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
             payload = build_evidence_snapshot(evidence, label=args.label)
             _write(args.out, payload)
             print(f"[watch] captured verified baseline {args.out}")
+            _print_trace_assessment(payload)
             return 0
         payload = _read(args.path if args.command == "verify" else args.baseline)
         if args.command == "verify":
@@ -136,11 +137,13 @@ def main(argv: list[str] | None = None) -> int:
             if any(value is not None for value in pins.values()):
                 print("[watch] supplied digest expectations matched; authenticity and acceptance are not established")
             print(f"[watch] verified {args.path}")
+            _print_trace_assessment(payload)
             return 0
         candidate = _read(args.candidate)
         report = compare_evidence(payload, candidate, max_regression=args.max_regression)
         _write(args.out, report)
         print(f"[watch] {report['status']}: wrote {args.out}")
+        _print_trace_assessment(report)
         return 1 if report["status"] == "review" else 0
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         print(f"[watch] failed: {exc}", file=sys.stderr)
@@ -149,6 +152,17 @@ def main(argv: list[str] | None = None) -> int:
 
 def _read(path: str) -> dict:
     return read_json_object(Path(path), 50_000_000)
+
+
+def _print_trace_assessment(payload: dict) -> None:
+    from dspy_security_bench.continuous.proof import DRIFT_TYPE, snapshot_assessment_requires_review
+
+    if payload.get("evidence_kind") != "trace-bundle":
+        return
+    snapshot = payload["candidate"] if payload["proof_type"] == DRIFT_TYPE else payload
+    state = "review required" if snapshot_assessment_requires_review(snapshot) else "selected profile met"
+    print(f"[watch] recorded TraceProof + MCP HTTP assessment: {state}")
+    print("[watch] Evidence verification and unchanged results are not deployment approval or complete telemetry.")
 
 
 def _write(path: str, payload: dict) -> None:

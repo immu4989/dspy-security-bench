@@ -10,6 +10,20 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- ContinuousProof accepts native-verified bound TraceProof bundles as
+  `trace-bundle`, with versioned assessment/coverage normalization and explicit
+  per-probe and transport counts. Changed scope/denominators/applicability requires
+  review; missing, STDIO-only, unknown, incomplete, or adverse MCP evidence cannot
+  satisfy the fixed zero-findings/HTTP-ready profile, even when unchanged or
+  given a large regression allowance. The observe-only controller reports
+  `assessment_review_required` with or without a baseline, independently of its
+  regression policy. Planned `trace-bundle` inputs cannot bypass that requirement
+  through missing, invalid, or wrong-kind evidence when invalid review is disabled.
+  Source-backed verification and independent pins retain their
+  integrity-only meaning; existing snapshot envelopes, other kinds, registry
+  eligibility, published scores, and `actions_taken: 0` are unchanged.
+  Consumers must recognize the new normalization profile; older generic verifiers
+  do not enforce its typed or absolute-assessment rules.
 - TraceProof recipient CLI adds independent `--require-no-trace-findings` and
   `--require-mcp-ready` gates, combined with AND when both are selected. Default
   verification remains unchanged; unmet selected gates return `1`, invalid

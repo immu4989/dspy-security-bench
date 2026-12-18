@@ -1435,6 +1435,56 @@ def smoke_mcp_coverage(directory: Path) -> None:
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json"], 2)
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2)
     run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
+    smoke_trace_monitoring(directory)
+
+
+def smoke_trace_monitoring(directory: Path) -> None:
+    """Retained-source monitoring cannot erase an unchanged adverse assessment."""
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    for source, snapshot in (("mcp-ready-bundle.json", "trace-ready-snapshot.json"),
+                             ("mcp-assessment-bundle.json", "trace-partial-snapshot.json")):
+        run_cli(directory, ["watch", "baseline", source, "--label", "synthetic", "--out", snapshot])
+        result = json.loads((directory / snapshot).read_bytes())
+        if result["evidence_kind"] != "trace-bundle":
+            raise RuntimeError("installed monitoring failed to retain its bound assessment profile")
+    run_cli(directory, ["watch", "compare", "trace-ready-snapshot.json", "trace-partial-snapshot.json",
+                        "--max-regression", "1000000", "--out", "trace-coverage-drift.json"], 1)
+    run_cli(directory, ["watch", "compare", "trace-partial-snapshot.json", "trace-partial-snapshot.json",
+                        "--max-regression", "1000000", "--out", "trace-unchanged-drift.json"], 1)
+    unchanged = json.loads((directory / "trace-unchanged-drift.json").read_bytes())
+    if unchanged["status"] != "review" or any(row["delta"] for row in unchanged["metric_changes"]):
+        raise RuntimeError("installed monitoring concealed unchanged adverse evidence")
+    before = json.loads((directory / "mcp-ready-bundle.json").read_bytes())
+    after = json.loads((directory / "mcp-assessment-bundle.json").read_bytes())
+    drift = json.loads((directory / "trace-coverage-drift.json").read_bytes())
+    run_cli(directory, ["watch", "verify", "trace-coverage-drift.json",
+                        "--baseline-evidence", "mcp-ready-bundle.json",
+                        "--candidate-evidence", "mcp-assessment-bundle.json",
+                        "--expected-proof-sha256", drift["proof_sha256"],
+                        "--expected-baseline-evidence-sha256", canonical_sha256(before),
+                        "--expected-candidate-evidence-sha256", canonical_sha256(after)])
+    run_cli(directory, ["watch", "verify", "trace-coverage-drift.json",
+                        "--baseline-evidence", "mcp-assessment-bundle.json",
+                        "--candidate-evidence", "mcp-ready-bundle.json"], 2)
+    run_cli(directory, ["watch", "controller", "init", "--plan-id", "synthetic-mcp-profile",
+                        "--evaluation-time", "1000", "--job-id", "mcp-profile",
+                        "--evidence-ref", "mcp-assessment-bundle.json", "--kind", "trace-bundle",
+                        "--last-updated-at", "950", "--max-age", "100", "--out", "trace-monitor-plan.json"])
+    run_cli(directory, ["watch", "controller", "observe", "trace-monitor-plan.json", "--evidence-root", ".",
+                        "--out", "trace-monitor-observation.json"], 1)
+    observation = json.loads((directory / "trace-monitor-observation.json").read_bytes())
+    if (observation["summary"]["actions_taken"] != 0
+            or observation["observations"][0]["reasons"] != ["assessment_review_required"]):
+        raise RuntimeError("installed monitoring lost absolute review without a baseline")
+    run_cli(directory, ["watch", "controller", "verify", "trace-monitor-observation.json", "--evidence-root", "."])
+    run_cli(directory, ["watch", "controller", "append", "trace-monitor-observation.json",
+                        "--timeline-id", "synthetic-mcp", "--out", "trace-monitor-timeline.json"])
+    run_cli(directory, ["watch", "controller", "verify", "trace-monitor-timeline.json"])
+    run_cli(directory, ["watch", "baseline", "mcp-malformed-bundle.json", "--label", "invalid",
+                        "--out", "trace-invalid-snapshot.json"], 2)
+    if (directory / "trace-invalid-snapshot.json").exists():
+        raise RuntimeError("installed monitoring wrote a snapshot from invalid source evidence")
 
 
 def smoke_junit_reviews(directory: Path) -> None:

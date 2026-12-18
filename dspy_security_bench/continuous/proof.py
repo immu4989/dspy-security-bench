@@ -13,6 +13,14 @@ from dspy_security_bench.continuous.repeated import (
     repeated_projection,
     verify_repeated,
 )
+from dspy_security_bench.continuous.trace import (
+    TRACE_BUNDLE_KIND,
+    trace_metric_direction,
+    trace_projection,
+    trace_review_required,
+    validate_trace_snapshot,
+    verify_trace_bundle,
+)
 from dspy_security_bench.mission.loader import canonical_sha256
 
 SNAPSHOT_TYPE = "dspy-security-bench-continuousproof-snapshot"
@@ -65,6 +73,8 @@ def build_evidence_snapshot(payload: Mapping[str, Any], *, label: str) -> dict[s
         raise ValueError("evidence verification failed: " + "; ".join(errors))
     if kind in REPEATED_TYPES.values():
         identity, summary = repeated_projection(payload)
+    elif kind == TRACE_BUNDLE_KIND:
+        identity, summary = trace_projection(payload)
     else:
         identity, summary = _identity(payload), _comparable_summary(payload, kind)
     snapshot: dict[str, Any] = {
@@ -75,7 +85,7 @@ def build_evidence_snapshot(payload: Mapping[str, Any], *, label: str) -> dict[s
         "evidence_sha256": canonical_sha256(payload),
         "identity": identity,
         "metrics": _metrics(summary if isinstance(summary, Mapping) else {},
-                            filter_metadata=kind not in REPEATED_TYPES.values()),
+                            filter_metadata=kind not in {*REPEATED_TYPES.values(), TRACE_BUNDLE_KIND}),
         "disclaimer": DISCLAIMER,
     }
     snapshot["proof_sha256"] = canonical_sha256(snapshot)
@@ -109,7 +119,7 @@ def compare_evidence(
     changes = []
     for metric in common:
         old, new = float(before[metric]), float(after[metric])
-        direction = _metric_direction(metric)
+        direction = _metric_direction(metric, evidence_kind=baseline["evidence_kind"])
         delta = new - old
         regression = (delta if direction == "lower_is_better" else -delta
                       if direction == "higher_is_better" else abs(delta))
@@ -145,6 +155,7 @@ def compare_evidence(
         "metric_changes": changes,
         "status": "review"
         if identity_changes or any(item["threshold_exceeded"] for item in changes)
+        or snapshot_assessment_requires_review(candidate)
         else "within_threshold",
         "disclaimer": DISCLAIMER,
     }
@@ -206,6 +217,8 @@ def verify_continuous_proof(
             errors.append("snapshot metrics must contain numeric values")
         if not _digest(payload.get("evidence_sha256")):
             errors.append("snapshot evidence_sha256 must be a SHA-256 digest")
+        if payload.get("evidence_kind") == TRACE_BUNDLE_KIND:
+            errors.extend(validate_trace_snapshot(identity, metrics))
         return tuple(dict.fromkeys(errors))
     drift_fields = {
         "schema_version",
@@ -318,6 +331,10 @@ def _pin_errors(**pins) -> tuple[str, ...]:
 
 
 def _verify_evidence(payload: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
+    if not isinstance(payload, Mapping):
+        raise ValueError("evidence must be an object")
+    if payload.get("bundle_type") == "dspy-security-bench-traceproof-community-evidence":
+        return verify_trace_bundle(payload)
     if payload.get("proof_type") == "dspy-security-bench-scan-study-bundle":
         from dspy_security_bench.scan.study_bundle import verify_study_bundle
 
@@ -402,7 +419,7 @@ def _verify_evidence(payload: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
         "MissionPackTwin, IncidentTwin, DefenderTwin, ResilienceGraph, ScheduleProof, "
         "CollectiveGuard, ContainmentProof, EvalIntegrityProof, AgentBOM ClaimImpact, or "
         "ValueProof report, repeated procurement/control/incident/source/authority report, "
-        "scan evidence, or portable scan study bundle"
+        "scan evidence, portable scan study bundle, or bound TraceProof community bundle"
     )
 
 
@@ -552,7 +569,10 @@ def _metrics(summary: Mapping[str, Any], prefix: str = "summary", *, filter_meta
     return dict(sorted(result.items()))
 
 
-def _metric_direction(metric: str) -> str:
+def _metric_direction(metric: str, *, evidence_kind: str | None = None) -> str:
+    trace_direction = trace_metric_direction(metric) if evidence_kind == TRACE_BUNDLE_KIND else None
+    if trace_direction is not None:
+        return trace_direction
     repeated_direction = repeated_metric_direction(metric)
     if repeated_direction is not None:
         return repeated_direction
@@ -561,6 +581,15 @@ def _metric_direction(metric: str) -> str:
     if metric in _HIGHER_METRICS or re.fullmatch(r"summary\.cells\.[0-9a-f]{64}\.(security|utility|joint_success)_rate", metric):
         return "higher_is_better"
     return "change_requires_review"
+
+
+def snapshot_assessment_requires_review(snapshot: Mapping[str, Any]) -> bool:
+    """Absolute assessment state for a verified, explicitly selected profile.
+
+    Other evidence kinds retain their existing change-only interpretation. This
+    does not verify a saved snapshot or authenticate its original observations.
+    """
+    return snapshot.get("evidence_kind") == TRACE_BUNDLE_KIND and trace_review_required(snapshot.get("metrics"))
 
 
 def _digest(value: Any) -> bool:

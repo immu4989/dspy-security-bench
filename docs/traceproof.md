@@ -493,6 +493,26 @@ These are local checks on declared observations, not certification, authenticate
 telemetry, proof of completeness, or deployment approval. They do not modify the
 bundle, registry eligibility, ProofRun policies/plans/schemas, or published scores.
 
+### Review coverage changes across retained bundles
+
+[ContinuousProof's `trace-bundle` workflow](continuousproof.md#source-bound-traceproof-and-mcp-coverage-monitoring-on-main)
+recomputes bound TraceProof/MCP evidence before recording a versioned monitoring
+snapshot. It separates missing observations, failed checks, unknown transport,
+and explicit STDIO, and requests review for changed denominators or applicability.
+Its fixed profile requires both zero TraceProof findings and a supplied HTTP-ready
+MCP assessment; unchanged adverse or missing evidence still requires review.
+Valid negative and registry-ineligible reference bundles remain usable locally.
+
+Retain the original bundles and independent digest expectations for source-backed
+drift verification. A self-consistent snapshot alone is insufficient. The
+observe-only controller supports `--kind trace-bundle` and reports unmet
+assessment requirements even without a prior baseline, but never changes
+production state or schedules itself. A planned `trace-bundle` cannot bypass its
+assessment requirement through missing, invalid, or wrong-kind replacement input,
+even when invalid-input review is disabled. This does not prove telemetry completeness,
+matching workloads, or producer authenticity; a STDIO-only result is not an
+HTTP-readiness result or a determination that STDIO is unsafe.
+
 ## Threat model and non-claims
 
 TraceProof helps find authorization continuity, audience, scope, approval,

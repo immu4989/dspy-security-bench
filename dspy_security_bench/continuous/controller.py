@@ -12,6 +12,7 @@ from dspy_security_bench.continuous.proof import (
     _finite_number,
     build_evidence_snapshot,
     compare_evidence,
+    snapshot_assessment_requires_review,
     verify_continuous_proof,
 )
 from dspy_security_bench.mission.loader import canonical_sha256
@@ -179,13 +180,15 @@ def observe_plan(
                 drift = compare_evidence(
                     job["baseline"], snapshot, max_regression=float(job["max_regression"])
                 )
-                if drift["status"] == "review":
+                if _change_review_required(drift):
                     reasons.append("regression")
         except (OSError, TypeError, ValueError) as exc:
             reasons.append("invalid_evidence")
             diagnostic = f"invalid evidence ({type(exc).__name__}); details withheld"
         else:
             diagnostic = "verified"
+        if _assessment_review_required(job, snapshot):
+            reasons.append("assessment_review_required")
         observations.append(
             {
                 "job_id": job["job_id"],
@@ -236,6 +239,24 @@ def _observation_summary(plan, observations) -> dict:
             "regression_count": sum("regression" in item["reasons"] for item in observations),
             "actions_taken": 0,
     }
+
+
+def _change_review_required(drift: Mapping[str, Any]) -> bool:
+    """Keep persistent adverse assessments separate from new evidence change."""
+    if drift["evidence_kind"] != "trace-bundle":
+        return drift["status"] == "review"
+    return bool(drift["identity_changes"] or any(
+        item["threshold_exceeded"] for item in drift["metric_changes"]
+    ))
+
+
+def _assessment_review_required(job: Mapping[str, Any], snapshot: Any) -> bool:
+    """A selected bound profile cannot be bypassed by omitting or downgrading it."""
+    if job["expected_evidence_kind"] == "trace-bundle" and (
+        not isinstance(snapshot, Mapping) or snapshot.get("evidence_kind") != "trace-bundle"
+    ):
+        return True
+    return isinstance(snapshot, Mapping) and snapshot_assessment_requires_review(snapshot)
 
 
 def verify_observation(
@@ -344,8 +365,10 @@ def verify_observation_envelope(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 except (TypeError, ValueError):
                     reasons.append("invalid_evidence")
                 else:
-                    if expected_drift["status"] == "review":
+                    if _change_review_required(expected_drift):
                         reasons.append("regression")
+        if _assessment_review_required(job, snapshot):
+            reasons.append("assessment_review_required")
         for name, expected in (("stale", stale), ("reasons", sorted(set(reasons))),
                                ("status", "review" if reasons else "within_threshold"),
                                ("drift", expected_drift)):

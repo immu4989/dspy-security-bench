@@ -22,6 +22,12 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Source-bound TraceProof/MCP monitoring preserves failed and missing coverage
+  separately, requests review when observation denominators or applicability
+  changes, and retains absolute assessment review for unchanged adverse evidence.
+  The versioned `trace-bundle` projection and observe-only controller support
+  retained-source handoffs without equating hashes, unchanged trends, or missing
+  observations with authenticated telemetry or deployment approval.
 - Recipient assessment disclosure distinguishes valid evidence from clean outcomes
   across TraceProof CLI, ProofRun v2 single/collection reviews, HTML/JUnit, and
   public cards. Missing MCP is not assessed; adverse evidence remains eligible.
