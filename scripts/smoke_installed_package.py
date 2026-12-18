@@ -1486,6 +1486,46 @@ def smoke_trace_monitoring(directory: Path) -> None:
     if (directory / "trace-invalid-snapshot.json").exists():
         raise RuntimeError("installed monitoring wrote a snapshot from invalid source evidence")
     smoke_watch_outputs(directory)
+    smoke_compare_sources(directory)
+
+
+def smoke_compare_sources(directory: Path) -> None:
+    """Direct native-source comparisons preserve profile, pins, and input files."""
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    ready, adverse = "mcp-ready-bundle.json", "mcp-assessment-bundle.json"
+    output = "trace-source-drift.json"
+    retained = {name: (directory / name).read_bytes() for name in (ready, adverse)}
+    pins = {name: canonical_sha256(json.loads(raw)) for name, raw in retained.items()}
+    for baseline, candidate, expected in ((ready, ready, 0), (adverse, adverse, 1), (ready, adverse, 1)):
+        run_cli(directory, ["watch", "compare-sources", baseline, candidate, "--kind", "trace-bundle",
+                            "--expected-baseline-evidence-sha256", pins[baseline],
+                            "--expected-candidate-evidence-sha256", pins[candidate], "--out", output], expected)
+        drift = json.loads((directory / output).read_bytes())
+        if drift["status"] != ("review" if expected else "within_threshold"):
+            raise RuntimeError("installed source comparison changed the assessment verdict")
+    run_cli(directory, ["watch", "verify", output, "--baseline-evidence", ready,
+                        "--candidate-evidence", adverse, "--expected-proof-sha256", drift["proof_sha256"],
+                        "--expected-baseline-evidence-sha256", pins[ready],
+                        "--expected-candidate-evidence-sha256", pins[adverse]])
+    previous = (directory / output).read_bytes()
+    for rejected in ("mcp-complete-trace-report.json", "trace-ready-snapshot.json", "mcp-malformed-bundle.json"):
+        digest = canonical_sha256(json.loads((directory / rejected).read_bytes()))
+        run_cli(directory, ["watch", "compare-sources", rejected, rejected, "--kind", "trace-bundle",
+                            "--expected-baseline-evidence-sha256", digest,
+                            "--expected-candidate-evidence-sha256", digest, "--out", output], 2)
+        if (directory / output).read_bytes() != previous:
+            raise RuntimeError("installed source rejection replaced a prior comparison")
+    arguments = ["watch", "compare-sources", ready, adverse, "--kind", "trace-bundle"]
+    for role in ("baseline", "candidate"):
+        run_cli(directory, [*arguments, f"--expected-{role}-evidence-sha256", "0" * 64, "--out", output], 2)
+    for source in (ready, adverse):
+        run_cli(directory, [*arguments, "--out", source], 2)
+    run_cli(directory, ["watch", "compare-sources", ready, adverse, "--kind", "trace", "--out", output], 2)
+    run_cli(directory, [*arguments, "--max-regression", "nan", "--out", output], 2)
+    if ((directory / output).read_bytes() != previous
+            or any((directory / name).read_bytes() != raw for name, raw in retained.items())):
+        raise RuntimeError("installed source comparison failed to preserve inputs or prior output")
 
 
 def smoke_watch_outputs(directory: Path) -> None:

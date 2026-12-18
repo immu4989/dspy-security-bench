@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -23,6 +24,19 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("candidate")
     compare.add_argument("--max-regression", type=float, default=0.0)
     compare.add_argument("--out", required=True)
+    compare_sources = commands.add_parser(
+        "compare-sources", help="derive and compare snapshots directly from two native evidence sources"
+    )
+    compare_sources.add_argument("baseline_evidence")
+    compare_sources.add_argument("candidate_evidence")
+    compare_sources.add_argument("--kind", required=True, dest="expected_evidence_kind",
+                                 help="exact native evidence kind required for both sources")
+    compare_sources.add_argument("--max-regression", type=float, default=0.0)
+    compare_sources.add_argument("--expected-baseline-evidence-sha256",
+                                 help="independently retained canonical whole-source digest, not file bytes")
+    compare_sources.add_argument("--expected-candidate-evidence-sha256",
+                                 help="independently retained canonical whole-source digest, not file bytes")
+    compare_sources.add_argument("--out", required=True)
     verify = commands.add_parser("verify", help="verify a snapshot or drift report")
     verify.add_argument("path")
     verify.add_argument("--evidence", help="recompute a snapshot from retained native source evidence")
@@ -85,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
+        if args.command == "compare-sources":
+            return _compare_sources(args)
         if args.command == "verify":
             pins = {name: getattr(args, name) for name in (
                 "expected_proof_sha256", "expected_evidence_sha256",
@@ -154,6 +170,72 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         print(f"[watch] failed: {exc}", file=sys.stderr)
         return 2
+
+
+def _compare_sources(args) -> int:
+    """Use each bounded source read for its pin, native replay, and comparison.
+
+    The resulting drift uses the ordinary format. Its saved hashes are not a
+    substitute for a recipient replaying retained sources or authenticating them.
+    """
+    from dspy_security_bench.continuous.proof import (
+        _finite_number,
+        _pin_errors,
+        build_evidence_snapshot,
+        compare_evidence,
+    )
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    pins = {name: getattr(args, name) for name in (
+        "expected_baseline_evidence_sha256", "expected_candidate_evidence_sha256",
+    )}
+    errors = _pin_errors(**pins)
+    if errors:
+        raise ValueError("; ".join(errors))
+    if (type(args.expected_evidence_kind) is not str
+            or re.fullmatch(r"[a-z][a-z0-9-]{0,63}", args.expected_evidence_kind) is None):
+        raise ValueError("--kind must be a lowercase evidence-kind token of at most 64 characters")
+    if not _finite_number(args.max_regression) or args.max_regression < 0:
+        raise ValueError("max_regression must be a non-negative finite number")
+    protected = (args.baseline_evidence, args.candidate_evidence)
+    check_output(args.out, protected=protected)
+    sources, digests = {}, {}
+    failures = (OSError, TypeError, ValueError, KeyError, AttributeError, OverflowError, RecursionError, RuntimeError)
+    # Every supplied pin is checked before either source enters native replay.
+    for role, path in zip(("baseline", "candidate"), protected, strict=True):
+        try:
+            source = _read(path)
+            digest = canonical_sha256(source)
+        except failures:
+            raise ValueError(f"{role} native source could not be read as bounded JSON; source details withheld") from None
+        pin = pins[f"expected_{role}_evidence_sha256"]
+        if pin is not None and digest != pin:
+            raise ValueError(f"{role} native source does not match its expected canonical digest; source details withheld")
+        sources[role], digests[role] = source, digest
+    snapshots = {}
+    for role in ("baseline", "candidate"):
+        try:
+            snapshot = build_evidence_snapshot(sources[role], label=role)
+        except failures:
+            raise ValueError(f"{role} source failed native verification; source details withheld") from None
+        if snapshot["evidence_kind"] != args.expected_evidence_kind:
+            raise ValueError(f"{role} source does not match the required evidence kind; source details withheld")
+        snapshots[role] = snapshot
+    try:
+        report = compare_evidence(snapshots["baseline"], snapshots["candidate"], max_regression=args.max_regression)
+    except failures:
+        raise ValueError("source-derived snapshots could not be compared; source details withheld") from None
+    _write(args.out, report, protected=protected)
+    print("[watch] both snapshots were freshly derived from native-verified source evidence")
+    if any(pin is not None for pin in pins.values()):
+        print("[watch] supplied canonical whole-source digest expectations matched")
+    if digests["baseline"] == digests["candidate"]:
+        print("[watch] identical canonical source evidence was reused; not independent replication")
+    print("[watch] Reused paths or two input files do not establish independent replication; reads are not an atomic pair.")
+    print("[watch] Source recomputation does not establish authenticity, complete telemetry, or deployment approval.")
+    print(f"[watch] {report['status']}: wrote {args.out}")
+    _print_trace_assessment(report)
+    return 1 if report["status"] == "review" else 0
 
 
 def _read(path: str) -> dict:

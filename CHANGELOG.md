@@ -10,6 +10,15 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- `watch compare-sources` verifies both retained native sources, builds fresh
+  snapshots, and writes an existing-format drift report in one command. Required
+  `--kind` checks prevent silently substituting detached TraceProof analysis for
+  the selected bound MCP profile. Optional canonical source pins are checked
+  before snapshot derivation; each supplied role is captured once. Review remains
+  exit `1`, invalid/pin/kind/output failures exit `2`, and source-protected staged
+  output is retained. Existing commands and formats are unchanged; identical input
+  reuse is not independent replication, and no atomic-pair, authenticity,
+  telemetry-completeness, or deployment-approval claim is made.
 - ContinuousProof writers protect input paths, stage complete output bytes, and
   replace prior outputs with bounded recovery. Controller observation protects
   its plan and declared evidence paths even when a source is missing or invalid.

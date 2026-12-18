@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- One-step native-source comparison reduces stale-intermediate handoff mistakes.
+  Mandatory evidence-kind selection, optional independent canonical source pins,
+  fresh embedded snapshots, and explicit CI review/error exits preserve the
+  distinction between recomputable evidence and authenticated or acceptable runs.
 - Monitoring outputs protect retained sources and failed-read evidence paths,
   stage bounded readable JSON, and retain explicit same-path timeline updates
   with recoverable replacement. Local recovery guidance distinguishes handled

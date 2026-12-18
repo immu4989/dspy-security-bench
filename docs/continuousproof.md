@@ -17,6 +17,77 @@ and whether review is needed.
 See [safe monitoring outputs](#safe-monitoring-outputs-and-recovery) for protected
 input paths, bounded replacement of prior outputs, and timeline update behavior.
 
+### Compare original evidence in one command (on main)
+
+When both original sources are available, `compare-sources` performs native
+verification, builds fresh snapshots internally, and writes their comparison in
+one command. It avoids accidentally comparing stale or edited intermediate
+snapshots. For the bound TraceProof/MCP assessment profile:
+
+```bash
+dspy-security-bench watch compare-sources before-bundle.json after-bundle.json \
+  --kind trace-bundle --max-regression 0 --out drift.json
+```
+
+`--kind` is required and must match **both** natively identified evidence kinds.
+Selecting `trace-bundle` therefore rejects a detached TraceProof report, even
+though that report can be valid under the separate change-only `trace` kind.
+It does not silently downgrade a requested MCP assessment. Other supported kinds
+retain their own comparison semantics; explicit kind selection is not a universal
+safety profile.
+
+Each source is captured once per role through bounded strict JSON intake. Optional
+canonical source expectations are checked before snapshot derivation:
+
+```bash
+dspy-security-bench watch compare-sources before-bundle.json after-bundle.json \
+  --kind trace-bundle --out drift.json \
+  --expected-baseline-evidence-sha256 "$REVIEWED_BASELINE_SOURCE_SHA256" \
+  --expected-candidate-evidence-sha256 "$REVIEWED_CANDIDATE_SOURCE_SHA256"
+```
+
+Use lowercase 64-character SHA-256 expectations from an independently retained
+review record. They cover each **whole canonical source object**, not embedded
+report/bundle digests or raw file bytes. A matching pin does not bypass native
+verification or authenticate the producer. Early rejection can stop processing
+before the other role is read. Supplying the same source twice is allowed, but is
+not independent replication. The two captures are not an atomic filesystem
+snapshot: use stable owner-controlled files and coordinate concurrent writers.
+
+The command emits the existing drift format, with its two fresh snapshots
+embedded; it does not create separate snapshot files or change existing commands.
+Exit `0` means `within_threshold`; exit `1` means a valid comparison requires
+review. For `trace-bundle`, an unmet absolute assessment profile still yields
+review even if unchanged. Exit `2` means invalid input, a pin/kind mismatch, an
+unsupported comparison, or an output failure—not a completed favorable review.
+Neither `0` nor `1` authenticates execution, proves complete telemetry, or approves
+deployment.
+
+For CI, distinguish review from an error and preserve the actual exit code:
+
+```bash
+comparison_status=0
+dspy-security-bench watch compare-sources before-bundle.json after-bundle.json \
+  --kind trace-bundle --out drift.json || comparison_status=$?
+case "$comparison_status" in
+  0) printf '%s\n' 'Comparison within threshold; retain drift.json for review.' ;;
+  1) printf '%s\n' 'Review required; retain drift.json and both original sources.' >&2 ;;
+  *) printf '%s\n' 'Comparison failed; do not treat an existing drift.json as a new result.' >&2 ;;
+esac
+exit "$comparison_status"
+```
+
+Configure the runner's artifact-retention step to retain a newly published report
+on both `0` and `1`; do not hide errors with `|| true` or upload a stale prior
+report as the result of a failed run. Both source files remain protected from
+output aliases, and publication uses the same bounded staged replacement and
+recovery behavior as other watch writers.
+
+For recipient handoffs, retain both original sources and independent digest
+expectations, then use the [two-source verification command](#verify-a-review-handoff-against-both-original-sources-on-main).
+The creation command runs native checks, but an artifact's self-consistency alone
+cannot prove those checks were executed or that its source declarations are true.
+
 On main, comparison requires the same **nonempty metric keys** on both sides.
 Removed, added, or entirely missing metrics are not silently dropped; the CLI
 exits 2 and requires a separate review of the changed measurement surface.
@@ -98,7 +169,8 @@ this does not freeze concurrent in-place writes or confine linked ancestors.
 
 Exit `0` verifies the requested consistency/source/pin checks, even if the drift
 status is `review`. It does **not** approve the candidate. Invalid or mismatched
-inputs exit `2`; `watch compare` remains the change gate with exit `1` for review.
+inputs exit `2`; `watch compare` and `watch compare-sources` are comparison gates
+with exit `1` for review.
 Without source options, `verify` still says **self-consistency only**, even when a
 proof pin is supplied. Matching independently retained pins detects unexpected
 replacement, not authenticated execution, freshness, producer identity, or an
@@ -408,7 +480,8 @@ it must not replace source evidence. Inputs and outputs must be owner-controlled
 with stable parent directories during the command.
 
 Protected inputs include the evidence supplied to `baseline`, both snapshots
-supplied to `compare`, and a baseline supplied to `controller init`.
+supplied to `compare`, both original sources supplied to `compare-sources`, and
+a baseline supplied to `controller init`.
 `controller observe` protects its plan and every declared evidence path under
 `--evidence-root`, including missing or invalid evidence that produces a review
 result. It cannot write that review over a source it failed to read.
