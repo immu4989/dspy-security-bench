@@ -7,7 +7,8 @@ import json
 import sys
 from pathlib import Path
 
-from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.continuous.output import MAX_OUTPUT_BYTES, check_output, write_output
+from dspy_security_bench.jsonio import read_json_object, read_json_snapshot
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -103,12 +104,17 @@ def main(argv: list[str] | None = None) -> int:
                 if pins[pin_name] is not None and getattr(args, source_name) is None:
                     raise ValueError(f"{pin_name} requires its corresponding source evidence option")
         if args.command == "baseline":
+            protected = (args.evidence,)
+            check_output(args.out, protected=protected)
             evidence = _read(args.evidence)
             payload = build_evidence_snapshot(evidence, label=args.label)
-            _write(args.out, payload)
+            _write(args.out, payload, protected=protected)
             print(f"[watch] captured verified baseline {args.out}")
             _print_trace_assessment(payload)
             return 0
+        if args.command == "compare":
+            protected = (args.baseline, args.candidate)
+            check_output(args.out, protected=protected)
         payload = _read(args.path if args.command == "verify" else args.baseline)
         if args.command == "verify":
             errors = verify_continuous_proof(payload, expected_proof_sha256=args.expected_proof_sha256)
@@ -141,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         candidate = _read(args.candidate)
         report = compare_evidence(payload, candidate, max_regression=args.max_regression)
-        _write(args.out, report)
+        _write(args.out, report, protected=protected)
         print(f"[watch] {report['status']}: wrote {args.out}")
         _print_trace_assessment(report)
         return 1 if report["status"] == "review" else 0
@@ -151,7 +157,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _read(path: str) -> dict:
-    return read_json_object(Path(path), 50_000_000)
+    return read_json_object(Path(path), MAX_OUTPUT_BYTES)
+
+
+def _read_snapshot(path: str) -> tuple[bytes, dict]:
+    return read_json_snapshot(Path(path), MAX_OUTPUT_BYTES)
 
 
 def _print_trace_assessment(payload: dict) -> None:
@@ -165,10 +175,9 @@ def _print_trace_assessment(payload: dict) -> None:
     print("[watch] Evidence verification and unchanged results are not deployment approval or complete telemetry.")
 
 
-def _write(path: str, payload: dict) -> None:
-    destination = Path(path)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+def _write(path: str, payload: dict, *, protected=(), inplace_source=None, expected_inplace_bytes=None) -> None:
+    write_output(path, payload, protected=protected, inplace_source=inplace_source,
+                 expected_inplace_bytes=expected_inplace_bytes)
 
 
 def _controller(args) -> int:
@@ -201,6 +210,8 @@ def _controller(args) -> int:
 
     try:
         if args.controller_command == "init":
+            protected = (args.baseline,) if args.baseline else ()
+            check_output(args.out, protected=protected)
             baseline = _read(args.baseline) if args.baseline else None
             plan = build_plan(
                 plan_id=args.plan_id,
@@ -217,20 +228,35 @@ def _controller(args) -> int:
                     }
                 ],
             )
-            _write(args.out, plan)
+            _write(args.out, plan, protected=protected)
             print(f"[watch] wrote observe-only plan {args.out}")
             return 0
         if args.controller_command == "observe":
-            report = observe_plan(_read(args.plan), loader(args.evidence_root))
-            _write(args.out, report)
+            check_output(args.out, protected=(args.plan,))
+            plan = _read(args.plan)
+            errors = verify_plan(plan)
+            if errors:
+                raise ValueError("invalid observation plan; source details withheld")
+            # The output guard normalizes these paths inside its fixed-error
+            # boundary, including metadata failures and symlink loops.
+            root = Path(args.evidence_root).absolute()
+            # Protect every declared reference, not only successful loads. The
+            # output must not replace invalid evidence or create missing evidence.
+            protected = (args.plan, *(root / job["evidence_ref"] for job in plan["jobs"]))
+            check_output(args.out, protected=protected)
+            report = observe_plan(plan, loader(args.evidence_root))
+            _write(args.out, report, protected=protected)
             print(f"[watch] {report['summary']['status']}: wrote {args.out}; actions_taken=0")
             return 1 if report["summary"]["status"] == "review_required" else 0
         if args.controller_command == "append":
-            previous = _read(args.timeline) if args.timeline else None
+            protected = (args.observation,)
+            check_output(args.out, protected=protected, inplace_source=args.timeline)
+            previous_bytes, previous = _read_snapshot(args.timeline) if args.timeline else (None, None)
             timeline = append_timeline(
                 previous, _read(args.observation), timeline_id=args.timeline_id
             )
-            _write(args.out, timeline)
+            _write(args.out, timeline, protected=protected, inplace_source=args.timeline,
+                   expected_inplace_bytes=previous_bytes)
             print(f"[watch] appended evidence timeline {args.out}")
             return 0
         payload = _read(args.path)

@@ -10,6 +10,15 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- ContinuousProof writers protect input paths, stage complete output bytes, and
+  replace prior outputs with bounded recovery. Controller observation protects
+  its plan and declared evidence paths even when a source is missing or invalid.
+  Explicit same-path timeline updates remain supported; other source aliases and
+  incoming-observation overwrite are rejected. A 50,000,000-byte output cap matches
+  the reader. Fixed output-layer diagnostics withhold source details; incomplete recovery
+  identifies owner-local repair directories. No concurrency lock, crash durability,
+  total-memory bound, or complete metadata restoration is claimed. `controller init`
+  has no evidence root and cannot protect future unresolved evidence references.
 - ContinuousProof accepts native-verified bound TraceProof bundles as
   `trace-bundle`, with versioned assessment/coverage normalization and explicit
   per-probe and transport counts. Changed scope/denominators/applicability requires

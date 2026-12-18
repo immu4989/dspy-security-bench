@@ -14,6 +14,8 @@ A snapshot contains the source evidence digest, comparable identity fields,
 numeric metrics, and its own canonical digest. A drift report records identity
 changes, all common metric deltas, directionality, the owner-supplied threshold,
 and whether review is needed.
+See [safe monitoring outputs](#safe-monitoring-outputs-and-recovery) for protected
+input paths, bounded replacement of prior outputs, and timeline update behavior.
 
 On main, comparison requires the same **nonempty metric keys** on both sides.
 Removed, added, or entirely missing metrics are not silently dropped; the CLI
@@ -368,6 +370,22 @@ and a strictly increasing owner-supplied evaluation time. Duplicate observations
 are rejected. This establishes local tamper evidence;
 it does not authenticate the author or replace external signature trust.
 
+An explicit same-path update remains supported. The next observation must be new
+and have a later evaluation time:
+
+```bash
+dspy-security-bench watch controller append observation-next.json \
+  --timeline assurance-timeline.json --timeline-id production-assurance \
+  --out assurance-timeline.json
+dspy-security-bench watch controller verify assurance-timeline.json
+```
+
+This is a logical append implemented by rewriting the complete timeline file,
+not immutable storage or a filesystem append. The existing timeline is validated
+before replacement. It is the sole intentional input-replacement exception;
+the incoming observation remains protected. Alternate symlink, case, or hard-link
+aliases do not grant permission to replace a source.
+
 On main, stored observations are also checked against their embedded plan and
 snapshots: job identity, freshness, reasons, status, comparison results, and
 summary counts must recompute. A rehashed favorable summary cannot hide a stale
@@ -381,3 +399,63 @@ or prove that a declared failure occurred. Use controller `verify` with retained
 evidence when available, and preserve independently pinned artifacts. Existing
 invalid-input observations may need a newly generated source-backed observation
 because diagnostic text is now deliberately withheld; keep historical originals.
+
+## Safe monitoring outputs and recovery
+
+All `watch` writers prepare the complete UTF-8 JSON output and use staged
+replacement. A chosen destination can replace an unrelated ordinary prior output;
+it must not replace source evidence. Inputs and outputs must be owner-controlled,
+with stable parent directories during the command.
+
+Protected inputs include the evidence supplied to `baseline`, both snapshots
+supplied to `compare`, and a baseline supplied to `controller init`.
+`controller observe` protects its plan and every declared evidence path under
+`--evidence-root`, including missing or invalid evidence that produces a review
+result. It cannot write that review over a source it failed to read.
+`controller append` protects its incoming observation and previous timeline,
+except for the explicit same-normalized-path timeline update shown above.
+Known case/path/hard-link aliases, final-component output symlinks, and nonregular
+output files are rejected; alias checks run before publication as well as during
+preflight.
+
+`controller init` has no evidence root and does not open future `--evidence-ref`
+targets. It therefore cannot protect an unresolved future evidence path. Keep
+the plan output separate from those files; the reference is resolved and protected
+when `controller observe` is given its evidence root.
+
+New outputs have a **50,000,000-byte encoded limit**, including JSON formatting
+and the final newline, matching the watch reader. The shared replacement helper's
+50 MiB ceiling is not used as the readable-output limit. A timeline that grows
+beyond the watch limit is rejected before publication; preserve the old timeline
+and choose an owner-reviewed retention or segmentation policy rather than
+discarding entries to force an append. This is a file-size limit, not a bound on
+total memory or processing time.
+
+For an ordinary replacement, keep the source and destination distinct:
+
+```bash
+dspy-security-bench watch baseline retained-bundle.json \
+  --label reviewed-runtime --out current-snapshot.json
+dspy-security-bench watch verify current-snapshot.json --evidence retained-bundle.json
+```
+
+The first command may replace a previous `current-snapshot.json`; it must not use
+`retained-bundle.json` as its output or an alias of that input. Verification of a
+written artifact establishes consistency, not a favorable assessment.
+
+Validation or encoding failures before publication leave the prior destination
+unchanged. Handled publication failures attempt to restore prior bytes, but
+**rollback or cleanup can itself fail**. If recovery is reported as incomplete,
+do not assume either version is installed. Preserve the reported recovery
+directories, inspect the affected local destination, and verify the intended
+artifact against retained sources before retrying. Do not discard recovery files
+until recovery has been reviewed. Output-layer failures use source-redacted messages;
+necessary recovery-directory locations are local repair information, not public
+evidence. Recovery directories can contain prior bytes and private paths: do not
+upload them with a report.
+
+This is a cooperative replacement mechanism, not a concurrency lock, a guarantee
+against hostile directory changes, or crash/power-loss durability. Rollback
+restores bytes, not original ownership, ACLs, or complete metadata. Newly created
+parent directories may remain after a failure. Keep independent backups and
+coordinate writers; a successful command is not a retention policy.

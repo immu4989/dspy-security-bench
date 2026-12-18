@@ -88,6 +88,7 @@ jobs:
           tests/test_continuous_trace_schema.py
           tests/test_continuous_trace_controller.py
           tests/test_continuous_trace_integration.py
+          tests/test_continuous_exports.py
           tests/test_payment_integrity_pack.py
           tests/test_federal_export.py
           tests/test_federal_profile_intake.py

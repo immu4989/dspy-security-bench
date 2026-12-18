@@ -92,7 +92,10 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 260
+    assert len(calls) == 278
+    assert (["watch", "baseline", "mcp-ready-bundle.json", "--label", "synthetic", "--out", "mcp-ready-bundle.json"], 2) in calls
+    assert (["watch", "controller", "append", "trace-next-observation.json", "--timeline-id", "synthetic-mcp",
+             "--timeline", "trace-monitor-timeline.json", "--out", "trace-monitor-timeline.json"], 0) in calls
     assert (["watch", "compare", "trace-partial-snapshot.json", "trace-partial-snapshot.json",
              "--max-regression", "1000000", "--out", "trace-unchanged-drift.json"], 1) in calls
     assert (["watch", "controller", "observe", "trace-monitor-plan.json", "--evidence-root", ".",

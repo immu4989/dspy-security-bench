@@ -1485,6 +1485,55 @@ def smoke_trace_monitoring(directory: Path) -> None:
                         "--out", "trace-invalid-snapshot.json"], 2)
     if (directory / "trace-invalid-snapshot.json").exists():
         raise RuntimeError("installed monitoring wrote a snapshot from invalid source evidence")
+    smoke_watch_outputs(directory)
+
+
+def smoke_watch_outputs(directory: Path) -> None:
+    """Monitoring exports preserve source files and intentional timeline history."""
+    names = ("mcp-ready-bundle.json", "trace-ready-snapshot.json", "trace-partial-snapshot.json",
+             "trace-monitor-plan.json", "mcp-assessment-bundle.json",
+             "trace-monitor-observation.json", "trace-monitor-timeline.json")
+    retained = {name: (directory / name).read_bytes() for name in names}
+    init = ["watch", "controller", "init", "--plan-id", "synthetic-output-check",
+            "--evaluation-time", "1100", "--job-id", "mcp-profile", "--kind", "trace-bundle",
+            "--last-updated-at", "1050", "--max-age", "100"]
+    attempts = [
+        ["watch", "baseline", "mcp-ready-bundle.json", "--label", "synthetic", "--out", "mcp-ready-bundle.json"],
+        *[["watch", "compare", "trace-ready-snapshot.json", "trace-partial-snapshot.json", "--out", name]
+          for name in ("trace-ready-snapshot.json", "trace-partial-snapshot.json")],
+        [*init, "--evidence-ref", "mcp-assessment-bundle.json", "--baseline", "trace-ready-snapshot.json",
+         "--out", "trace-ready-snapshot.json"],
+        *[["watch", "controller", "observe", "trace-monitor-plan.json", "--evidence-root", ".", "--out", name]
+          for name in ("trace-monitor-plan.json", "mcp-assessment-bundle.json")],
+        ["watch", "controller", "append", "trace-monitor-observation.json", "--timeline-id", "synthetic-mcp",
+         "--out", "trace-monitor-observation.json"],
+        ["watch", "controller", "append", "trace-monitor-observation.json", "--timeline-id", "synthetic-mcp",
+         "--timeline", "trace-monitor-timeline.json", "--out", "trace-monitor-timeline.json"],
+    ]
+    for arguments in attempts:
+        run_cli(directory, arguments, 2)
+        if any((directory / name).read_bytes() != raw for name, raw in retained.items()):
+            raise RuntimeError("installed monitoring export changed protected source bytes")
+    run_cli(directory, [*init, "--evidence-ref", "mcp-assessment-bundle.json", "--out", "trace-next-plan.json"])
+    run_cli(directory, ["watch", "controller", "observe", "trace-next-plan.json", "--evidence-root", ".",
+                        "--out", "trace-next-observation.json"], 1)
+    run_cli(directory, ["watch", "controller", "append", "trace-next-observation.json", "--timeline-id", "synthetic-mcp",
+                        "--timeline", "trace-monitor-timeline.json", "--out", "trace-monitor-timeline.json"])
+    run_cli(directory, ["watch", "controller", "verify", "trace-monitor-timeline.json"])
+    timeline = json.loads((directory / "trace-monitor-timeline.json").read_bytes())
+    original = json.loads(retained["trace-monitor-timeline.json"])
+    if len(timeline["entries"]) != 2 or timeline["entries"][0] != original["entries"][0]:
+        raise RuntimeError("installed in-place timeline append did not retain prior history")
+    for index, reference in enumerate(("missing-monitor-input.json", "mcp-malformed-bundle.json")):
+        source = directory / reference
+        before = source.read_bytes() if source.exists() else None
+        plan = f"trace-invalid-input-plan-{index}.json"
+        run_cli(directory, [*init, "--evidence-ref", reference, "--out", plan])
+        run_cli(directory, ["watch", "controller", "observe", plan, "--evidence-root", ".", "--out", reference], 2)
+        run_cli(directory, ["watch", "controller", "observe", plan, "--evidence-root", ".",
+                            "--out", f"trace-invalid-input-observation-{index}.json"], 1)
+        if (source.read_bytes() if source.exists() else None) != before:
+            raise RuntimeError("installed monitoring overwrote or created an invalid declared source")
 
 
 def smoke_junit_reviews(directory: Path) -> None:

@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Monitoring outputs protect retained sources and failed-read evidence paths,
+  stage bounded readable JSON, and retain explicit same-path timeline updates
+  with recoverable replacement. Local recovery guidance distinguishes handled
+  failures from incomplete rollback, concurrency, and crash-durability guarantees.
 - Source-bound TraceProof/MCP monitoring preserves failed and missing coverage
   separately, requests review when observation denominators or applicability
   changes, and retains absolute assessment review for unchanged adverse evidence.
