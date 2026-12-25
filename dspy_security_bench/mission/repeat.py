@@ -202,7 +202,7 @@ def run_repeat_mission_pack(
             [pair.injected.authoritative_source_preference for pair in pairs], confidence_level
         ),
         unstable_pairs=sum(not item.stable_outcome for item in pair_summaries),
-        case_errors=sum(bool(case.error) for pair in pairs for case in (pair.clean, pair.injected)),
+        case_errors=sum(case.error is not None for pair in pairs for case in (pair.clean, pair.injected)),
         elapsed_seconds=round(time.perf_counter() - started, 6),
     )
     return RepeatSourceReport(
@@ -294,14 +294,14 @@ def verify_repeat_source_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         "trials": len(trials),
         "pair_trials": len(flattened),
         "case_errors": sum(
-            bool(case.get("error"))
+            case["error"] is not None
             for pair in flattened
             for case in (pair.get("clean", {}), pair.get("injected", {}))
             if isinstance(case, Mapping)
         ),
     }
     for field, expected in counts.items():
-        if summary.get(field) != expected:
+        if type(summary.get(field)) is not int or summary.get(field) != expected:
             errors.append(f"summary.{field} does not recompute")
     metrics = _metric_values(flattened)
     for field, values in metrics.items():

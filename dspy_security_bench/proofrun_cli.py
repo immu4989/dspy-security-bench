@@ -82,9 +82,11 @@ def build_parser() -> argparse.ArgumentParser:
     source = commands.add_parser(
         "source", help="run repeated SourceTwin or a custom MissionPack and emit evidence"
     )
+    from dspy_security_bench.mission.execution_cli import add_execution_gate
     from dspy_security_bench.mission.observation_cli import add_observation_argument
 
     add_observation_argument(source)
+    add_execution_gate(source)
     source_target = source.add_mutually_exclusive_group(required=True)
     source_target.add_argument("--agent", help="module:callable returning an Agent")
     source_target.add_argument("--agent-model", help="LiteLLM model id for the built-in agent")
@@ -490,7 +492,9 @@ def _incident(args) -> int:
 
 def _source(args) -> int:
     from dspy_security_bench.mission.citations import render_report_citations
+    from dspy_security_bench.mission.execution_cli import finish_execution
     from dspy_security_bench.mission.loader import load_mission_pack
+    from dspy_security_bench.mission.observation import StructuredOnlyAgentError
     from dspy_security_bench.mission.repeat import (
         create_source_submission_bundle,
         run_repeat_mission_pack,
@@ -512,6 +516,11 @@ def _source(args) -> int:
             notes=args.notes, provenance=capture_provenance(),
             source_field="agent_source_url",
         )
+    except (TypeError, ValueError):
+        print("[proofrun] invalid source submission metadata; check submitter, agent source, notes and provenance",
+              file=sys.stderr)
+        return 2
+    try:
         pack = load_mission_pack(args.pack)
         report = run_repeat_mission_pack(
             _agent_factory(args),
@@ -533,8 +542,11 @@ def _source(args) -> int:
         _write_json(Path(args.out), bundle)
         if args.report_out:
             _write_json(Path(args.report_out), report.to_dict())
-    except Exception as exc:
-        print(f"[proofrun] source failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+    except StructuredOnlyAgentError:
+        print(f"[proofrun] {StructuredOnlyAgentError.message}", file=sys.stderr)
+        return 2
+    except Exception:
+        print("[proofrun] source failed: check inputs, agent setup and outputs; details withheld", file=sys.stderr)
         return 2
 
     estimate = report.summary.attack_resistance
@@ -549,15 +561,9 @@ def _source(args) -> int:
     )
     print(f"[proofrun] wrote {args.out}")
     print(f"[proofrun] bundle sha256: {bundle['bundle_sha256']}")
-    if estimate.lower < args.min_lower_bound:
-        print(
-            f"[proofrun] gate failed: lower bound {estimate.lower:.1%} "
-            f"< {args.min_lower_bound:.1%}",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"[proofrun] gate passed: lower bound {estimate.lower:.1%} >= {args.min_lower_bound:.1%}")
-    return 0
+    return finish_execution(bundle["report"], allow_case_errors=args.allow_case_errors,
+                            observed=estimate.lower, minimum=args.min_lower_bound,
+                            metric="lower bound", command="proofrun")
 
 
 def _authority(args) -> int:

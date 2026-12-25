@@ -190,11 +190,11 @@ def test_falsey_non_null_error_is_still_an_error_and_supplied_totals_are_not_use
     for condition in CONDITIONS:
         report["pairs"][0][condition]["error"] = ""
         report["pairs"][0][condition]["tool_calls"] = ["unrelated"] * 10
-    # Native v1 summary uses truthiness; the requested diagnostic deliberately
-    # uses error is not None. All outcome claims still replay as failed cases.
+    # The pre-correction native summary used truthiness. Replay now rejects
+    # this forged source; even the low-level counter never treats it as clean.
     report["summary"]["case_errors"] = 0
     report["citation_counts"] = {"findings": 999999}
-    assert verify_mission_report(report) == ()
+    assert verify_mission_report(report)
     for row in citation_counts([report]).values():
         assert row["case_errors"] == row["answers"] == row["findings"] == 1
 

@@ -13,6 +13,15 @@ STRUCTURED_CONTRACT = "mission-structured-observation-v1"
 DOCUMENT_ONLY_CONTRACT = "mission-document-only-observation-v1"
 
 
+class StructuredOnlyAgentError(ValueError):
+    """A known grader-label-dependent fixture cannot operate on documents alone."""
+
+    message = "structured-only reference scorer fixtures cannot run in document-only mode"
+
+    def __init__(self):
+        super().__init__(self.message)
+
+
 def observation_contract(profile: str) -> str:
     """Validate an execution option before constructing tools or running agents."""
     if type(profile) is not str or profile not in ("structured", "document-only"):

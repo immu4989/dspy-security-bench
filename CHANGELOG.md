@@ -10,6 +10,16 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **Execution-error false-pass correction:** live `pack run/repeat` (including
+  guarded runs) and `proofrun source` now require zero recorded case errors in
+  either arm by default, retaining requested valid evidence before exit 1.
+  `--allow-case-errors` is a warned diagnostic opt-out that leaves performance
+  thresholds active. Offline `pack verify` stays integrity-only unless
+  `--require-no-case-errors` is selected. Native replay requires explicit typed
+  case-error fields and exact integer error totals; valid legacy nonblank messages,
+  native bytes, and historical scores remain unchanged. Paired error categories
+  and descriptive within-category resistance expose selected-denominator effects
+  without discarding attempts or claiming task success from error-free execution.
 - Citation coverage review replays native single/repeated MissionPack reports or
   source bundles and separates clean/injected finding counts, citation-link
   support/prior-read diagnostics, required-claim coverage, expected-answer and
@@ -51,7 +61,8 @@ several of them changed published numbers.
   independent pins support offline review; matching evidence returns `1`, invalid
   input/replay/pins/output returns `2`. Optional all-or-nothing `pack run/repeat`
   guards recompute the single-target split before agent import/model loading.
-  Existing pack/report schemas and unguarded execution are unchanged. This does
+  That split-audit addition leaves pack/report schemas and unguarded execution
+  unchanged; the separate execution-error correction above changes live defaults. This does
   not detect paraphrases, undisclosed exposure, or model-training contamination;
   native run artifacts still embed private packs and traces.
 - `watch compare-sources` verifies both retained native sources, builds fresh

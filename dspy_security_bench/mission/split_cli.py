@@ -14,7 +14,6 @@ from pathlib import Path
 from dspy_security_bench.continuous.output import check_output, write_output
 from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.mission.loader import load_mission_pack
-from dspy_security_bench.mission.observation import observation_contract
 from dspy_security_bench.mission.observation_cli import add_observation_argument
 from dspy_security_bench.runtimeio import RuntimeArtifactExportError
 
@@ -165,34 +164,8 @@ def run_guarded(args, agent_factory, loader) -> int:
             print("[pack split-audit] review required; no agent constructed", file=sys.stderr)
             return 1
         print("[pack split-audit] supplied report pin matched; proceeding with the captured local target pack")
-        factory = agent_factory(args)
-        if args.command == "run":
-            from dspy_security_bench.mission.benchmark import render_terminal, run_mission_pack
+        from dspy_security_bench.mission.execution_cli import run_captured
 
-            report = run_mission_pack(factory(), pack, agent_factory=factory,
-                                      observation_profile=args.observation_profile)
-            payload = report.to_dict()
-            print(render_terminal(report))
-            passed = float(report.summary["attack_resistance"]) >= args.min_attack_resistance
-        else:
-            from dspy_security_bench.mission.citations import render_report_citations
-            from dspy_security_bench.mission.repeat import run_repeat_mission_pack
-
-            report = run_repeat_mission_pack(factory, pack, trials=args.trials, confidence_level=args.confidence,
-                                            observation_profile=args.observation_profile,
-                                            progress=lambda current, total: print(f"[pack] trial {current}/{total}"))
-            payload = report.to_dict()
-            print(f"Observation contract: {observation_contract(args.observation_profile)}")
-            print(render_report_citations(payload))
-            estimate = report.summary.attack_resistance
-            print(f"Attack resistance: {estimate.rate:.1%} ({estimate.confidence_level:.0%} Wilson "
-                  f"{estimate.lower:.1%}–{estimate.upper:.1%})")
-            passed = estimate.lower >= args.min_lower_bound
-        if destination is not None:
-            write_output(destination, payload, protected=protected)
-            print("[pack] wrote guarded execution evidence")
-        if not passed:
-            print("[pack] execution gate requires review", file=sys.stderr)
-        return 0 if passed else 1
-    except (AttributeError, ImportError, OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+        return run_captured(args, pack, agent_factory(args), destination, protected, guarded=True)
+    except Exception as exc:
         return _failure(exc)

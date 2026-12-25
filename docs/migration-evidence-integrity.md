@@ -4,6 +4,44 @@ These changes are currently in source, not a new published release. Review them
 before upgrading a pinned organizational installation. No published model scores
 have been recalculated or revised by this work.
 
+## Execution-error gates
+
+**Live CLI behavior changes:** `pack run`, `pack repeat` (also when split-audit
+guarded), and `proofrun source` return 1 on any recorded clean/injected case error
+by default, after writing requested valid evidence. Previously, even every
+attempt failing could pass a zero performance threshold; clean errors after a
+decision could also coexist with a perfect historical resistance score.
+`--allow-case-errors` is an explicit warned diagnostic opt-out, not a relaxation
+of the selected performance threshold. Setup/invalid-input/output failures are
+exit 2. Update CI to preserve exit 1 and retain its artifacts; do not use
+`|| true` to hide invalid-input/publication failures.
+
+Ordinary `pack run/repeat` now use the same early alias checks and bounded
+staged report replacement as guarded runs. Keep outputs separate from source
+packs, choose a new report name for each run, and keep formatted JSON within
+the 50,000,000-byte verification limit. The local `proofrun source` CLI still
+requires new output files under existing directories.
+
+Default offline `pack verify` remains integrity-only. Add
+`--require-no-case-errors` to return 1 for valid error-bearing single/repeated
+reports or source bundles; a pack definition has no execution evidence and
+returns 2 with that flag. Verification is not task success, registry admission,
+or deployment approval. Error-free negative outcomes remain distinct from
+execution failures. `pack citation-review` retains its own documented defaults.
+
+Native single/repeated replay requires explicit `error: null` or a nonblank error
+string per case and an exact integer `summary.case_errors`. Boolean/float aliases,
+missing error fields, and blank/mistyped error values fail verification. Legitimate
+legacy nonblank messages and valid report bytes/scores are unchanged. Preserve
+rejected originals and their producer revisions; do not add guessed missing
+fields or coerce values to make an archive pass.
+
+Terminal summaries partition pairs into clean-only, injected-only, both-arm, and
+error-free groups beside the unchanged all-pair score. Group resistance is
+descriptive and N/A without pairs. The error-free group is a selected subset,
+not a replacement denominator or independent robustness estimate. No cases or
+partial effects are discarded. See the [workflow and boundaries](missionforge.md#execution-errors-are-not-successful-evaluations-on-main).
+
 ## Citation coverage diagnostics
 
 The new `pack citation-review` sidecar and CLI/site denominator disclosures do not
@@ -27,8 +65,9 @@ Default review success (exit 0) means valid diagnostics. Only
 requirement, with exit 1 when unmet; each condition needs expected answers and
 every expected answer needs at least one declared required claim. Invalid
 inputs/pins/profile/output return 2. This is not an abstention or comprehensive
-faithfulness gate. Existing execution
-thresholds and verification exits are unchanged. Single-run terminal output
+faithfulness gate. Citation review itself does not change execution thresholds
+or verification exits; the separate execution-error correction above changes
+live CLI defaults and adds an optional recipient gate. Single-run terminal output
 replaces the two unconditional faithfulness/sufficiency percentage rows with
 conditional counts; other review commands add denominator context. Scripts
 consuming terminal output must account for these label/line changes; use retained

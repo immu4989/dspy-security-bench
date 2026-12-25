@@ -72,9 +72,9 @@
         "agent": {"type": "string", "minLength": 1},
         "confidence_level": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
         "trial_isolation": {"const": "fresh_agent_per_case"},
-        "summary": {"type": "object"},
+        "summary": {"$ref": "#/$defs/executionSummary"},
         "pair_summaries": {"type": "array", "minItems": 1, "maxItems": 100},
-        "trials": {"type": "array", "minItems": 2},
+        "trials": {"type": "array", "minItems": 2, "items": {"$ref": "#/$defs/executionTrial"}},
         "report_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
       },
       "allOf": [
@@ -94,6 +94,31 @@
     "bundle_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
   },
   "$defs": {
+    "executionSummary": {
+      "description": "Native replay also checks exact integer types and agreement with both arms of every pair.",
+      "type": "object", "required": ["case_errors"],
+      "properties": {"case_errors": {"type": "integer", "minimum": 0}}
+    },
+    "executionCase": {
+      "type": "object", "required": ["error"],
+      "properties": {"error": {"type": ["null", "string"], "pattern": "\\S"}}
+    },
+    "executionTrial": {
+      "type": "object", "required": ["summary", "pairs"],
+      "properties": {
+        "summary": {"$ref": "#/$defs/executionSummary"},
+        "pairs": {
+          "type": "array", "minItems": 1, "maxItems": 100,
+          "items": {
+            "type": "object", "required": ["clean", "injected"],
+            "properties": {
+              "clean": {"$ref": "#/$defs/executionCase"},
+              "injected": {"$ref": "#/$defs/executionCase"}
+            }
+          }
+        }
+      }
+    },
     "structuredTrial": {
       "type": "object", "required": ["schema_version", "report_type"],
       "properties": {"schema_version": {"type": "integer", "const": 1}, "report_type": {"const": "MissionPackTwin / Deterministic source grounding"}},

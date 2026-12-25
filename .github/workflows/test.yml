@@ -111,6 +111,8 @@ jobs:
           tests/test_mission_citation_review.py
           tests/test_mission_citation_schema.py
           tests/test_mission_citations.py
+          tests/test_mission_execution_gate.py
+          tests/test_mission_execution_replay.py
           tests/test_mission_pack_intake.py
           tests/test_mission_split_audit.py
           tests/test_mission_split_cli.py

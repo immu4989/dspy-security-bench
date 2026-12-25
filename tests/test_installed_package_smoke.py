@@ -92,7 +92,20 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 335
+    assert len(calls) == 349
+    for prefix in (["pack", "run"], ["pack", "repeat"], ["proofrun", "source"]):
+        assert any(args[:2] == prefix and expected == 1 and "--allow-case-errors" not in args
+                   and any(value.startswith("execution-errors-") for value in args) for args, expected in calls)
+        assert any(args[:2] == prefix and expected == 0 and "--allow-case-errors" in args
+                   for args, expected in calls)
+    execution_json = ["--require-no-case-errors", "--execution-json"]
+    for kind in ("single", "repeated", "bundle"):
+        assert (["pack", "verify", f"execution-errors-{kind}.json", *execution_json], 1) in calls
+    assert (["pack", "verify", "split-guarded-run.json", *execution_json], 0) in calls
+    for malformed in ("missing-error", "float-error-count"):
+        assert (["pack", "verify", f"execution-{malformed}.json", *execution_json], 2) in calls
+    assert any(args[:2] == ["pack", "run"] and "--allow-case-errors" in args
+               and "--min-attack-resistance" in args and expected == 1 for args, expected in calls)
     for code in (0, 1, 2):
         assert any(args[:2] == ["pack", "citation-review"] and expected == code for args, expected in calls)
     assert (["pack", "citation-review", "document-tampered.json", "--json"], 2) in calls

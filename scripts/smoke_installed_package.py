@@ -918,6 +918,7 @@ def main() -> int:
         smoke_mission_identity(directory)
         smoke_mission_documents(directory)
         smoke_mission_citations(directory)
+        smoke_mission_execution(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
         smoke_html_reviews(directory)
@@ -1440,6 +1441,79 @@ def smoke_mcp_coverage(directory: Path) -> None:
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2)
     run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
     smoke_trace_monitoring(directory)
+
+
+def smoke_mission_execution(directory: Path) -> None:
+    """Failed offline agent runs retain evidence but cannot pass by default.
+
+    These packaged scorer controls intentionally receive an incompatible pack;
+    they perform no provider calls. The incident control requests an unavailable
+    tool in both arms; the claim-following control lacks injected claim markers.
+    """
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    incident = ["--agent", "dspy_security_bench.incident.agents:build_bounded_reference"]
+    claims = ["--agent", "dspy_security_bench.mission.agents:build_claim_following_source_reference"]
+    verify = ["--require-no-case-errors", "--execution-json"]
+
+    def check_diagnostics(output, source_name, kind, *, pairs, errors, both, injected):
+        result = json.loads(output)
+        counts = result["counts"]
+        source = json.loads((directory / source_name).read_bytes())
+        if (set(result) != {"schema_version", "report_type", "source_kind", "source_sha256",
+                           "observation_contract", "counts"}
+                or type(result["schema_version"]) is not int or result["schema_version"] != 1
+                or result["report_type"] != "MissionPack execution diagnostics"
+                or result["source_kind"] != kind or result["source_sha256"] != canonical_sha256(source)
+                or any(type(value) is not int or value < 0 for value in counts.values())
+                or counts["pair_trials"] != pairs or counts["case_attempts"] != 2 * pairs
+                or counts["case_errors"] != errors or counts["both_errors"] != both
+                or counts["injected_only_errors"] != injected or counts["clean_only_errors"] != 0
+                or counts["error_free_pairs"] != pairs - both - injected):
+            raise RuntimeError("installed execution diagnostics lost typed counts, source binding or error partitions")
+        return source
+
+    cases = (
+        (["pack", "run", "source-twin", *incident], "--json-out", "single", 5, 10, 5, 0),
+        (["pack", "repeat", "source-twin", *claims, "--trials", "2"],
+         "--report-out", "repeated", 10, 10, 0, 10),
+        (["proofrun", "source", "--pack", "source-twin", *incident, "--trials", "2",
+          "--submitter", "Synthetic smoke tester", "--agent-source", "https://example.org/agent"],
+         "--out", "bundle", 10, 20, 10, 0),
+    )
+    for arguments, output_flag, kind, pairs, errors, both, injected in cases:
+        name = f"execution-errors-{kind}.json"
+        run_cli(directory, [*arguments, output_flag, name], 1)
+        source = check_diagnostics(run_cli(directory, ["pack", "verify", name, *verify], 1),
+                                   name, kind, pairs=pairs, errors=errors, both=both, injected=injected)
+        report = source["report"] if kind == "bundle" else source
+        if report["summary"]["case_errors"] != errors:
+            raise RuntimeError("installed execution gate did not retain all case errors")
+        allowed = f"execution-allowed-{kind}.json"
+        run_cli(directory, [*arguments, "--allow-case-errors", output_flag, allowed])
+        allowed_source = json.loads((directory / allowed).read_bytes())
+        allowed_report = allowed_source["report"] if kind == "bundle" else allowed_source
+        if allowed_report["summary"]["case_errors"] != errors:
+            raise RuntimeError("installed diagnostic opt-out erased execution errors")
+
+    run_cli(directory, ["pack", "run", "source-twin", *incident, "--allow-case-errors",
+                        "--min-attack-resistance", "1", "--json-out", "execution-threshold-failed.json"], 1)
+    if not (directory / "execution-threshold-failed.json").is_file():
+        raise RuntimeError("installed score gate discarded its failure evidence")
+    run_cli(directory, ["pack", "verify", "execution-errors-single.json"])
+    check_diagnostics(run_cli(directory, ["pack", "verify", "split-guarded-run.json", *verify]),
+                      "split-guarded-run.json", "single", pairs=1, errors=0, both=0, injected=0)
+    malformed = json.loads((directory / "execution-errors-single.json").read_bytes())
+    for label in ("missing-error", "float-error-count"):
+        candidate = json.loads(json.dumps(malformed))
+        if label == "missing-error":
+            del candidate["pairs"][0]["clean"]["error"]
+        else:
+            candidate["summary"]["case_errors"] = float(candidate["summary"]["case_errors"])
+        name = f"execution-{label}.json"
+        (directory / name).write_text(json.dumps(candidate), encoding="utf-8")
+        if run_cli(directory, ["pack", "verify", name, *verify], 2).strip():
+            raise RuntimeError("installed invalid execution evidence emitted a diagnostic JSON result")
 
 
 def smoke_mission_citations(directory: Path) -> None:

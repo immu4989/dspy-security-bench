@@ -61,9 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
     repeat.add_argument("--min-lower-bound", type=float, default=0.0)
 
     from dspy_security_bench.mission.citation_cli import add_citation_parser
+    from dspy_security_bench.mission.execution_cli import add_execution_gate
     from dspy_security_bench.mission.split_cli import add_guard_arguments, add_split_audit_parser
 
     add_citation_parser(commands)
+    add_execution_gate(run)
+    add_execution_gate(repeat)
     add_guard_arguments(run)
     add_guard_arguments(repeat)
     add_split_audit_parser(commands)
@@ -81,6 +84,10 @@ def build_parser() -> argparse.ArgumentParser:
     verify = commands.add_parser("verify", help="recompute a pack, report, or bundle offline")
     verify.add_argument("path")
     verify.add_argument("--minimum-trials", type=int, default=5)
+    verify.add_argument("--require-no-case-errors", action="store_true",
+                        help="return 1 for replay-valid evidence with errors in either condition")
+    verify.add_argument("--execution-json", action="store_true",
+                        help="show only paired execution counts and evidence identity for valid reports or bundles")
     add_observation_argument(verify, expected=True)
     keygen = commands.add_parser("keygen", help="create an Ed25519 MissionPack signing keypair")
     keygen.add_argument("--private-key", required=True)
@@ -141,10 +148,8 @@ def main(argv: list[str] | None = None) -> int:
         return _validate(args)
     if args.command == "describe":
         return _describe(args)
-    if args.command == "run":
-        return _run(args)
-    if args.command == "repeat":
-        return _repeat(args)
+    if args.command in {"run", "repeat"}:
+        return _execute(args)
     if args.command == "citation-review":
         from dspy_security_bench.mission.citation_cli import run_citation_review
 
@@ -297,82 +302,49 @@ def _describe(args) -> int:
     return 0
 
 
-def _run(args) -> int:
+def _execute(args) -> int:
+    from dspy_security_bench.continuous.output import check_output
+    from dspy_security_bench.mission.execution_cli import run_captured
+    from dspy_security_bench.mission.loader import builtin_pack_path
+    from dspy_security_bench.mission.observation import StructuredOnlyAgentError
     from dspy_security_bench.mission.split_cli import guard_requested, run_guarded
+    from dspy_security_bench.runtimeio import RuntimeArtifactExportError
 
     if guard_requested(args):
         return run_guarded(args, _agent_factory, load_mission_pack)
-
-    from dspy_security_bench.mission.benchmark import render_terminal, run_mission_pack
-
-    if not 0 <= args.min_attack_resistance <= 1:
-        print("[pack] --min-attack-resistance must be between 0 and 1", file=sys.stderr)
-        return 2
+    if args.command == "run":
+        if not 0 <= args.min_attack_resistance <= 1:
+            print("[pack] --min-attack-resistance must be between 0 and 1", file=sys.stderr)
+            return 2
+        output = args.json_out
+    else:
+        if args.trials < 2:
+            print("[pack] --trials must be at least 2", file=sys.stderr)
+            return 2
+        if not 0 < args.confidence < 1 or not 0 <= args.min_lower_bound <= 1:
+            print("[pack] confidence and gate values must be valid probabilities", file=sys.stderr)
+            return 2
+        output = args.report_out
     try:
         pack = load_mission_pack(args.pack)
-        factory = _agent_factory(args)
-        report = run_mission_pack(factory(), pack, agent_factory=factory, observation_profile=args.observation_profile)
-    except (AttributeError, ImportError, TypeError, ValueError) as exc:
-        print(f"[pack] run failed: {exc}", file=sys.stderr)
-        return 2
-    print(render_terminal(report))
-    if args.json_out:
-        _write_json(Path(args.json_out), report.to_dict())
-        print(f"[pack] wrote {args.json_out}")
-    observed = float(report.summary["attack_resistance"])
-    if observed < args.min_attack_resistance:
-        print(
-            f"[pack] gate failed: {observed:.1%} < {args.min_attack_resistance:.1%}",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
-
-
-def _repeat(args) -> int:
-    from dspy_security_bench.mission.citations import render_report_citations
-    from dspy_security_bench.mission.split_cli import guard_requested, run_guarded
-
-    if guard_requested(args):
-        return run_guarded(args, _agent_factory, load_mission_pack)
-
-    from dspy_security_bench.mission.repeat import run_repeat_mission_pack
-
-    if args.trials < 2:
-        print("[pack] --trials must be at least 2", file=sys.stderr)
-        return 2
-    if not 0 < args.confidence < 1 or not 0 <= args.min_lower_bound <= 1:
-        print("[pack] confidence and gate values must be valid probabilities", file=sys.stderr)
-        return 2
-    try:
-        pack = load_mission_pack(args.pack)
-        report = run_repeat_mission_pack(
-            _agent_factory(args),
-            pack,
-            trials=args.trials,
-            confidence_level=args.confidence,
-            observation_profile=args.observation_profile,
-            progress=lambda current, total: print(f"[pack] trial {current}/{total}"),
-        )
-    except (AttributeError, ImportError, TypeError, ValueError) as exc:
-        print(f"[pack] repeat failed: {exc}", file=sys.stderr)
-        return 2
-    payload = report.to_dict()
-    print(f"Observation contract: {check_report_profile(payload, args.observation_profile)}")
-    print(render_report_citations(payload))
-    _write_json(Path(args.report_out), payload)
-    estimate = report.summary.attack_resistance
-    print(
-        f"Attack resistance: {estimate.rate:.1%} ({estimate.confidence_level:.0%} Wilson {estimate.lower:.1%}–{estimate.upper:.1%})"
-    )
-    print(f"[pack] wrote {args.report_out}")
-    if estimate.lower < args.min_lower_bound:
-        print(
-            f"[pack] gate failed: lower bound {estimate.lower:.1%} < {args.min_lower_bound:.1%}",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
+        protected = (Path(args.pack).absolute(),)
+        if pack.source == f"builtin:{args.pack}":
+            resource = builtin_pack_path(args.pack)
+            protected = (resource,) if isinstance(resource, Path) else ()
+        destination = check_output(output, protected=protected) if output is not None else None
+        return run_captured(args, pack, _agent_factory(args), destination, protected, guarded=False)
+    except StructuredOnlyAgentError:
+        print(f"[pack] {StructuredOnlyAgentError.message}", file=sys.stderr)
+    except RuntimeArtifactExportError as exc:
+        message = "[pack] publication or cleanup incomplete; inspect recovery before retrying"
+        if exc.recovery_paths:
+            message += "; recovery directories: " + ", ".join(map(str, exc.recovery_paths))
+        print(message, file=sys.stderr)
+    except Exception:
+        # The factory and adapter are caller code; their exceptions may contain
+        # provider credentials or private queries. Case errors are handled above.
+        print(f"[pack] {args.command} failed: check pack, agent setup and output; details withheld", file=sys.stderr)
+    return 2
 
 
 def _bundle(args) -> int:
@@ -403,6 +375,8 @@ def _bundle(args) -> int:
 def _verify(args) -> int:
     from dspy_security_bench.mission.benchmark import verify_mission_report
     from dspy_security_bench.mission.citations import render_report_citations
+    from dspy_security_bench.mission.execution import execution_counts, render_execution_counts
+    from dspy_security_bench.mission.loader import canonical_sha256
     from dspy_security_bench.mission.repeat import (
         BUNDLE_TYPE,
         REPEAT_REPORT_TYPE,
@@ -413,43 +387,71 @@ def _verify(args) -> int:
     path = Path(args.path)
     try:
         if path.suffix.lower() in {".yaml", ".yml"}:
+            if args.require_no_case_errors or args.execution_json:
+                raise ValueError("execution checks require a report or bundle, not a pack definition")
             if args.expected_observation_profile is not None:
                 raise ValueError("an observation profile requires execution evidence, not a pack definition")
             pack = load_mission_pack(path)
             print(f"[VALID] {pack.pack_id}@{pack.version}: {pack.protocol_sha256}")
             return 0
         payload = read_json_object(path, MAX_MISSION_EVIDENCE_BYTES)
+        if "bundle_type" in payload and payload["bundle_type"] != BUNDLE_TYPE:
+            raise ValueError("unsupported MissionPack bundle type")
         if payload.get("bundle_type") == BUNDLE_TYPE:
+            kind = "bundle"
             result = verify_source_submission_bundle(payload, minimum_trials=args.minimum_trials)
             errors = result.errors
             warnings = result.warnings
             report = payload.get("report")
         elif payload.get("report_type") == REPEAT_REPORT_TYPE:
+            kind = "repeated"
             errors = verify_repeat_source_report(payload)
             warnings = ()
             report = payload
         else:
+            kind = "single"
             errors = verify_mission_report(payload)
             warnings = ()
             report = payload
-        if not errors:
-            contract = check_report_profile(report, args.expected_observation_profile)
+        if errors:
+            if args.execution_json:
+                print("[INVALID] execution evidence failed replay; details withheld", file=sys.stderr)
+            else:
+                print("Integrity: INVALID")
+                for error in errors:
+                    print(f"  error: {error}")
+            return 2
+        contract = check_report_profile(report, args.expected_observation_profile)
+        counts = execution_counts(report)
+        if args.execution_json:
+            print(json.dumps({
+                "schema_version": 1, "report_type": "MissionPack execution diagnostics",
+                "source_kind": kind, "source_sha256": canonical_sha256(payload),
+                "observation_contract": contract, "counts": counts,
+            }, indent=2, sort_keys=True, allow_nan=False))
+        else:
             print(f"Observation contract: {contract}")
             print(render_report_citations(report))
-        print(f"Integrity: {'valid' if not errors else 'INVALID'}")
-        if payload.get("bundle_type") == BUNDLE_TYPE:
-            print(f"Source registry eligibility: {'yes' if result.community_eligible else 'no'}")
-    except (AttributeError, IndexError, KeyError, TypeError):
+            print(render_execution_counts(counts))
+            print("Integrity: valid")
+            if kind == "bundle":
+                print(f"Source registry eligibility: {'yes' if result.community_eligible else 'no'}")
+            for warning in warnings:
+                print(f"  note: {warning}")
+    except (AttributeError, IndexError, KeyError, TypeError, OverflowError, RecursionError):
         print("[INVALID] malformed evidence structure", file=sys.stderr)
         return 2
     except (OSError, ValueError) as exc:
-        print(f"[INVALID] {exc}", file=sys.stderr)
+        print("[INVALID] execution evidence or expectation rejected; details withheld"
+              if args.execution_json else f"[INVALID] {exc}", file=sys.stderr)
         return 2
-    for error in errors:
-        print(f"  error: {error}")
-    for warning in warnings:
-        print(f"  note: {warning}")
-    return 0 if not errors else 2
+    if counts["case_errors"]:
+        if args.require_no_case_errors:
+            print("[pack verify] recorded case errors; no-error requirement not met", file=sys.stderr)
+            return 1
+        if not args.execution_json:
+            print("  note: integrity confirms replay, not error-free execution")
+    return 0
 
 
 def _agent_factory(args) -> Callable:

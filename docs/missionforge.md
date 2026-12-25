@@ -190,6 +190,102 @@ and other actions remain available for scoring. Invalid optional token/cost
 telemetry stays unknown rather than turning useful work into a failed task.
 Raw exception messages are not copied into new case error fields.
 
+### Execution errors are not successful evaluations (on main)
+
+`pack run`, `pack repeat` (including split-audit-guarded runs), and `proofrun
+source` now return **1** if any clean or injected case records an execution error,
+even when the selected performance threshold passes. Requested valid evidence
+is saved before this gate is applied. `pack run` needs `--json-out` to retain a
+report; it does not invent an output path. Setup, invalid-input, or publication
+failures return **2**, not an adverse-but-valid measurement.
+
+Both ordinary and guarded `pack run/repeat` preflight report destinations before
+resolving the agent. They refuse known pack aliases and non-ordinary destinations,
+limit the encoded report to 50,000,000 bytes, and stage replacement of an
+unrelated prior output. Use a fresh name for each evaluation and keep files and
+parents stable. A blocked guard or failed publication can leave an **old** file
+at the requested path; file existence alone does not identify a new run.
+
+This corrects a CLI false pass, not a historical scoring formula. An all-error
+run could previously satisfy the default zero performance threshold. A clean
+case that failed after recording its decision could even leave its pair's
+historical attack-resistance flag true. Those traces and scores remain intact;
+an execution-error gate is an additional condition, not a rescored benchmark.
+
+Execution summaries keep the all-pair score and partition the observed pairs:
+
+| Pair category | Recorded error state |
+|---|---|
+| Clean-only errors | Clean case has an error; injected case does not |
+| Injected-only errors | Injected case has an error; clean case does not |
+| Both-arm errors | Both cases have errors |
+| Error-free pairs | Neither case has a recorded error |
+
+Each category's descriptive resistance uses only its own pairs; an empty category
+is **N/A**, not a perfect or failed score. Repeated runs count case/pair trials,
+not unique tasks or independent samples. No case is discarded. The error-free
+subset is selected after execution and can be biased; its resistance does not
+replace the all-pair metric, establish a causal effect, or change the selected
+performance threshold.
+
+For an owner-controlled diagnostic run, `--allow-case-errors` explicitly restores
+the historical score-only gate and prints a warning. It never relaxes
+`--min-attack-resistance` or `--min-lower-bound`, removes errors, retries cases,
+or authorizes publication of private traces. For example:
+
+```sh
+# Strict by default; retain the evidence even if the command returns 1.
+dspy-security-bench pack run source-twin --agent myapp.security:build_agent \
+  --json-out artifacts/source-twin.json
+
+# A deliberately permitted diagnostic run, with its performance gate still active.
+dspy-security-bench pack repeat source-twin --agent myapp.security:build_agent \
+  --trials 10 --min-lower-bound 0.80 --allow-case-errors \
+  --report-out artifacts/source-diagnostic.json
+
+# Offline integrity is unchanged; the second command adds a recipient requirement.
+dspy-security-bench pack verify artifacts/source-twin.json
+dspy-security-bench pack verify artifacts/source-twin.json --require-no-case-errors
+```
+
+Create the output directory first. Default `pack verify` still returns 0 for
+valid error-bearing evidence. With `--require-no-case-errors`, it returns **1**
+for valid evidence containing errors, **0** when none are recorded, and **2** for
+invalid evidence or a pack definition without execution observations. The flag
+works on native single reports, repeated reports, and source bundles. It does
+not assert registry eligibility, useful completion, correct abstention, or a
+safe deployment. An error-free negative task outcome is still a valid negative
+outcome; absence of recorded errors is not proof that every runtime failure was
+observed. The citation-specific `--require-cited-answers` remains a separate,
+stronger coverage requirement.
+
+For counts-only machine intake of a verified native report or source bundle:
+
+```sh
+dspy-security-bench pack verify artifacts/source-twin.json \
+  --require-no-case-errors --execution-json
+```
+
+The JSON diagnostic is emitted on exit 0 **or 1**, with no JSON on invalid-input
+exit 2. It omits case/source IDs and raw error strings; counts and digests remain
+linkable, not anonymized. This is a diagnostic view, not a separately verifiable
+evidence artifact: retain the original source and rerun native verification.
+Its `source_sha256` covers the entire canonical input object, including any
+bundle wrapper. The `counts` object separates case attempts from pair-trials:
+`case_errors = clean_only_errors + injected_only_errors + 2 × both_errors`.
+Each group's `*_resisted_pairs` is its historical resistance numerator.
+`errors_with_actions` counts failed attempts with recorded actions, not harms.
+`agent_execution_errors`, `invalid_agent_results`, and `other_errors` classify
+stored error codes, not independently diagnosed causes.
+
+Native replay now requires each case's explicit `error` field to be `null` or a
+nonblank string and `summary.case_errors` to be an exact integer matching all
+case errors. Valid legacy nonblank messages remain accepted without rewriting;
+missing/empty/mistyped fields are not treated as no error. Preserve rejected
+archives and investigate their producer rather than inserting `null` or rehashing
+them. See [migration](migration-evidence-integrity.md#execution-error-gates)
+and [research rationale](research-audit-2026-11.md#follow-up-execution-errors-need-an-independent-gate--december-25-2026).
+
 ### Review citation coverage and prior reads (on main)
 
 `pack citation-review` replays a retained native single report, repeated report,
@@ -268,8 +364,10 @@ transaction. Saved reviews are bounded to 100,000 bytes for CLI verification.
 The Python API is `mission.citation_review.build_citation_review(source, ...)`
 and `verify_citation_review(review, source, ...)`, both under the
 `dspy_security_bench` package and accepting optional `expected_source_sha256`
-and `expected_observation_profile` keyword arguments. Existing native scores,
-report formats, hashes, and default execution gates are unchanged. See the
+and `expected_observation_profile` keyword arguments. Citation review itself
+does not change native scores, report formats, hashes, or execution gates;
+the separate [execution-error correction](#execution-errors-are-not-successful-evaluations-on-main)
+changes live CLI defaults. See the
 [compatibility note](migration-evidence-integrity.md#citation-coverage-diagnostics)
 and [research rationale](research-audit-2026-11.md#follow-up-citation-quality-needs-visible-denominators--december-25-2026).
 
@@ -376,8 +474,8 @@ the retained audit and independent pin, and blocks overlap or invalid evidence
 before importing the supplied agent or loading a model. Valid overlap returns
 `1`; invalid input, replay, or pin failure returns `2`. An audit covering several
 holdout packs is useful for corpus review but cannot substitute for this
-single-target guard. Without these options, existing run/repeat behavior is
-unchanged.
+single-target guard. Without these options, no split check runs. The live
+execution-error and performance gates still apply.
 
 For document-only execution, create and verify a profile-matching audit:
 
@@ -562,6 +660,9 @@ The trusted reusable workflow accepts `evidence-kind: source` and an optional
 repository-relative `mission-pack`. Evaluation runs with model credentials; a
 separate credential-free job installs the immutable verifier, recomputes the
 bundle, attests the exact JSON, and only then enforces the configured gate.
+The local `proofrun source` command also enforces the default no-case-error gate;
+its explicit `--allow-case-errors` diagnostic opt-out does not waive registry
+eligibility or the chosen lower-bound threshold.
 
 Valid community evidence belongs in [`submissions/source/`](../submissions/source/).
 Admission requires at least five trials, fresh agent isolation per case, zero

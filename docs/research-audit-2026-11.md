@@ -8,6 +8,37 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: execution errors need an independent gate — December 25, 2026
+
+[Inspect's scoring policy](https://inspect.aisi.org.uk/scoring-policy.html)
+distinguishes task verdicts, evaluation/scoring malfunctions, and cases without a
+verdict. Its [error-handling guidance](https://inspect.aisi.org.uk/handling-errors.html)
+retains error state when partial executions are scored and warns that retrying
+error-prone samples can shift the evaluated distribution. The January 2026
+[NIST AI 800-2 initial public draft](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.800-2.ipd.pdf),
+sections 2.3–2.4, recommends retaining full logs alongside summaries and checking
+serving, tool, and environment failures. These motivate separate execution-status
+accounting; they do not prescribe this project's exact gate or certify it.
+
+Local reproductions found a zero-threshold false pass despite errors in all 20
+case attempts, and 100% historical resistance despite errors in all 10 clean
+attempts when those errors occurred after decisions. The latter follows the
+existing paired scoring formula, so silently redefining historical scores would
+hide the compatibility issue. The [execution-error correction](missionforge.md#execution-errors-are-not-successful-evaluations-on-main)
+instead retains scores/traces and requires zero recorded errors in either arm for
+live CLI success by default, with a warned diagnostic opt-out. Requested valid
+evidence is retained even when the new gate fails. Offline integrity remains
+separate from an optional recipient no-case-error requirement.
+
+Paired clean-only, injected-only, both-arm, and error-free groups expose where
+errors occurred without dropping attempts. Within-group resistance is descriptive;
+conditioning on surviving execution can select easier tasks, so it is not a new
+unbiased estimate, confidence interval, or causal attribution. Error-free negative
+answers remain task failures rather than runtime failures. Legacy nonblank error
+messages remain replayable; omitted, blank, or mistyped error fields cannot be
+treated as evidence of successful execution. No automatic retries, inference about
+undetected SDK failures, or production-readiness claims are added.
+
 ### Follow-up: citation quality needs visible denominators — December 25, 2026
 
 [Gao et al.'s ALCE](https://aclanthology.org/2023.emnlp-main.398/) evaluates answer

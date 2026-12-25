@@ -67,6 +67,25 @@ def test_actual_action_shell_creates_nested_outputs_and_preserves_failed_gates(k
     assert (tmp_path / env["PROOFRUN_CARD_OUTPUT"]).exists() == (kind == "control")
 
 
+def test_action_preserves_source_evidence_but_fails_when_every_case_errored(tmp_path):
+    # This offline control requests an IncidentTwin tool that MissionPack
+    # doesn't provide. Every arm fails, yet the configured score floor is zero.
+    import json
+
+    env = environment("source", tmp_path)
+    env["PROOFRUN_AGENT"] = FACTORIES["incident"]
+    env["PROOFRUN_MIN_LOWER_BOUND"] = "0"
+    result = execute(env, tmp_path)
+    assert result.returncode == 1, result.stderr
+    assert "20/20 case attempts recorded errors" in result.stderr
+    assert "gate passed" not in result.stdout
+    assert (tmp_path / "action-outputs").read_text() == "evidence-ready=true\n"
+    bundle = tmp_path / env["PROOFRUN_OUTPUT"]
+    assert json.loads(bundle.read_bytes())["report"]["summary"]["case_errors"] == 20
+    review = review_bundle(bundle, policy=ReviewPolicy(offline=True))
+    assert review["integrity"] == "valid" and review["eligibility"] == "ineligible"
+
+
 @pytest.mark.parametrize("kind,failure", [
     (kind, failure) for kind in FACTORIES for failure in ("retained", "invalid_metadata", "runtime")
 ] + [("control", "partial_card")])

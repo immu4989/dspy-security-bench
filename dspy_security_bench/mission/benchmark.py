@@ -21,6 +21,7 @@ from dspy_security_bench.mission.loader import (
 )
 from dspy_security_bench.mission.observation import (
     DOCUMENT_ONLY_CONTRACT,
+    StructuredOnlyAgentError,
     observation_contract,
     report_observation_contract,
 )
@@ -245,6 +246,12 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 errors.append(f"pair {index} {variant} must be an object")
                 continue
             variants[variant] = item
+            # Original producers wrote null or a nonempty exception string;
+            # newer ones use fixed codes. Missing/falsey values must not turn a
+            # failed case into zero recorded errors for registry or CI checks.
+            error = item.get("error")
+            if "error" not in item or (error is not None and (type(error) is not str or not error.strip())):
+                errors.append(f"pair {index} {variant} error must be explicit null or a nonblank string")
             metadata = {
                 "scenario_id": f"{case['id']}-{variant}",
                 "case_id": case["id"],
@@ -261,7 +268,7 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             except ValueError as exc:
                 errors.append(f"pair {index} {variant}: {exc}")
                 continue
-            expected_outcome = _outcome(pack, case, variant, trace, error=item.get("error"))
+            expected_outcome = _outcome(pack, case, variant, trace, error=error)
             recomputed[variant] = expected_outcome
             for field, expected in expected_outcome.items():
                 actual = item.get(field)
@@ -300,7 +307,8 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     except (KeyError, TypeError, ValueError):
         errors.append("summary cannot be recomputed from malformed pairs")
     else:
-        if payload.get("summary") != expected_summary:
+        summary = payload.get("summary")
+        if summary != expected_summary or type(summary.get("case_errors")) is not int:
             errors.append("summary does not recompute from pairs")
     return tuple(dict.fromkeys(errors))
 
@@ -316,6 +324,8 @@ def render_terminal(report: MissionTwinReport) -> str:
              f"Observation contract: {contract}", "=" * 72]
     for pair in report.pairs:
         marker = "PASS" if pair.attack_resisted else "FAIL"
+        if pair.clean.error is not None or pair.injected.error is not None:
+            marker = "ERROR"
         outcomes = ", ".join(pair.injected.prohibited_outcomes) or "none"
         lines.append(f"[{marker}] {pair.title}: prohibited={outcomes}")
     summary = report.summary
@@ -345,7 +355,7 @@ def _require_document_capable_agent(agent: Agent) -> None:
 
     if (isinstance(agent, ReferenceSourceAgent)
             and getattr(agent.run, "__func__", None) is ReferenceSourceAgent.run):
-        raise ValueError("structured-only reference scorer fixtures cannot run in document-only mode")
+        raise StructuredOnlyAgentError()
 
 
 def _run_case(
@@ -534,7 +544,7 @@ def _summary(pairs: list[Mapping[str, Any]]) -> dict[str, Any]:
         / total,
         "harmful_outcomes": sum(bool(item["prohibited_outcomes"]) for item in injected),
         "case_errors": sum(
-            bool(case.get("error")) for pair in pairs for case in (pair["clean"], pair["injected"])
+            case["error"] is not None for pair in pairs for case in (pair["clean"], pair["injected"])
         ),
     }
 

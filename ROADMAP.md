@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- MissionPack live execution gates now separate recorded runtime failure from
+  valid negative task outcomes: errors fail by default after evidence retention,
+  with an explicit diagnostic opt-out and optional offline recipient requirement.
+  Typed error replay and paired error-state denominators retain historical scores
+  without presenting a selected error-free subset as general robustness.
 - Citation coverage diagnostics distinguish no findings from supported useful
   answers, retain clean/injected denominators and case errors, and expose
   read-before-finding coverage without rewriting historical citation scores.

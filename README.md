@@ -954,6 +954,13 @@ abstention, with deliberate failing controls. Reports bind the observation mode;
 the scorer still checks author-curated annotations, not independent language
 entailment. These scripted controls are not model performance measurements.
 
+On main, [execution-error gates](docs/missionforge.md#execution-errors-are-not-successful-evaluations-on-main)
+prevent failed clean or injected attempts from silently passing a live run's
+performance gate. Valid requested evidence is retained before exit 1; an explicit
+diagnostic opt-out keeps score thresholds active. Offline verification can also
+require no case errors. Paired error categories remain visible alongside unchanged
+historical scores; error-free execution is not task success or deployment approval.
+
 On main, [citation coverage review](docs/missionforge.md#review-citation-coverage-and-prior-reads-on-main)
 distinguishes "no unsupported citations" from useful cited answers: it shows
 finding/link counts, required-claim coverage, prior reads, errors, and separate

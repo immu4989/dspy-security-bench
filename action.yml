@@ -186,7 +186,7 @@ runs:
         if [[ -z "$agent_source" ]]; then
           agent_source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
         fi
-        # Preserve a completed experiment even when its statistical gate exits 1.
+        # Preserve valid evidence when an execution or statistical gate exits 1.
         # Preflight/runtime errors (exit 2) must never authorize stale artifacts.
         set +e
         if [[ "$PROOFRUN_EVIDENCE_KIND" == "impact" ]]; then

@@ -368,6 +368,6 @@ jobs:
             exit 1
           fi
           if [[ "$PROOFRUN_OUTCOME" != "success" ]]; then
-            echo "Evidence was preserved, but the configured statistical gate failed" >&2
+            echo "Evidence was preserved, but an execution or statistical gate failed" >&2
             exit 1
           fi

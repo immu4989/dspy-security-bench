@@ -149,6 +149,16 @@ and content hashes in the credential-free verification job. Use the built-in
 alias `source-twin` to avoid a custom file. See [MissionForge and
 SourceTwin](missionforge.md).
 
+On main after v0.19.0, the local `proofrun source` command additionally requires
+zero recorded case errors in both clean and injected trials. It writes valid
+requested evidence before returning 1 for a case-error or lower-bound gate
+failure. `--allow-case-errors` is an explicit warned diagnostic opt-out; the
+selected lower-bound gate still applies, and registry eligibility is not waived.
+The v0.19.0-pinned workflow example above retains that release's behavior; use a
+reviewed source revision to obtain the new check. These changes are source-mode
+specific, not a new execution policy for the other ProofRun families. See the
+[execution-error contract and recipient verification](missionforge.md#execution-errors-are-not-successful-evaluations-on-main).
+
 ### Delegated-authorization mode
 
 Use `evidence-kind: authority` when the callable returns a fresh
@@ -181,10 +191,12 @@ traversal, glob patterns, and colliding bundle/card paths are rejected before
 evaluation. The standalone CLI still requires pre-existing parent directories.
 
 Only an experiment completing with exit 0 (gate passed) or 1 (gate failed) enables
-artifact inspection, upload, and optional attestation. Exit 2 preflight/runtime
-errors do not authorize publishing a retained file from an earlier invocation.
-Failed statistical gates still preserve their new evidence before the action
-fails. Non-control runs never upload a leftover control card. These checks are
+artifact inspection, upload, and optional attestation. Exit 2 preflight/setup or
+publication failures do not authorize publishing a retained file from an earlier
+invocation. Failed gates still preserve their new evidence before the action
+fails. On main, source-mode gate failures include recorded case errors, not only
+the statistical threshold; those are valid retained observations, not malformed
+evidence. Non-control runs never upload a leftover control card. These checks are
 not a sandbox against evaluated code running in the same job; use the isolated
 reusable workflow for the stronger execution/attestation separation.
 
