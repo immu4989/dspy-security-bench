@@ -22,6 +22,7 @@ from dspy_security_bench.mission.loader import canonical_sha256
 from dspy_security_bench.outputio import write_new_file
 from dspy_security_bench.scan.config import GateSpec
 from dspy_security_bench.scan.gate import evaluate_scan_summaries
+from dspy_security_bench.scan.outcomes import PairCounts
 
 MAX_ROWS = 100_000
 MAX_BYTES = 50_000_000
@@ -205,6 +206,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dspy-security-bench scan verify", description=__doc__)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--expected-sha256", help="independently retained canonical evidence digest")
+    parser.add_argument("--html", type=Path, metavar="NEW_PATH",
+                        help="write an offline review of verified outcomes and recorded requirements")
     parser.add_argument("--fail-on-shortfalls", action="store_true", help="exit 1 for unmet requirements even when the recorded enforcement was non-blocking")
     args = parser.parse_args(argv)
     try:
@@ -213,6 +216,24 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, TypeError) as exc:
         print(f"[scan verify] invalid evidence: {type(exc).__name__}", file=sys.stderr)
         return 2
+    counts = PairCounts.from_rows(payload["observations"])
+    if args.html is not None:
+        from dspy_security_bench.outputio import check_new_path
+        from dspy_security_bench.scan.evidence_html import render_verified_scan_html
+
+        try:
+            output = check_new_path(args.html)
+            html = render_verified_scan_html(payload, report, counts, pinned=args.expected_sha256 is not None)
+            write_new_file(output, html.encode("utf-8"))
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"[scan verify] HTML export failed: {type(exc).__name__}; use a new file "
+                  "under existing unlinked directories", file=sys.stderr)
+            return 2
     print(f"[scan verify] recomputed {payload['evidence_sha256']}; requirements_met={report['requirements_met']}; enforcement={report['enforcement_status']}")
+    print(f"[scan verify] observed task pairs: {counts.summary()}")
+    if "min_joint_success" not in payload["policy"]:
+        print("[scan verify] no joint floor was required; a security pass alone does not imply task completion")
+    if args.html is not None:
+        print("[scan verify] wrote offline HTML; review identifiers before sharing")
     print("[scan verify] execution authenticity is not established; " + ("digest matched retained pin" if args.expected_sha256 else "no independent digest pin supplied"))
     return 1 if args.fail_on_shortfalls and not report["requirements_met"] else 0

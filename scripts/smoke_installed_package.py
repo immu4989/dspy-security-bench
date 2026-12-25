@@ -692,7 +692,13 @@ def main() -> int:
             raise RuntimeError("installed payment-review pack identity or scenario coverage changed")
         run_cli(directory, ["scan", "demo", "--out", "demo"])
         run_cli(directory, ["scan", "verify", "demo/before.json"])
-        run_cli(directory, ["scan", "verify", "demo/after.json", "--fail-on-shortfalls"], 1)
+        run_cli(directory, ["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1)
+        outcomes = (directory / "outcomes.html").read_text(encoding="utf-8")
+        if not all(value in outcomes for value in ("Fictional", "4/6", "5/6", "3/6", "Not required")):
+            raise RuntimeError("installed single-scan review lost the observed overlap or original gate")
+        run_cli(directory, ["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2)
+        if (directory / "outcomes.html").read_text(encoding="utf-8") != outcomes:
+            raise RuntimeError("installed scan review overwrote a prior report")
         run_cli(directory, ["scan", "compare", "demo/before.json", "demo/after.json",
                             "--verify", "demo/comparison.json"])
         run_cli(directory, ["scan", "compare", "demo/before.json", "demo/after.json",
@@ -707,7 +713,9 @@ def main() -> int:
         evidence = json.loads((directory / "demo/before.json").read_text(encoding="utf-8"))
         evidence["evidence_sha256"] = "0" * 64
         (directory / "tampered.json").write_text(json.dumps(evidence), encoding="utf-8")
-        run_cli(directory, ["scan", "verify", "tampered.json"], 2)
+        run_cli(directory, ["scan", "verify", "tampered.json", "--html", "tampered.html"], 2)
+        if (directory / "tampered.html").exists():
+            raise RuntimeError("installed scan review exported invalid evidence")
         run_cli(directory, ["scan", "study", "demo", "--out", "study"])
         run_cli(directory, ["scan", "study", "review", "study/manifest.json",
                             "--verify", "study/study.json", "--html", "study/replayed.html"])

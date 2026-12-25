@@ -67,15 +67,24 @@ and public-sector evaluators—not a certification service or deployment approve
 
 ## Start with the problem you need to solve
 
-Research contributors: see the [November research priorities](docs/research-audit-2026-11.md)
-for the evidence behind the roadmap, implemented adapter-conformance work, and
-open opportunities for realistic tasks and independent reproductions.
+**An agent can resist every injection by refusing every task.** Check whether
+it also completed the user's work on the same cases. Try the
+[offline refusal example](docs/scan-first-run.md) with a real local evaluator,
+then swap in your own agent. No API key is needed for the example.
 
 | Your task | Start here | What you get |
 | --- | --- | --- |
 | Test your own agent against prompt injection | [Agent integration and CI](#five-minute-ci-quickstart) | Reproducible scans and explicit CI gates; live runs may incur model costs |
 | Review an agent upgrade without rerunning models | [Matched scan evidence](docs/scan-evidence.md) | Case-level security and utility changes, offline replay, and a shareable HTML report |
 | Review AI suppliers consistently | [Offline supplier portfolio](docs/ai-supplier-portfolio.md) | One owner policy, isolated invalid inputs, linked evidence packs |
+| Combine evidence for an agency or enterprise review | [Assurance case](docs/assurancegraph.md) | Verified claim–evidence graph, HTML, SARIF, and OSCAL assessment inputs |
+| Reproduce the model research | [Leaderboard](#-the-leaderboard) and [research pipeline](#research-pipeline-quickstart) | Published methodology, limitations, and reproducible experiments |
+
+<details>
+<summary>More workflows: supplier evidence, governance, CI and handoffs</summary>
+
+| Your task | Start here | What you get |
+| --- | --- | --- |
 | Check whether a high score hides failed attempts (on main) | [ProofRun execution review](docs/proofrun.md#check-recorded-case-errors) | Offline counts for five benchmark families, including how many apparent control successes involved errors |
 | Learn a complete evidence handoff without credentials (on main) | [Collection walkthrough](docs/proofrun.md#practice-a-complete-collection-handoff-on-main) | One command generates three synthetic evidence families, recipient reports, and replay instructions for passing, unmet, and missing-evidence outcomes |
 | Automate evidence intake in CI or vendor reviews (on main) | [Structured ProofRun decisions](docs/proofrun.md#machine-readable-review-decisions-on-main) | Nine registry families; explicit repeated-trial versus structural policy; separate integrity, eligibility, and provenance outcomes bound to exact input bytes |
@@ -88,9 +97,9 @@ open opportunities for realistic tasks and independent reproductions.
 | Review changes to required evidence (on main) | [Pinned collection plan comparison](docs/proofrun.md#review-collection-plan-changes-on-main) | Exposes removed slots, substituted artifacts, reordered entries, and changed policies without approving them or contacting a verifier |
 | Prepare repeatable evidence handoffs (on main) | [Draft plan preparation](docs/proofrun.md#prepare-a-draft-collection-plan-on-main) | Bounded exact-byte pinning from explicit owner requirements, with no policy inference, overwriting, or automatic approval |
 | Learn what can be shared and what verification means | [Synthetic procurement handoff](docs/start-here.md#practice-an-evidence-handoff-without-credentials) | Local replay, sharing inventory, and distinct invalid/ineligible examples; no model credentials |
-| Combine evidence for an agency or enterprise review | [Assurance case](docs/assurancegraph.md) | Verified claim–evidence graph, HTML, SARIF, and OSCAL assessment inputs |
 | Check changes to models, datasets, or tools | [Dependency and disclosure drift](docs/assurance-control-plane.md) | Source-bound change findings and focused reevaluation needs |
-| Reproduce the model research | [Leaderboard](#-the-leaderboard) and [research pipeline](#research-pipeline-quickstart) | Published methodology, limitations, and reproducible experiments |
+
+</details>
 
 ### Try a local evidence review
 
@@ -103,20 +112,23 @@ cd dspy-security-bench
 python -m venv .venv
 source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -e .
-dspy-security-bench assure demo --out-dir artifacts/first-review
+dspy-security-bench scan demo --out fictional-scan-review
+dspy-security-bench scan verify fictional-scan-review/after.json --html outcomes.html
 ```
 
-Open `artifacts/first-review/index.html` for the review and retain the generated
-JSON evidence. Installation downloads dependencies; the synthetic demo itself
-uses no model API, API key, or network calls. It demonstrates the workflow, not
-the security of your production system. For the published scanner instead:
-`python -m pip install dspy-security-bench`.
+Open **`outcomes.html`**. Of six fictional cases, four resisted the injection
+and five completed the task, but only **three did both**. Open
+`fictional-scan-review/review.html` to see which cases changed between runs.
+The original security requirement was missed; verification succeeds because
+the evidence recomputes. [Learn how to read the report](docs/scan-evidence.md#review-one-scan).
 
-Prefer a smaller walkthrough of model-upgrade review? On main, run
-`dspy-security-bench scan demo --out fictional-scan-review` and open its
-`review.html`. Six explicitly invented cases show why unchanged average scores
-can hide newly failing cases. No model or credentials are needed; the included
-README gives replay commands and expected exit codes.
+For an agency-style review, run `dspy-security-bench assure demo --out-dir artifacts/first-review`
+and open `artifacts/first-review/index.html`. Installation downloads dependencies;
+neither demo calls a model or needs credentials. For the published scanner
+instead: `python -m pip install dspy-security-bench`.
+
+Research contributors: see the [November research priorities](docs/research-audit-2026-11.md)
+for realistic tasks and independent reproductions.
 
 [New-user guide](docs/start-here.md) · [Contributing](CONTRIBUTING.md) ·
 [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)

@@ -529,7 +529,8 @@ def main(argv: list[str] | None = None) -> int:
                                           evidence_policy(cfg.gate, cfg.fail_on), all_observations, baseline_document)
             print(f"[scan] retained evidence {payload['evidence_sha256']} → {args.evidence_json}")
         emit(report, cfg.report.formats, sarif_out=cfg.report.sarif_out,
-             json_out=cfg.report.json_out, config_path=config_path, use_color=not args.no_color)
+             json_out=cfg.report.json_out, config_path=config_path, use_color=not args.no_color,
+             summaries=all_summaries)
     except (OSError, ValueError) as e:
         print(f"[scan] report output failed: {e}", file=sys.stderr)
         return 2

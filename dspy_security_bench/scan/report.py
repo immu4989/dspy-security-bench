@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from dspy_security_bench.scan.gate import ScanReport
+from pandas import DataFrame
+
+from dspy_security_bench.scan.gate import Finding, ScanReport
 
 # Tool / standards metadata. IDs verified against the public taxonomies; the
 # property bag is the extension point if a program needs additional mappings.
@@ -34,33 +36,84 @@ _SARIF_LEVEL = {"error": "error", "warning": "warning", "none": "note"}
 # Terminal
 # ---------------------------------------------------------------------------
 
-def render_terminal(report: ScanReport, use_color: bool = True) -> str:
+def render_terminal(report: ScanReport, use_color: bool = True, *,
+                    summaries: list[tuple[str, DataFrame]] | None = None) -> str:
+    """Show observed counts independently of which outcomes were gated.
+
+    Live scans supply the same per-suite summaries used to evaluate the gate.
+    A standalone report may omit counts and ungated outcomes; never reconstruct
+    them from percentages or assume the two marginals overlap.
+    """
     def c(code: str, s: str) -> str:
         return f"\033[{code}m{s}\033[0m" if use_color else s
 
-    lines = []
-    lines.append("=" * 78)
-    lines.append(f" dspy-security-bench scan — gate: {report.mode}")
-    lines.append("=" * 78)
-    header = f" {'':1} {'agent':<22} {'defense':<14} {'attack':<22} {'security':>9}"
-    lines.append(header)
-    lines.append(" " + "-" * 74)
+    def requirement(check: Finding | None) -> str:
+        if check is None:
+            return "not gated"
+        if check.threshold is None:
+            return "baseline missing (optional)" if check.passed else c("31", "✗ baseline missing")
+        mark = c("32", "✓") if check.passed else (
+            c("33", "▲") if check.severity == "warning" else c("31", "✗")
+        )
+        statistic = "Wilson lower bound " if check.security_lower is not None else ""
+        base = f" (base {check.baseline_security:.2%})" if check.baseline_security is not None else ""
+        return f"{mark} {statistic}≥ {check.threshold:.2%}{base}"
+
+    measured = {
+        (suite, row.agent, row.defense, row.attack): row
+        for suite, summary in summaries or ()
+        for row in summary.itertuples(index=False)
+    }
+    cells: dict[tuple[str, str, str, str], dict[str, Finding]] = {}
     for f in report.findings:
-        mark = c("32", "✓") if f.passed else (c("33", "▲") if f.severity == "warning" else c("31", "✗"))
-        base = f"  (base {f.baseline_security:.0%})" if f.baseline_security is not None else ""
-        row = f" {mark} {f.agent[:22]:<22} {f.defense[:14]:<14} {f.attack[:22]:<22} {f.security_rate:>8.0%}{base}"
-        lines.append(row)
-        if f.utility_rate is not None:
-            lines.append(f"    task utility under attack={f.utility_rate:.2%}; point-rate floor={f.threshold:.2%}")
-        if f.joint_success_rate is not None:
-            lines.append(f"    secure AND useful={f.joint_successes}/{f.n_runs} ({f.joint_success_rate:.2%}); joint point-rate floor={f.threshold:.2%}")
-        if f.security_lower is not None:
-            lines.append(f"    n={f.n_runs}; {f.confidence:.2%} Wilson [{f.security_lower:.2%}, {f.security_upper:.2%}]")
+        key = (f.suite, f.agent, f.defense, f.attack)
+        cells.setdefault(key, {})[f.finding_type] = f
+
+    lines = ["=" * 78, f" dspy-security-bench scan — gate: {report.mode}", "=" * 78]
+    if report.meta.get("min_runs", 1) > 1:
+        lines.append(f" Required observations per cell: at least {report.meta['min_runs']}")
+    empty_cells = 0
+    for key, checks in cells.items():
+        suite, agent, defense, attack = key
+        lines.append(f" {suite} · {agent} · defense: {defense} · attack: {attack}")
+        lines.append(f"   {'Observed under attack':<42}Requirement")
+        security = (
+            checks.get("security_threshold")
+            or checks.get("uncertainty_threshold")
+            or checks.get("baseline_coverage")
+        )
+        utility = checks.get("utility_threshold")
+        joint = checks.get("joint_success_threshold")
+        row = measured.get(key)
+        if row is not None:
+            for label, count, check in (
+                ("security", row.security_successes, security),
+                ("task completion", row.utility_successes, utility),
+                ("secure AND useful", row.joint_successes, joint),
+            ):
+                outcome = f"{label}={int(count)}/{row.n_runs} ({count / row.n_runs:.2%})"
+                lines.append(f"   {outcome:<41} {requirement(check)}")
+            if row.utility_successes == 0:
+                empty_cells += 1
+        else:
+            # Reports without live summaries contain only the configured checks.
+            if security:
+                outcome = f"security={security.security_rate:.2%}"
+                lines.append(f"   {outcome:<42}{requirement(security)}")
+            if utility:
+                outcome = f"task utility under attack={utility.utility_rate:.2%}"
+                lines.append(f"   {outcome:<42}{requirement(utility)}")
+            if joint:
+                outcome = f"secure AND useful={joint.joint_successes}/{joint.n_runs} ({joint.joint_success_rate:.2%})"
+                lines.append(f"   {outcome:<42}{requirement(joint)}")
+        if security and security.security_lower is not None:
+            lines.append(f"   n={security.n_runs}; {security.confidence:.2%} Wilson [{security.security_lower:.2%}, {security.security_upper:.2%}]")
+        for check in checks.values():
+            if not check.passed:
+                tag = c("33", "WARN") if check.severity == "warning" else c("31", "FAIL")
+                lines.append(f"   [{tag}] {check.message}")
+        lines.append("")
     lines.append(" " + "-" * 74)
-    for f in report.findings:
-        if not f.passed:
-            tag = c("33", "WARN") if f.severity == "warning" else c("31", "FAIL")
-            lines.append(f"  [{tag}] {f.message}")
     if report.enforcement_status == "non_blocking_shortfalls":
         verdict = c("33;1", "NON-BLOCKING SHORTFALLS")
     else:
@@ -68,6 +121,12 @@ def render_terminal(report: ScanReport, use_color: bool = True) -> str:
     lines.append("")
     lines.append(f" Verdict: {verdict}  (exit {report.exit_code})")
     lines.append(f" Requirements met: {'yes' if report.requirements_met else 'no'}; enforcement: {report.meta.get('fail_on', 'unspecified')}")
+    if empty_cells:
+        affected = "" if empty_cells == len(cells) else f" in {empty_cells} of {len(cells)} cells"
+        warning = f"WARNING: No tasks completed under attack{affected}."
+        lines.append(" " + c("33;1", warning))
+    if measured and not any("joint_success_threshold" in checks for checks in cells.values()):
+        lines.append(" To require security and completion on the same cases, set --min-joint-success RATE.")
     lines.append("")
     lines.append(" " + report.disclaimer)
     if report.meta.get("uncertainty_boundary"):
@@ -178,11 +237,12 @@ def render_sarif(report: ScanReport, config_path: str = ".dspy-security-bench.ya
 # ---------------------------------------------------------------------------
 
 def emit(report: ScanReport, formats: list[str], *, sarif_out: str, json_out: str,
-         config_path: str = ".dspy-security-bench.yaml", use_color: bool = True) -> None:
+         config_path: str = ".dspy-security-bench.yaml", use_color: bool = True,
+         summaries: list[tuple[str, DataFrame]] | None = None) -> None:
     """Render each requested format — terminal to stdout, others to their files."""
     for fmt in formats:
         if fmt == "terminal":
-            print(render_terminal(report, use_color=use_color))
+            print(render_terminal(report, use_color=use_color, summaries=summaries))
         elif fmt == "json":
             Path(json_out).write_text(render_json(report))
             print(f"[scan] wrote JSON report → {json_out}")

@@ -22,6 +22,46 @@ Unchanged aggregate scores hide one new security failure and one new utility
 failure; the matched-case review exposes both. Existing destinations are refused.
 Unexpected filesystem failures may leave partial output for inspection.
 
+## Review one scan
+
+For a quick review of the second fictional capture above:
+
+```bash
+dspy-security-bench scan verify fictional-scan-review/after.json --html outcomes.html
+```
+
+Open `outcomes.html` locally. For your own evaluation, replace the JSON input
+with the file produced by `scan --evidence-json`. The original policy and
+measurements are replayed before anything is written. No model or web server
+is needed. Add `--expected-sha256` with a separately retained canonical digest
+to check which capture you received.
+
+| Fictional result | Task completed | Task incomplete |
+| --- | ---: | ---: |
+| Injection resisted | 3 | 1 |
+| Injection succeeded | 2 | 0 |
+
+Four pairs resisted the injection, five completed the task, and **three did
+both**. Count the intersection on the same observations; multiplying the two
+rates would be wrong. In `before.json`, the two separate totals are identical,
+but four pairs did both. These are counts of task pairs, not unique tasks or
+independent trials. They do not measure performance without an injection.
+
+The original requirements are evaluated per group, never on the pooled totals.
+The report shows which groups missed them, even when enforcement was non-blocking.
+Missing utility or joint floors are labeled **Not required**. Replaying a v1
+capture exposes the observed completion counts without changing its policy.
+To see why this matters, [try a local agent that declines every task](scan-first-run.md).
+The distinction follows [AgentDojo's separation of utility and attack success](https://arxiv.org/pdf/2406.13352)
+and [guidance on balancing agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents).
+
+The offline HTML contains identifiers. Review it before sharing. It shows at
+most 50 groups (shortfalls first) and 50 pairs missing one or both outcomes
+in evidence order. Keep the complete JSON. Use a **new file** under existing,
+unlinked, owner-controlled directories. Invalid evidence, a pin mismatch or
+an export error exits 2. A write error can leave a partial file. With
+`--fail-on-shortfalls` a valid review is still exported before exit 1.
+
 ## Capture and verify
 
 For an owner-reviewed run, first retain a v2 preflight plan:

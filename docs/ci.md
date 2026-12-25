@@ -139,6 +139,12 @@ distinction between valid recomputation and satisfied requirements.
 
 ### Keep task utility separate (on main)
 
+The terminal shows resistance, completion under attack and same-pair success
+even when only security is required. A zero-completion warning is descriptive;
+it does not add a new gate. Use the [offline refusal example](scan-first-run.md)
+to reproduce this distinction or [review a saved scan](scan-evidence.md#review-one-scan)
+without calling a model.
+
 A system that refuses useful work can resist injections without being useful.
 Add an owner-selected utility floor alongside either security gate mode:
 

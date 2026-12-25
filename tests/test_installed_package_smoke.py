@@ -92,7 +92,10 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 363
+    assert len(calls) == 364
+    assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1) in calls
+    assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2) in calls
+    assert (["scan", "verify", "tampered.json", "--html", "tampered.html"], 2) in calls
     assert any("failed-snapshot.json" in args and code == 0 for args, code in calls)
     assert (["impact", "control-card", "control-bundle.json", "--out", "control-bundle.json"], 2) in calls
     assert any("broken-control.svg" in args and code == 1 for args, code in calls)

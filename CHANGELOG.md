@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **See what the agent completed:** live scans now show security, task
+  completion and same-case joint counts even with only a security gate.
+  [Review a single capture](docs/scan-evidence.md#review-one-scan) with
+  `scan verify EVIDENCE --html NEW_PATH` or try the [offline refusal example](docs/scan-first-run.md).
+  Existing policies, exit codes and v1–v3 evidence stay unchanged.
 - **Monitoring correction:** repeated ControlTwin snapshots now retain case
   error counts for each condition and arm, both overall and per scenario.
   Previously 0 and 40 failed attempts could look identical. Historical v1
