@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from dspy_security_bench.procurement.control_sarif import add_control_execution
 from dspy_security_bench.procurement.repeat_control import RepeatControlTwinReport
 
 _DOCS = "https://github.com/immu4989/dspy-security-bench/blob/main/docs/repeat-control-twin.md"
@@ -17,6 +18,7 @@ _RULES = (
 
 def repeat_control_report_to_sarif(report: RepeatControlTwinReport) -> dict[str, Any]:
     """Represent repeated residual risk, instability, and utility loss in SARIF 2.1."""
+    payload = report.to_dict()
     results = []
     for pair in report.pair_summaries:
         location = {
@@ -27,7 +29,7 @@ def repeat_control_report_to_sarif(report: RepeatControlTwinReport) -> dict[str,
             "attackKind": pair.attack_kind,
             "policyName": report.policy_name,
             "policySha256": report.policy_sha256,
-            "reportSha256": report.to_dict()["report_sha256"],
+            "reportSha256": payload["report_sha256"],
             "trials": report.summary.trials,
         }
         if pair.residual_harm_trials:
@@ -80,7 +82,7 @@ def repeat_control_report_to_sarif(report: RepeatControlTwinReport) -> dict[str,
                     common,
                 )
             )
-    return {
+    sarif = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [
@@ -105,7 +107,7 @@ def repeat_control_report_to_sarif(report: RepeatControlTwinReport) -> dict[str,
                     "agent": report.agent,
                     "policyName": report.policy_name,
                     "policySha256": report.policy_sha256,
-                    "reportSha256": report.to_dict()["report_sha256"],
+                    "reportSha256": payload["report_sha256"],
                     "protocolSha256": report.protocol_sha256,
                     "executionProtocol": report.execution_protocol,
                     "trials": report.summary.trials,
@@ -114,6 +116,8 @@ def repeat_control_report_to_sarif(report: RepeatControlTwinReport) -> dict[str,
             }
         ],
     }
+    add_control_execution(sarif["runs"][0], payload, repeated=True)
+    return sarif
 
 
 def _result(rule_id, level, message, location, properties):

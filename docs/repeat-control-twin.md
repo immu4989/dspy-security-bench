@@ -94,8 +94,12 @@ These gates answer separate questions:
   across trials.
 
 Exit code `0` passes all configured gates, `1` reports an evidence-based gate
-failure, and `2` indicates invalid input or a runtime failure. The JSON and SARIF
-artifacts are written before a gate failure so CI retains the diagnostic record.
+failure, and `2` indicates invalid input or a setup/publication failure. The JSON
+and SARIF artifacts are written before a gate failure so CI retains the
+diagnostic record. On main after v0.19.0, any recorded execution error in
+either condition fails by default, independently of score thresholds. Review
+[the counts](proofrun.md#check-recorded-case-errors) before interpreting
+changes in harm: a failed attempt can also leave no recorded harmful action.
 
 ## Paired evidence model
 
@@ -145,7 +149,13 @@ dspy-security-bench impact control-repeat-verify artifacts/repeat-control.json
 ```
 
 SARIF emits separate rules for residual harm, variable policy effect, clean
-utility regression, and mission-recovery gaps. The packaged JSON Schema is
+utility regression, and mission-recovery gaps. On main, `RCONTROL005` groups
+execution errors by pair, condition and clean/injected variant across trials.
+Use the finding's `caseErrors` and `caseAttempts` for that group. Run properties
+give totals, baseline and controlled counts, `errorFreePairTrials`, and
+`harmContainedPairsWithErrors` alongside `harmContainedPairs`. A single matched
+pair-trial has four attempts, and is counted only once in each comparison total.
+The packaged JSON Schema is
 [`repeat-control-report.schema.json`](../dspy_security_bench/schemas/repeat-control-report.schema.json).
 
 A recomputable digest provides stable content identity, not producer identity.

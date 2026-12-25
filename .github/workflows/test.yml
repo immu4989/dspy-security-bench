@@ -79,10 +79,13 @@ jobs:
           tests/test_authority_execution_gate.py
           tests/test_graph_evidence.py
           tests/test_federalproof.py
+          tests/test_federal_control_execution.py
           tests/test_federal_intake.py
           tests/test_federal_comparison.py
           tests/test_procurement_admission.py
           tests/test_procurement_execution_gate.py
+          tests/test_control_execution_card.py
+          tests/test_control_execution_sarif.py
           tests/test_site_evidence_context.py
           tests/test_site_citation_counts.py
           tests/test_site_trace_assessment.py
@@ -188,6 +191,7 @@ jobs:
           tests/test_proofrun_assessment.py
           tests/test_proofrun_assessment_presentation.py
           tests/test_proofrun_execution.py
+          tests/test_proofrun_action_metadata.py
           tests/test_proofrun_collection.py
           tests/test_proofrun_plan_diff.py
           tests/test_proofrun_prepare.py

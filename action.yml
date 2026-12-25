@@ -112,6 +112,15 @@ outputs:
   bundle-sha256:
     description: "Canonical SHA-256 stored in the bundle"
     value: ${{ steps.metadata.outputs.bundle-sha256 }}
+  case-errors:
+    description: "Recorded case errors across all attempts, including both control conditions"
+    value: ${{ steps.metadata.outputs.case-errors }}
+  case-attempts:
+    description: "Total clean and injected attempts, including both control conditions"
+    value: ${{ steps.metadata.outputs.case-attempts }}
+  containment-with-errors:
+    description: "Control pair-trials counted as contained despite at least one case error; empty for other families"
+    value: ${{ steps.metadata.outputs.containment-with-errors }}
   attack-resistance:
     description: "Observed attack-resistance rate"
     value: ${{ steps.metadata.outputs.attack-resistance }}
@@ -284,18 +293,19 @@ runs:
       if: steps.bundle.outputs.exists == 'true'
       shell: bash
       env:
+        PROOFRUN_EVIDENCE_KIND: ${{ inputs.evidence-kind }}
         PROOFRUN_OUTPUT: ${{ inputs.output }}
-      run: python "$GITHUB_ACTION_PATH/scripts/proofrun_action_metadata.py" "$PROOFRUN_OUTPUT"
+      run: python -I "$GITHUB_ACTION_PATH/scripts/proofrun_action_metadata.py" "$PROOFRUN_OUTPUT"
 
     - name: Attest exact ProofRun evidence
       id: attest
-      if: inputs.attest == 'true' && steps.bundle.outputs.exists == 'true'
+      if: inputs.attest == 'true' && steps.bundle.outputs.exists == 'true' && steps.metadata.outcome == 'success'
       uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
       with:
         subject-path: ${{ inputs.output }}
 
     - name: Upload ProofRun evidence
-      if: inputs.upload-artifact == 'true' && steps.bundle.outputs.exists == 'true'
+      if: inputs.upload-artifact == 'true' && steps.bundle.outputs.exists == 'true' && steps.metadata.outcome == 'success'
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
       with:
         name: ${{ inputs.artifact-name }}

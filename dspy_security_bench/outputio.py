@@ -15,6 +15,11 @@ def check_directory(path: Path) -> None:
 
 
 def check_new_directory(output: Path) -> Path:
+    return check_new_path(output)
+
+
+def check_new_path(output: Path) -> Path:
+    """Require a new leaf under existing ordinary, unlinked parent directories."""
     output = output.absolute()
     try:
         output.lstat()

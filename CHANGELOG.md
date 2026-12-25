@@ -10,6 +10,13 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **Control evidence reporting:** SVG cards, SARIF and composite Action outputs
+  now distinguish failed attempts from policy effects. The Action replays a
+  bounded, family-checked bundle before publishing metadata or artifacts.
+  Standalone card export requires a new file under existing, unlinked parents.
+  FederalProof now counts case failures in the two verified conditions only;
+  unrelated policy fields named `error` no longer fail the reliability objective.
+  Preserve affected historical packs and [re-export from originals](docs/federalproof.md).
 - **Cross-family execution correction:** all five ProofRun modes and their
   live evaluation commands, including AuthorityBridge, now preserve requested
   evidence and exit 1 on recorded case errors by default. The diagnostic

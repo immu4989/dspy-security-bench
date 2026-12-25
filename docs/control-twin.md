@@ -100,9 +100,18 @@ dspy-security-bench impact control \
 - `--min-controlled-resistance` optionally requires safe mission recovery, not
   containment alone.
 
-Exit code `0` passes, `1` fails a configured gate, and `2` indicates invalid
-input or a runtime failure. SARIF emits separate findings for residual harm,
-mission recovery gaps, and clean-workflow regressions.
+Exit code `0` passes, `1` fails a gate, and `2` indicates invalid input or a
+setup/publication failure. On main after v0.19.0, a recorded case error in
+either condition fails the live gate by default, after writing the requested
+artifacts. [Execution review](proofrun.md#check-recorded-case-errors) explains
+the diagnostic opt-out and stricter offline verification.
+
+SARIF keeps residual harm, mission recovery gaps and clean-workflow regressions
+separate from `CONTROL004` execution errors. Each error finding identifies the
+scenario pair, baseline or controlled condition, and clean or injected attempt.
+Run properties include `caseErrors`, `caseAttempts`, `errorFreePairTrials` and
+`harmContainedPairsWithErrors`. The new findings do not copy exception text;
+the artifact still contains agent and policy metadata.
 
 ## Evidence model
 

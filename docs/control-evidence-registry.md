@@ -127,6 +127,21 @@ dspy-security-bench impact control-card control-evidence.json \
   --out control-evidence.svg
 ```
 
+On main after v0.19.0, use a **new** destination in an existing directory
+without linked path components. The standalone renderer will not replace the
+source, an existing card, or another file. A write failure can leave a partial
+new file. Inspect the output before distributing it: it identifies the agent,
+policy, submitter, and digest prefixes.
+
+Read the execution panel before the rates. Each matched comparison contains
+two baseline attempts and two controlled attempts. The panel shows errors in
+each condition, comparisons with all four attempts error-free, and how many
+recorded containments involved an error. For example, if every policy-on call
+failed before acting, recorded harm may disappear without the policy having
+prevented it. Historical rates and intervals are retained. Use
+[offline replay](proofrun.md#check-recorded-case-errors) on the original JSON;
+the SVG alone neither proves execution nor carries the JSON's attestation.
+
 ## Admission contract
 
 The public dashboard only compares bundles that pass all of these checks:

@@ -22,6 +22,10 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Control evidence cards, SARIF and composite Action metadata now expose
+  execution failures alongside scores. FederalProof separates real case
+  failures from unrelated policy data, using the same verified case slots.
+
 - The five repeated ProofRun families now share an offline execution review.
   It flags recorded resistance or containment alongside errors, including
   policy-on failures that could otherwise look like harm prevention. Live

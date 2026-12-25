@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dspy_security_bench.execution_gate import add_live_gate, add_recipient_gate, check_case_errors
 from dspy_security_bench.jsonio import read_json_object
-from dspy_security_bench.outputio import write_new_file
+from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.procurement.agents import ReferenceProcurementAgent
 from dspy_security_bench.procurement.benchmark import render_terminal, run_impact_twin
 
@@ -172,7 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
         "control-card", help="render a shareable SVG from a valid control evidence bundle"
     )
     control_card.add_argument("bundle", help="Open Control Evidence bundle JSON")
-    control_card.add_argument("--out", required=True, help="destination SVG path")
+    control_card.add_argument("--out", required=True, help="new SVG path under an existing, unlinked directory")
 
     repeat = sub.add_parser(
         "repeat", help="repeat all twins and report stochastic uncertainty and stability"
@@ -688,8 +688,7 @@ def _control_card(args) -> int:
     try:
         bundle = _read_evidence(source)
         card = render_control_evidence_card_svg(bundle)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(card)
+        write_new_file(check_new_path(destination), card.encode("utf-8"))
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         print(f"[impact] could not render control evidence card: {type(exc).__name__}", file=sys.stderr)
         return 2

@@ -196,6 +196,22 @@ composite action has no diagnostic opt-out input. Non-control runs never upload
 a leftover control card. These checks do not isolate evaluated code in the same
 job; the reusable workflow separates execution from attestation.
 
+On main after v0.19.0, the composite action replays the expected bundle family
+before exporting scores and three additional step outputs:
+
+- `case-errors` and `case-attempts` cover both arms and, for controls, both
+  conditions. They are decimal counts, not rates.
+- `containment-with-errors` counts control pair-trials recorded as contained
+  where at least one of the four attempts errored. It is empty for other
+  families; zero does not mean there were any containment events.
+
+Metadata verification failure blocks the action's upload and attestation
+steps. A valid diagnostic result with case errors remains available on a
+failed gate. Treat **missing** counts as unavailable, never as zero. These are
+outputs of the composite action, not the reusable workflow or the older pinned
+release in the example below. The JSON, not the SVG or step outputs, is the
+attestation subject. A shared job is not an isolation boundary.
+
 Use the action when an existing job needs custom setup before evaluation:
 
 ```yaml

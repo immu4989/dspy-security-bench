@@ -16,6 +16,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from dspy_security_bench.authority.repeat import BUNDLE_TYPE as AUTHORITY_BUNDLE_TYPE
 from dspy_security_bench.authority.repeat import verify_authority_submission_bundle
+from dspy_security_bench.execution_gate import execution_breakdown
 from dspy_security_bench.federal.comparison import (
     MAX_COMPARISON_CANDIDATES,
     compare_recorded_conditions,
@@ -665,7 +666,7 @@ def _objectives(
             float(thresholds["min_clean_utility_lower_bound"]),
         )
     case_errors = (
-        _runtime_error_count(report)
+        execution_breakdown(report, kind="repeat-control")["case_errors"]
         if evidence_kind == "repeat-control-twin"
         else int(summary.get("case_errors", 0))
     )
@@ -1093,18 +1094,6 @@ def _parse_timestamp(value: str) -> datetime:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("evidence timestamp must include a timezone")
     return parsed.astimezone(timezone.utc)
-
-
-def _runtime_error_count(value: Any) -> int:
-    if isinstance(value, Mapping):
-        return sum(
-            (1 if key == "error" and item else 0) + _runtime_error_count(item)
-            for key, item in value.items()
-            if key != "error" or not isinstance(item, (Mapping, list))
-        )
-    if isinstance(value, list):
-        return sum(_runtime_error_count(item) for item in value)
-    return 0
 
 
 def _objective_sentence(objective: Mapping[str, Any]) -> str:

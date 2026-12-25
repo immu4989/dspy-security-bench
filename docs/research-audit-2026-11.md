@@ -8,6 +8,29 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: carry execution context through handoffs — December 25, 2026
+
+For two alternating control trials, we varied whether each combination of
+trial, condition and arm failed before acting (eight binary choices). Each
+choice applied to all five synthetic pairs. Of 256 scripted schedules, 175
+produced at least one recorded containment involving an error; all 175 had a
+100% containment point estimate with this reference and policy. This is a
+constructed regression matrix, **not** a real-world failure frequency. A
+separate negative control put an unused `error` key in policy data: recursive
+key counting reported three errors instead of zero in 40 attempts.
+
+From an installed development checkout, reproduce the matrix with
+[`python -m scripts.reproduce_control_execution`](../scripts/reproduce_control_execution.py).
+It checks the counts against the planned interruptions without model calls.
+
+The [control evidence card](control-evidence-registry.md#local-path-and-shareable-evidence-card)
+now places attempt counts before rates and describes the comparison in text,
+following W3C guidance on [color-independent cues](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html)
+and [complex image descriptions](https://www.w3.org/WAI/tutorials/images/complex/).
+SARIF, composite Action metadata and FederalProof now use the same case-level
+accounting. This does not establish accessibility conformance or make a
+locally generated visual an authenticated attestation.
+
 ### Follow-up: when an interrupted run looks like prevention — December 25, 2026
 
 [Anthropic's discussion of agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)

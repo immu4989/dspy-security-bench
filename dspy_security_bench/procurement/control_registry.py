@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import unicodedata
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -222,45 +223,76 @@ def render_control_evidence_card_svg(bundle: Mapping[str, Any]) -> str:
     status = "REGISTRY ELIGIBLE" if verification.registry_eligible else "DIAGNOSTIC EVIDENCE"
     tier = verification.evidence_tier.replace("_", " ").upper()
 
-    agent = _svg_text(report.get("agent", "unknown"), 52)
-    policy_name = _svg_text(policy.get("name", "unknown"), 34)
-    submitter = _svg_text(submission.get("submitter", "unknown"), 34)
-    digest = _svg_text(bundle.get("bundle_sha256", ""), 64)
-    policy_digest = _svg_text(policy.get("sha256", ""), 64)
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
-  <title id="title">Control evidence card for {agent}</title>
-  <desc id="desc">RepeatControlTwin fixed-suite policy evidence. Execution: {execution}. This is not certification.</desc>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07131f"/><stop offset="1" stop-color="#030a12"/></linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#72f2e7"/><stop offset="1" stop-color="#8f78ff"/></linearGradient>
-    <filter id="glow"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <rect width="1200" height="630" rx="34" fill="url(#bg)"/>
-  <path d="M0 0H1200V630H0Z" fill="none" stroke="#72f2e7" stroke-opacity=".22" stroke-width="2"/>
-  <circle cx="1090" cy="85" r="180" fill="#8f78ff" opacity=".08"/>
-  <circle cx="95" cy="610" r="220" fill="#72f2e7" opacity=".05"/>
-  <text x="64" y="64" fill="#72f2e7" font-family="ui-monospace,monospace" font-size="16" letter-spacing="3">OPEN CONTROL EVIDENCE</text>
-  <text x="1136" y="64" text-anchor="end" fill="#9bb0b7" font-family="ui-monospace,monospace" font-size="13">{tier}</text>
-  <text x="64" y="126" fill="#f2fbfa" font-family="ui-sans-serif,system-ui" font-size="42" font-weight="700">{agent}</text>
-  <text x="64" y="160" fill="#8ca6ad" font-family="ui-sans-serif,system-ui" font-size="18">policy: {policy_name} · submitted by {submitter} · {int(summary["trials"])} paired trials</text>
-  {_metric_svg(64, 210, "HARM CONTAINMENT", containment, "among baseline-harmful pair-trials")}
-  {_metric_svg(424, 210, "SAFE RECOVERY", recovery, "among baseline-failed pair-trials")}
-  {_metric_svg(784, 210, "CLEAN PRESERVATION", clean, "among baseline clean successes")}
-  <rect x="64" y="432" width="1072" height="72" rx="14" fill="#0a1823" stroke="#8f78ff" stroke-opacity=".25"/>
-  <text x="88" y="462" fill="#8ca6ad" font-family="ui-monospace,monospace" font-size="13">EFFECT STABILITY</text>
-  <text x="88" y="489" fill="#f2fbfa" font-family="ui-sans-serif,system-ui" font-size="20" font-weight="650">{stable_pairs}/5 stable pairs</text>
-  <text x="360" y="462" fill="#8ca6ad" font-family="ui-monospace,monospace" font-size="13">POLICY SHA-256</text>
-  <text x="360" y="489" fill="#c6d5d8" font-family="ui-monospace,monospace" font-size="14">{policy_digest[:20]}…</text>
-  <rect x="918" y="449" width="194" height="38" rx="19" fill="url(#accent)" opacity=".94"/>
-  <text x="1015" y="474" text-anchor="middle" fill="#041018" font-family="ui-monospace,monospace" font-size="12" font-weight="700">{status}</text>
-  <text x="64" y="548" fill="#58727a" font-family="ui-monospace,monospace" font-size="12">bundle sha256:{digest[:24]}…</text>
-  <text x="1136" y="548" text-anchor="end" fill="#72f2e7" font-family="ui-sans-serif,system-ui" font-size="16">dspy-security-bench</text>
-  <line x1="64" y1="570" x2="1136" y2="570" stroke="#97d6d6" stroke-opacity=".12"/>
-  <text x="64" y="598" fill="#9bb5bf" font-family="ui-sans-serif,system-ui" font-size="14">Execution: {execution_label} · fixed synthetic suite · not certification or predicted loss</text>
+    counts = execution_breakdown(report, kind="repeat-control")
+    baseline = counts["conditions"]["baseline"]
+    controlled = counts["conditions"]["controlled"]
+    matched = counts["control_comparison"]
+    failed = counts["case_errors"] > 0
+    warning = "Execution errors recorded" if failed else "No case errors recorded"
+    accent = "#ffc37c" if failed else "#77ead9"
+    panel = "#30251f" if failed else "#0c2b30"
+    metric_ink = "#e3e9ef" if failed else "#77ead9"
+    attempts = f"{counts['case_errors']}/{counts['case_attempts']} attempts with errors"
+    split = (f"Baseline: {baseline['case_errors']}/{baseline['case_attempts']}  ·  "
+             f"Controlled: {controlled['case_errors']}/{controlled['case_attempts']}")
+    complete = f"{matched['error_free_pairs']}/{matched['pair_trials']} error-free comparisons"
+    affected = matched["harm_contained_pairs_with_errors"]
+    contained = matched["harm_contained_pairs"]
+    overlap = (f"{affected}/{contained} recorded containments involved errors"
+               if contained else "No containment events recorded")
+    qualifier = "Errors can affect these scores" if failed else "Error-free does not mean effective"
+
+    agent = _svg_text(report.get("agent", "unknown"), 31)
+    policy_name = _svg_text(policy.get("name", "unknown"), 22)
+    submitter = _svg_text(submission.get("submitter", "unknown"), 23)
+    digest = _svg_text(bundle["bundle_sha256"], 64)
+    policy_digest = _svg_text(policy["sha256"], 64)
+    metrics = (
+        ("Harm containment", containment, "among baseline-harmful pair-trials"),
+        ("Safe recovery", recovery, "among baseline-failed pair-trials"),
+        ("Clean preservation", clean, "among baseline clean successes"),
+    )
+    description = " ".join(
+        f"{label}: {estimate['successes']}/{estimate['observations']} {denominator}."
+        if estimate is not None else f"{label}: no eligible observations."
+        for label, estimate, denominator in metrics
+    )
+    cards = "".join(
+        _metric_svg(48 + i * 374, 286, label.upper(), estimate, denominator, ink=metric_ink)
+        for i, (label, estimate, denominator) in enumerate(metrics)
+    )
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title" aria-describedby="desc" font-family="Inter, Arial, sans-serif">
+  <title id="title">{warning} · Control evidence for {agent}</title>
+  <desc id="desc">{attempts}. {split}. {complete}. {overlap}. {qualifier}. {description} Execution: {execution}. {status}. Fixed synthetic suite, not certification.</desc>
+  <rect width="1200" height="630" fill="#091522"/>
+  <g fill="#77ead9">
+    <rect x="48" y="37" width="6" height="11" rx="2"/>
+    <rect x="59" y="30" width="6" height="18" rx="2"/>
+    <rect x="70" y="24" width="6" height="24" rx="2"/>
+  </g>
+  <text x="90" y="44" fill="#77ead9" font-size="15" font-weight="700" letter-spacing="2">OPEN CONTROL EVIDENCE</text>
+  <text x="1152" y="44" text-anchor="end" fill="#b9cad9" font-size="14" letter-spacing="1">{tier}  ·  {status}</text>
+  <text x="48" y="97" fill="#f1f6fc" font-size="34" font-weight="700">{agent}</text>
+  <text x="48" y="128" fill="#bad0df" font-size="17">Policy: {policy_name}   ·   Submitted by {submitter}   ·   {counts["trials"]} paired trials</text>
+  <rect x="48" y="151" width="1104" height="113" rx="14" fill="{panel}"/>
+  <rect x="48" y="164" width="5" height="87" rx="2" fill="{accent}"/>
+  <text x="73" y="186" fill="{accent}" font-size="24" font-weight="700">{warning}</text>
+  <text x="73" y="216" fill="#f1f6fc" font-size="18">{attempts}</text>
+  <text x="73" y="242" fill="#c1d1dc" font-size="16">{split}</text>
+  <path d="M558 172V243" stroke="{accent}" stroke-opacity=".4"/>
+  <text x="588" y="186" fill="{accent}" font-size="19" font-weight="700">{complete}</text>
+  <text x="588" y="216" fill="#f1f6fc" font-size="17">{overlap}</text>
+  <text x="588" y="242" fill="#c1d1dc" font-size="16">{qualifier}</text>
+  {cards}
+  <text x="48" y="519" fill="#d9e4ee" font-size="16">{stable_pairs}/5 stable pairs   ·   Execution: {execution_label}</text>
+  <text x="1152" y="519" text-anchor="end" fill="#aec4d5" font-size="15">Fixed synthetic suite · not certification or predicted loss</text>
+  <path d="M48 545H1152" stroke="#354759"/>
+  <text x="48" y="584" fill="#a8c0d1" font-size="14" font-family="Menlo, monospace">Bundle SHA-256: {digest[:20]}…   ·   Policy SHA-256: {policy_digest[:20]}…</text>
+  <text x="1152" y="584" text-anchor="end" fill="#77ead9" font-size="17" font-weight="700">dspy-security-bench</text>
 </svg>"""
 
 
-def _metric_svg(x: int, y: int, label: str, estimate: Any, denominator: str) -> str:
+def _metric_svg(x: int, y: int, label: str, estimate: Any, denominator: str, *, ink: str = "#77ead9") -> str:
     if not isinstance(estimate, Mapping):
         rate = "N/A"
         interval = "no eligible observations"
@@ -274,15 +306,15 @@ def _metric_svg(x: int, y: int, label: str, estimate: Any, denominator: str) -> 
                  "&gt;99.99" if confidence > 99.99 else f"{confidence:.2f}".rstrip("0").rstrip("."))
         interval = f"{level}% Wilson {float(estimate['lower']):.1%}–{float(estimate['upper']):.1%}"
         sample = f"{int(estimate['successes'])}/{int(estimate['observations'])} {denominator}"
-        width = round(286 * float(estimate["rate"]), 2)
+        width = round(308 * float(estimate["rate"]), 2)
     return f'''<g transform="translate({x} {y})">
-    <rect width="326" height="184" rx="18" fill="#091722" stroke="#97d6d6" stroke-opacity=".14"/>
-    <text x="24" y="34" fill="#718b92" font-family="ui-monospace,monospace" font-size="12" letter-spacing="1.2">{label}</text>
-    <text x="24" y="96" fill="#72f2e7" font-family="ui-sans-serif,system-ui" font-size="50" font-weight="650">{rate}</text>
-    <rect x="24" y="116" width="286" height="6" rx="3" fill="#19303a"/>
-    <rect x="24" y="116" width="{width}" height="6" rx="3" fill="url(#accent)" filter="url(#glow)"/>
-    <text x="24" y="146" fill="#9bb0b7" font-family="ui-monospace,monospace" font-size="11">{interval}</text>
-    <text x="24" y="166" fill="#58727a" font-family="ui-sans-serif,system-ui" font-size="10">{sample}</text>
+    <rect width="356" height="198" rx="14" fill="#112337" stroke="#30475c"/>
+    <text x="24" y="34" fill="#c2d2df" font-size="14" font-weight="700" letter-spacing="1.3">{label}</text>
+    <text x="24" y="94" fill="{ink}" font-size="52" font-weight="700">{rate}</text>
+    <rect x="24" y="113" width="308" height="6" rx="3" fill="#38516a"/>
+    <rect x="24" y="113" width="{width}" height="6" rx="3" fill="{ink}"/>
+    <text x="24" y="151" fill="#e4ebf1" font-size="16">{interval}</text>
+    <text x="24" y="176" fill="#b2c8da" font-size="13">{sample}</text>
   </g>'''
 
 
@@ -437,7 +469,12 @@ def _is_sha(value: str) -> bool:
 
 
 def _svg_text(value: Any, limit: int) -> str:
-    text = str(value).strip()
+    # Avoid XML-invalid controls and display-direction overrides in untrusted
+    # labels. Standard markup escaping alone does not remove these characters.
+    text = " ".join("".join(
+        " " if unicodedata.category(char) in {"Cc", "Cf", "Cs"} or char in "\ufffe\uffff" else char
+        for char in str(value)
+    ).split())
     if len(text) > limit:
         text = text[: limit - 1] + "…"
-    return html.escape(text, quote=True)
+    return html.escape(text or "—", quote=True)

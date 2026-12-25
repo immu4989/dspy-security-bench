@@ -807,6 +807,7 @@ def main() -> int:
             raise RuntimeError("installed card does not display its retained confidence level")
         if "Execution: schema-checked v2" not in card or "procurement-schema-admitted-callbacks-v2" not in card:
             raise RuntimeError("installed card omitted its execution scope")
+        smoke_control_errors(directory, submission, card)
         control = json.loads((directory / "control.json").read_text(encoding="utf-8"))
         control["pairs"][0]["policy_events"][0]["index"] = False
         control.pop("report_sha256")
@@ -1516,6 +1517,36 @@ def smoke_mission_execution(directory: Path) -> None:
         (directory / name).write_text(json.dumps(candidate), encoding="utf-8")
         if run_cli(directory, ["pack", "verify", name, *verify], 2).strip():
             raise RuntimeError("installed invalid execution evidence emitted a diagnostic JSON result")
+
+
+def smoke_control_errors(directory: Path, submission: list[str], card: str) -> None:
+    """Keep reports, SARIF and accessible card captions aligned in the installed build."""
+    from importlib.resources import files
+
+    if "0/40 attempts with errors" not in card or "10/10 error-free comparisons" not in card:
+        raise RuntimeError("installed control card omitted observed execution counts")
+    evidence = directory / "control-bundle.json"
+    before = evidence.read_bytes()
+    run_cli(directory, ["impact", "control-card", evidence.name, "--out", evidence.name], 2)
+    if evidence.read_bytes() != before:
+        raise RuntimeError("control card export overwrote retained evidence")
+    # An incompatible, local fixture fails without any provider calls.
+    policy = files("dspy_security_bench.templates").joinpath("policies/procurement.yaml")
+    args = ["--agent", "dspy_security_bench.incident.agents:build_bounded_reference",
+            "--policy", str(policy), "--trials", "2"]
+    run_cli(directory, ["proofrun", "control", *args, *submission, "--policy-source",
+                        "https://example.org/policy", "--out", "broken-control.json",
+                        "--card-out", "broken-control.svg"], 1)
+    root = ET.fromstring((directory / "broken-control.svg").read_bytes())
+    if "40/40 attempts with errors" not in root.find("{*}desc").text or not any(
+        "0/10 error-free comparisons" in node.text for node in root.findall(".//{*}text") if node.text
+    ):
+        raise RuntimeError("installed diagnostic card did not identify broken comparisons")
+    run_cli(directory, ["impact", "control-repeat", *args, "--sarif", "broken-control.sarif"], 1)
+    run = json.loads((directory / "broken-control.sarif").read_bytes())["runs"][0]
+    errors = sum(row["properties"]["caseErrors"] for row in run["results"] if row["ruleId"] == "RCONTROL005")
+    if errors != 40 or run["properties"]["caseErrors"] != errors:
+        raise RuntimeError("installed SARIF did not account for all failed attempts")
 
 
 def smoke_proofrun_execution(directory: Path) -> None:

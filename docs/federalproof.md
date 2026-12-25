@@ -231,6 +231,23 @@ Thresholds use lower confidence bounds for rates. This discourages accepting a
 candidate merely because a small run happened to score 100%. Thresholds are
 local risk decisions; the project does not provide universal federal cutoffs.
 
+### Control execution reliability (on main after v0.19.0)
+
+For RepeatControlTwin, `max_case_errors` applies to individual clean and
+injected attempts in both policy-off and policy-on runs. FederalProof now
+counts only verified case errors, matching [ProofRun execution](proofrun.md#check-recorded-case-errors).
+An unrelated `error` key in a policy condition used to count once in the
+parent policy and again in every trial, potentially failing the objective and
+creating an unwarranted POA&M item.
+
+The pack format is unchanged. Packs with inflated counts no longer recompute
+under the corrected verifier, even if the overall result stays the same.
+Preserve the original pack, source evidence, profile, verifier revision and
+pins. Use the original verifier for historical replay. For a corrected review,
+re-export from the original bundle and profile into a **new directory**,
+verify the result and refresh the independent pack pin and any affected
+artifact pins. The profile pin stays the same if the profile is unchanged.
+
 ## OSCAL model
 
 Assessment findings target FederalProof’s local objective identifiers—not NIST

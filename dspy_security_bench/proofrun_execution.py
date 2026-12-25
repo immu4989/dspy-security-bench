@@ -67,6 +67,19 @@ def review_execution_bytes(
     raw: bytes, *, expected_family: str | None = None, expected_file_sha256: str | None = None,
 ) -> dict:
     """Verify one exact local snapshot before projecting any execution counts."""
+    return review_execution_snapshot(
+        raw, expected_family=expected_family, expected_file_sha256=expected_file_sha256,
+    )[1]
+
+
+def review_execution_snapshot(
+    raw: bytes, *, expected_family: str | None = None, expected_file_sha256: str | None = None,
+) -> tuple[dict, dict]:
+    """Return the admitted private payload and its counts from one decode and replay.
+
+    The first value includes untrusted source text. Never print it to logs or
+    treat its metadata, URLs or self-declared provenance as authenticated.
+    """
     _validate_pin(expected_file_sha256)
     if type(raw) is not bytes or len(raw) > MAX_BUNDLE_BYTES:
         raise ValueError(_INVALID)
@@ -102,7 +115,7 @@ def review_execution_bytes(
             _, errors = verify_repeated(report)
             if errors:
                 raise ValueError(_INVALID)
-        return {
+        return source, {
             "schema_version": 1, "report_type": "ProofRun execution diagnostics",
             "family": family, "source_kind": "bundle" if wrapped else "repeated",
             "input_file_sha256": digest,
