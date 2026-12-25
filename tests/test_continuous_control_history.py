@@ -43,6 +43,28 @@ def test_old_snapshot_and_drift_replay_without_mixing_versions(native, tmp_path,
     assert json.loads(path.read_bytes()) == old
 
 
+def test_old_controls_are_replay_only_at_cli_decision_boundaries(native, tmp_path, capsys):
+    old = historical(native)
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(old))
+    output = tmp_path / "retained.json"
+    output.write_bytes(b"preserve")
+    for args in (
+        ["compare", str(path), str(path), "--max-regression", "1000"],
+        ["controller", "init", "--plan-id", "test", "--evaluation-time", "100",
+         "--job-id", "review", "--evidence-ref", "source.json", "--kind", "repeat-control-twin",
+         "--last-updated-at", "95", "--max-age", "60", "--baseline", str(path)],
+    ):
+        assert cli.main([*args, "--out", str(output)]) == 2
+        captured = capsys.readouterr()
+        assert "rebuild from native evidence" in captured.err and not captured.out
+        assert output.read_bytes() == b"preserve"
+    archived = tmp_path / "drift.json"
+    archived.write_text(json.dumps(proof.compare_evidence(old, old)))
+    assert cli.main(["verify", str(archived)]) == 0
+    assert "execution counts unavailable" in capsys.readouterr().out
+
+
 def test_archived_controller_replays_but_legacy_plan_cannot_monitor_new_evidence(native, monkeypatch):
     old = historical(native)
     plan = controller.build_plan(

@@ -439,7 +439,9 @@ and the monitoring comparison.
 
 Historical `continuous-repeated-rates-v1` control snapshots remain verifiable
 under their original projection; they do not acquire the new error coverage.
-Do not compare a v1 control snapshot with v2. Rebuild **both** snapshots from
+`watch verify` can replay old proofs. For new decisions, `watch compare` and
+`watch controller init` return 2 if either input or the baseline is a v1
+control snapshot, even when both versions match. Rebuild **both** snapshots from
 retained native sources before a new comparison, preserving the old artifacts
 and revision. Other repeated evidence kinds keep their existing normalization.
 See [migration guidance](migration-evidence-integrity.md#control-monitoring-execution-error-coverage).

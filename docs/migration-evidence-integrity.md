@@ -15,7 +15,8 @@ controlled-injected errors from verified cases. Native evidence and historical
 scores are unchanged.
 
 Legacy `continuous-repeated-rates-v1` control snapshots retain historical
-verification, not the new coverage. Mixed v1/v2 control comparisons are rejected;
+verification, not the new coverage. New CLI comparisons and plan creation
+reject v1 control snapshots (exit 2), including comparisons of two v1 inputs;
 rebuild both roles from retained native sources rather than editing or rehashing
 archived snapshots. Other repeated families retain their normalization.
 Rebuild controller plans containing v1 control baselines before observing new

@@ -162,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             _print_execution_context(payload)
             return 0
         candidate = _read(args.candidate)
+        _require_current_control(payload, candidate)
         report = compare_evidence(payload, candidate, max_regression=args.max_regression)
         _write(args.out, report, protected=protected)
         print(f"[watch] {report['status']}: wrote {args.out}")
@@ -246,6 +247,14 @@ def _read_snapshot(path: str) -> tuple[bytes, dict]:
     return read_json_snapshot(Path(path), MAX_OUTPUT_BYTES)
 
 
+def _require_current_control(*snapshots) -> None:
+    """A new decision must not silently inherit the historic omission of case errors."""
+    from dspy_security_bench.continuous.repeated import legacy_control_snapshot
+
+    if any(legacy_control_snapshot(snapshot) for snapshot in snapshots):
+        raise ValueError("legacy control snapshot: rebuild from native evidence before a new comparison or plan")
+
+
 def _print_execution_context(payload: dict) -> None:
     from dspy_security_bench.continuous.proof import DRIFT_TYPE, snapshot_assessment_requires_review
     from dspy_security_bench.continuous.repeated import CONTROL_KIND, legacy_control_snapshot
@@ -305,6 +314,7 @@ def _controller(args) -> int:
             protected = (args.baseline,) if args.baseline else ()
             check_output(args.out, protected=protected)
             baseline = _read(args.baseline) if args.baseline else None
+            _require_current_control(baseline)
             plan = build_plan(
                 plan_id=args.plan_id,
                 evaluation_time=args.evaluation_time,
