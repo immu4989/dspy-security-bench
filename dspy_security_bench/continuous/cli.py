@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             payload = build_evidence_snapshot(evidence, label=args.label)
             _write(args.out, payload, protected=protected)
             print(f"[watch] captured verified baseline {args.out}")
-            _print_trace_assessment(payload)
+            _print_execution_context(payload)
             return 0
         if args.command == "compare":
             protected = (args.baseline, args.candidate)
@@ -159,13 +159,13 @@ def main(argv: list[str] | None = None) -> int:
             if any(value is not None for value in pins.values()):
                 print("[watch] supplied digest expectations matched; authenticity and acceptance are not established")
             print(f"[watch] verified {args.path}")
-            _print_trace_assessment(payload)
+            _print_execution_context(payload)
             return 0
         candidate = _read(args.candidate)
         report = compare_evidence(payload, candidate, max_regression=args.max_regression)
         _write(args.out, report, protected=protected)
         print(f"[watch] {report['status']}: wrote {args.out}")
-        _print_trace_assessment(report)
+        _print_execution_context(report)
         return 1 if report["status"] == "review" else 0
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
         print(f"[watch] failed: {exc}", file=sys.stderr)
@@ -234,7 +234,7 @@ def _compare_sources(args) -> int:
     print("[watch] Reused paths or two input files do not establish independent replication; reads are not an atomic pair.")
     print("[watch] Source recomputation does not establish authenticity, complete telemetry, or deployment approval.")
     print(f"[watch] {report['status']}: wrote {args.out}")
-    _print_trace_assessment(report)
+    _print_execution_context(report)
     return 1 if report["status"] == "review" else 0
 
 
@@ -246,9 +246,19 @@ def _read_snapshot(path: str) -> tuple[bytes, dict]:
     return read_json_snapshot(Path(path), MAX_OUTPUT_BYTES)
 
 
-def _print_trace_assessment(payload: dict) -> None:
+def _print_execution_context(payload: dict) -> None:
     from dspy_security_bench.continuous.proof import DRIFT_TYPE, snapshot_assessment_requires_review
+    from dspy_security_bench.continuous.repeated import CONTROL_KIND, legacy_control_snapshot
 
+    if payload.get("evidence_kind") == CONTROL_KIND:
+        snapshot = payload["candidate"] if payload["proof_type"] == DRIFT_TYPE else payload
+        if legacy_control_snapshot(snapshot):
+            print("[watch] legacy control snapshot: execution counts unavailable; rebuild from native evidence")
+        else:
+            errors = int(snapshot["metrics"]["summary.repeated.aggregate.case_errors"])
+            attempts = 4 * snapshot["identity"]["pair_trials"]
+            print(f"[watch] control case errors: {errors}/{attempts} attempts; drift is not an error-free gate")
+        return
     if payload.get("evidence_kind") != "trace-bundle":
         return
     snapshot = payload["candidate"] if payload["proof_type"] == DRIFT_TYPE else payload

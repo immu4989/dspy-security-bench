@@ -795,6 +795,9 @@ def main() -> int:
         run_cli(directory, [*source_check, "--expected-candidate-evidence-sha256", "0" * 64], 2)
         run_cli(directory, [*source_check, "--expected-proof-sha256", "0" * 64], 2)
         if (repeated_snapshot["evidence_kind"] != "repeat-control-twin"
+                or repeated_snapshot["identity"]["normalization_protocol"] != "continuous-control-execution-v2"
+                or repeated_snapshot["metrics"]["summary.repeated.aggregate.case_errors"] != 0
+                or sum(key.endswith(".controlled_injected_errors") for key in repeated_snapshot["metrics"]) != 6
                 or repeated_snapshot["identity"]["confidence_level"] != 0.8
                 or not any(".cases." in metric for metric in repeated_snapshot["metrics"])):
             raise RuntimeError("installed repeated-evidence normalization lost its measurement context")
@@ -1547,6 +1550,14 @@ def smoke_control_errors(directory: Path, submission: list[str], card: str) -> N
     errors = sum(row["properties"]["caseErrors"] for row in run["results"] if row["ruleId"] == "RCONTROL005")
     if errors != 40 or run["properties"]["caseErrors"] != errors:
         raise RuntimeError("installed SARIF did not account for all failed attempts")
+    failed = json.loads((directory / "broken-control.json").read_bytes())["report"]
+    (directory / "failed-native.json").write_text(json.dumps(failed), encoding="utf-8")
+    run_cli(directory, ["watch", "baseline", "failed-native.json", "--label", "broken",
+                        "--out", "failed-snapshot.json"])
+    metrics = json.loads((directory / "failed-snapshot.json").read_bytes())["metrics"]
+    if (metrics["summary.repeated.aggregate.case_errors"] != 40
+            or metrics["summary.repeated.aggregate.controlled_clean_errors"] != 10):
+        raise RuntimeError("installed monitoring lost nested control errors")
 
 
 def smoke_proofrun_execution(directory: Path) -> None:

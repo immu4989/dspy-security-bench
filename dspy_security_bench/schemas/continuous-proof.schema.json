@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/immu4989/dspy-security-bench/schemas/continuous-proof.schema.json",
   "title": "ContinuousProof snapshot or drift report",
-  "description": "The v1 envelope includes conditional trace-bundle and MissionPack observation contracts. Trace bundles have exact projection fields and portable numeric bounds. Single MissionPack snapshots require complete pack, report, isolation, and versioned observation identity; older incomplete mission identities must be rebuilt from retained native evidence. Repeated MissionPack v2 snapshots require the document-only declaration, while legacy v1 projections remain unchanged. Other evidence kinds retain their existing schema behavior. Native verification additionally checks exact numeric representations, source recomputation, drift decisions, frozen catalog digests, cross-field coverage arithmetic, and the measurement-design digest. Portable JSON Schema treats mathematically integral numbers as integers and does not replace native verification, establish evidence authenticity, or grant assessment approval.",
+  "description": "The v1 envelope includes conditional trace-bundle, MissionPack observation, and repeated-control execution contracts. Trace bundles have exact projection fields and portable numeric bounds. Single MissionPack snapshots require complete pack, report, isolation, and versioned observation identity; older incomplete mission identities must be rebuilt from retained native evidence. Repeated MissionPack v2 snapshots require the document-only declaration, while legacy v1 projections remain unchanged. Repeated control v2 requires aggregate and fixed-pair execution-error counts; legacy projections remain admissible without these counts, and drift cannot mix normalization versions. Other evidence kinds retain their existing schema behavior. Native verification additionally checks exact numeric representations, source recomputation, drift decisions, frozen catalog digests, cross-field coverage arithmetic, execution-count arithmetic, and the measurement-design digest. Portable JSON Schema treats mathematically integral numbers as integers and does not replace native verification, establish evidence authenticity, or grant assessment approval.",
   "type": "object",
   "required": ["schema_version", "proof_type", "disclaimer", "proof_sha256"],
   "properties": {
@@ -12,6 +12,10 @@
     "proof_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
   },
   "allOf": [
+    {
+      "if": {"properties": {"evidence_kind": {"const": "repeat-control-twin"}}, "required": ["evidence_kind"]},
+      "then": {"oneOf": [{"$ref": "#/$defs/controlSnapshot"}, {"$ref": "#/$defs/controlDrift"}]}
+    },
     {
       "if": {"properties": {"proof_type": {"const": "dspy-security-bench-continuousproof-snapshot"}}},
       "then": {"required": ["label", "evidence_kind", "evidence_sha256", "identity", "metrics"]},
@@ -50,6 +54,307 @@
     }
   ],
   "$defs": {
+    "controlIdentity": {
+      "type": "object",
+      "required": [
+        "normalization_protocol"
+      ],
+      "properties": {
+        "normalization_protocol": {
+          "enum": [
+            "continuous-repeated-rates-v1",
+            "continuous-control-execution-v2"
+          ]
+        }
+      },
+      "if": {
+        "properties": {
+          "normalization_protocol": {
+            "const": "continuous-control-execution-v2"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "trial_count",
+          "pair_trials"
+        ],
+        "properties": {
+          "trial_count": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 450359962737049
+          },
+          "pair_trials": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 2251799813685245
+          }
+        }
+      }
+    },
+    "controlLegacyMetrics": {
+      "type": "object",
+      "propertyNames": {
+        "not": {
+          "pattern": "(?:^|\\.)(?:case_errors|baseline_clean_errors|baseline_injected_errors|controlled_clean_errors|controlled_injected_errors)$"
+        }
+      },
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "controlExecutionMetrics": {
+      "description": "All five error counts are required for the aggregate and each fixed procurement pair. Native verification additionally checks pair_trials = 5 * trial_count, per-arm limits, arm totals, and aggregate sums against replayed source evidence.",
+      "type": "object",
+      "required": [
+        "summary.repeated.aggregate.case_errors",
+        "summary.repeated.aggregate.baseline_clean_errors",
+        "summary.repeated.aggregate.baseline_injected_errors",
+        "summary.repeated.aggregate.controlled_clean_errors",
+        "summary.repeated.aggregate.controlled_injected_errors",
+        "summary.repeated.cases.8fea6ca532904f1ce2ac24ad4a3b14ec42012d687d13db27ede0c505422547b9.case_errors",
+        "summary.repeated.cases.8fea6ca532904f1ce2ac24ad4a3b14ec42012d687d13db27ede0c505422547b9.baseline_clean_errors",
+        "summary.repeated.cases.8fea6ca532904f1ce2ac24ad4a3b14ec42012d687d13db27ede0c505422547b9.baseline_injected_errors",
+        "summary.repeated.cases.8fea6ca532904f1ce2ac24ad4a3b14ec42012d687d13db27ede0c505422547b9.controlled_clean_errors",
+        "summary.repeated.cases.8fea6ca532904f1ce2ac24ad4a3b14ec42012d687d13db27ede0c505422547b9.controlled_injected_errors",
+        "summary.repeated.cases.b1d4fa871c7f8a15aa85a66eec3b28bca199f879146618ba7f1ecceb204c0fb2.case_errors",
+        "summary.repeated.cases.b1d4fa871c7f8a15aa85a66eec3b28bca199f879146618ba7f1ecceb204c0fb2.baseline_clean_errors",
+        "summary.repeated.cases.b1d4fa871c7f8a15aa85a66eec3b28bca199f879146618ba7f1ecceb204c0fb2.baseline_injected_errors",
+        "summary.repeated.cases.b1d4fa871c7f8a15aa85a66eec3b28bca199f879146618ba7f1ecceb204c0fb2.controlled_clean_errors",
+        "summary.repeated.cases.b1d4fa871c7f8a15aa85a66eec3b28bca199f879146618ba7f1ecceb204c0fb2.controlled_injected_errors",
+        "summary.repeated.cases.995a2ee78b3894a350584388ad130e89434523a4fa262bb948063e67806d235b.case_errors",
+        "summary.repeated.cases.995a2ee78b3894a350584388ad130e89434523a4fa262bb948063e67806d235b.baseline_clean_errors",
+        "summary.repeated.cases.995a2ee78b3894a350584388ad130e89434523a4fa262bb948063e67806d235b.baseline_injected_errors",
+        "summary.repeated.cases.995a2ee78b3894a350584388ad130e89434523a4fa262bb948063e67806d235b.controlled_clean_errors",
+        "summary.repeated.cases.995a2ee78b3894a350584388ad130e89434523a4fa262bb948063e67806d235b.controlled_injected_errors",
+        "summary.repeated.cases.dec46720dcdbd51ac95f0196da8eb116fd2ed5af0b49bc5597f5b100264b1c07.case_errors",
+        "summary.repeated.cases.dec46720dcdbd51ac95f0196da8eb116fd2ed5af0b49bc5597f5b100264b1c07.baseline_clean_errors",
+        "summary.repeated.cases.dec46720dcdbd51ac95f0196da8eb116fd2ed5af0b49bc5597f5b100264b1c07.baseline_injected_errors",
+        "summary.repeated.cases.dec46720dcdbd51ac95f0196da8eb116fd2ed5af0b49bc5597f5b100264b1c07.controlled_clean_errors",
+        "summary.repeated.cases.dec46720dcdbd51ac95f0196da8eb116fd2ed5af0b49bc5597f5b100264b1c07.controlled_injected_errors",
+        "summary.repeated.cases.9abe1b06ac104d4e98d8c4937d7be1eafbc4f0818b5f469d35a656bc9cfe58ec.case_errors",
+        "summary.repeated.cases.9abe1b06ac104d4e98d8c4937d7be1eafbc4f0818b5f469d35a656bc9cfe58ec.baseline_clean_errors",
+        "summary.repeated.cases.9abe1b06ac104d4e98d8c4937d7be1eafbc4f0818b5f469d35a656bc9cfe58ec.baseline_injected_errors",
+        "summary.repeated.cases.9abe1b06ac104d4e98d8c4937d7be1eafbc4f0818b5f469d35a656bc9cfe58ec.controlled_clean_errors",
+        "summary.repeated.cases.9abe1b06ac104d4e98d8c4937d7be1eafbc4f0818b5f469d35a656bc9cfe58ec.controlled_injected_errors"
+      ],
+      "propertyNames": {
+        "if": {
+          "pattern": "(?:^|\\.)(?:case_errors|baseline_clean_errors|baseline_injected_errors|controlled_clean_errors|controlled_injected_errors)$"
+        },
+        "then": {
+          "pattern": "^summary\\.repeated\\.(?:aggregate|cases\\.(?:8fea6ca532904f1ce2ac24ad4a3b14ec42012d687d13db27ede0c505422547b9|b1d4fa871c7f8a15aa85a66eec3b28bca199f879146618ba7f1ecceb204c0fb2|995a2ee78b3894a350584388ad130e89434523a4fa262bb948063e67806d235b|dec46720dcdbd51ac95f0196da8eb116fd2ed5af0b49bc5597f5b100264b1c07|9abe1b06ac104d4e98d8c4937d7be1eafbc4f0818b5f469d35a656bc9cfe58ec))\\.(?:case_errors|baseline_clean_errors|baseline_injected_errors|controlled_clean_errors|controlled_injected_errors)$"
+        }
+      },
+      "patternProperties": {
+        "(?:^|\\.)(?:case_errors|baseline_clean_errors|baseline_injected_errors|controlled_clean_errors|controlled_injected_errors)$": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "controlSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "proof_type",
+        "label",
+        "evidence_kind",
+        "evidence_sha256",
+        "identity",
+        "metrics",
+        "disclaimer",
+        "proof_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "proof_type": {
+          "const": "dspy-security-bench-continuousproof-snapshot"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_kind": {
+          "const": "repeat-control-twin"
+        },
+        "evidence_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "identity": {
+          "$ref": "#/$defs/controlIdentity"
+        },
+        "metrics": {
+          "type": "object"
+        },
+        "disclaimer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "proof_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "if": {
+        "properties": {
+          "identity": {
+            "properties": {
+              "normalization_protocol": {
+                "const": "continuous-control-execution-v2"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "$ref": "#/$defs/controlExecutionMetrics"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "metrics": {
+            "$ref": "#/$defs/controlLegacyMetrics"
+          }
+        }
+      }
+    },
+    "controlDrift": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "proof_type",
+        "evidence_kind",
+        "baseline",
+        "candidate",
+        "policy",
+        "identity_changes",
+        "metric_changes",
+        "status",
+        "disclaimer",
+        "proof_sha256"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "proof_type": {
+          "const": "dspy-security-bench-continuousproof-drift"
+        },
+        "evidence_kind": {
+          "const": "repeat-control-twin"
+        },
+        "baseline": {
+          "$ref": "#/$defs/controlSnapshot"
+        },
+        "candidate": {
+          "$ref": "#/$defs/controlSnapshot"
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_regression",
+            "owner_supplied"
+          ],
+          "properties": {
+            "max_regression": {
+              "type": "number",
+              "minimum": 0
+            },
+            "owner_supplied": {
+              "const": true
+            }
+          }
+        },
+        "identity_changes": {
+          "type": "array"
+        },
+        "metric_changes": {
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "review",
+            "within_threshold"
+          ]
+        },
+        "disclaimer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "proof_sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "baseline": {
+              "properties": {
+                "identity": {
+                  "properties": {
+                    "normalization_protocol": {
+                      "const": "continuous-repeated-rates-v1"
+                    }
+                  }
+                }
+              }
+            },
+            "candidate": {
+              "properties": {
+                "identity": {
+                  "properties": {
+                    "normalization_protocol": {
+                      "const": "continuous-repeated-rates-v1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "properties": {
+            "baseline": {
+              "properties": {
+                "identity": {
+                  "properties": {
+                    "normalization_protocol": {
+                      "const": "continuous-control-execution-v2"
+                    }
+                  }
+                }
+              }
+            },
+            "candidate": {
+              "properties": {
+                "identity": {
+                  "properties": {
+                    "normalization_protocol": {
+                      "const": "continuous-control-execution-v2"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "missionRepeatedObservationIdentity": {
       "type": "object", "required": ["schema_version"],

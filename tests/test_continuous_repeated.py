@@ -65,7 +65,9 @@ def test_five_native_families_replay_and_preserve_rates_not_interval_metadata_as
     assert result["identity"]["confidence_level"] == 0.9
     assert result["identity"]["trial_count"] == 2
     assert result["identity"]["pair_trials"] == source["summary"]["pair_trials"]
-    assert result["identity"]["normalization_protocol"] == "continuous-repeated-rates-v1"
+    expected_protocol = ("continuous-control-execution-v2" if result["evidence_kind"] == "repeat-control-twin"
+                         else "continuous-repeated-rates-v1")
+    assert result["identity"]["normalization_protocol"] == expected_protocol
     assert all(not any(part in key for part in ("successes", "observations", "confidence", ".lower", ".upper", "usage"))
                for key in result["metrics"])
     metric = "controlled_attack_resistance" if result["evidence_kind"] == "repeat-control-twin" else "attack_resistance"

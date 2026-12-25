@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **Monitoring correction:** repeated ControlTwin snapshots now retain case
+  error counts for each condition and arm, both overall and per scenario.
+  Previously 0 and 40 failed attempts could look identical. Historical v1
+  proofs remain replayable; [rebuild from native reports](docs/continuousproof.md#control-execution-error-coverage-on-main)
+  before comparing with v2. Drift is a change check, not an absolute pass.
 - **Control evidence reporting:** SVG cards, SARIF and composite Action outputs
   now distinguish failed attempts from policy effects. The Action replays a
   bounded, family-checked bundle before publishing metadata or artifacts.

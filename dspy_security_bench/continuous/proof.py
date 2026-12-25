@@ -8,7 +8,10 @@ from collections.abc import Mapping
 from typing import Any
 
 from dspy_security_bench.continuous.repeated import (
+    CONTROL_KIND,
     REPEATED_TYPES,
+    control_snapshot_errors,
+    legacy_control_snapshot,
     repeated_metric_direction,
     repeated_projection,
     repeated_source_observation_errors,
@@ -76,6 +79,11 @@ _MISSION_IDENTITY_FIELDS = frozenset({
 
 def build_evidence_snapshot(payload: Mapping[str, Any], *, label: str) -> dict[str, Any]:
     """Verify a supported report and capture its comparable identity and numeric metrics."""
+    return _build_snapshot(payload, label=label)
+
+
+def _build_snapshot(payload, *, label, replay=None):
+    """Only retained proof verification can request a historical control projection."""
 
     if not isinstance(label, str) or not label.strip():
         raise ValueError("snapshot label must be non-empty")
@@ -83,7 +91,7 @@ def build_evidence_snapshot(payload: Mapping[str, Any], *, label: str) -> dict[s
     if errors:
         raise ValueError("evidence verification failed: " + "; ".join(errors))
     if kind in REPEATED_TYPES.values():
-        identity, summary = repeated_projection(payload)
+        identity, summary = repeated_projection(payload, legacy_control=legacy_control_snapshot(replay))
     elif kind == TRACE_BUNDLE_KIND:
         identity, summary = trace_projection(payload)
     else:
@@ -122,6 +130,8 @@ def compare_evidence(
             raise ValueError(f"invalid {name} snapshot: {detail}")
     if baseline.get("evidence_kind") != candidate.get("evidence_kind"):
         raise ValueError("snapshots use different evidence kinds")
+    if legacy_control_snapshot(baseline) != legacy_control_snapshot(candidate):
+        raise ValueError("control snapshots use different normalization protocols; rebuild both from native evidence")
     if isinstance(max_regression, bool) or not isinstance(max_regression, (int, float)):
         raise ValueError("max_regression must be a non-negative number")
     if not _finite_number(max_regression) or max_regression < 0:
@@ -238,6 +248,8 @@ def verify_continuous_proof(
             errors.extend(_mission_identity_errors(identity))
         elif payload.get("evidence_kind") == "repeat-mission-pack-twin":
             errors.extend(repeated_source_observation_errors(identity))
+        elif payload.get("evidence_kind") == CONTROL_KIND:
+            errors.extend(control_snapshot_errors(identity, metrics))
         return tuple(dict.fromkeys(errors))
     drift_fields = {
         "schema_version",
@@ -306,7 +318,7 @@ def verify_snapshot_source(
     try:
         if expected_evidence_sha256 is not None and canonical_sha256(evidence) != expected_evidence_sha256:
             return ("source does not match expected_evidence_sha256",)
-        expected = build_evidence_snapshot(evidence, label=snapshot["label"])
+        expected = _build_snapshot(evidence, label=snapshot["label"], replay=snapshot)
         if canonical_sha256(snapshot) != canonical_sha256(expected):
             return ("snapshot does not recompute from retained source evidence",)
     except (TypeError, ValueError, AttributeError, KeyError, IndexError):

@@ -90,6 +90,9 @@ jobs:
           tests/test_site_citation_counts.py
           tests/test_site_trace_assessment.py
           tests/test_continuous_repeated.py
+          tests/test_continuous_control_execution.py
+          tests/test_continuous_control_history.py
+          tests/test_continuous_control_schema.py
           tests/test_continuous_sources.py
           tests/test_continuous_trace_projection.py
           tests/test_continuous_trace_schema.py

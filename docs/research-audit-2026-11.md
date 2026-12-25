@@ -8,6 +8,18 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: monitoring missed failed control executions — December 25, 2026
+
+[Inspect's error-handling guidance](https://inspect.aisi.org.uk/handling-errors.html)
+distinguishes ordinary outcomes from errors even when partial actions can be
+scored. Our two-trial synthetic comparison used the same agent label and
+policy, with either an empty response or an exception before acting. The
+previous projection reported no change as errors rose from 0 to 40: all
+performance rates were unchanged. The new control projection counts each
+condition and arm per scenario. These counts expose substitutions that leave
+the total fixed, but not a reshuffling across trials within the same slot.
+Use a separate execution requirement for persistent failures.
+
 ### Follow-up: carry execution context through handoffs — December 25, 2026
 
 For two alternating control trials, we varied whether each combination of

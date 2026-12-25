@@ -9,12 +9,13 @@ from typing import Any
 
 from dspy_security_bench.continuous.proof import (
     SNAPSHOT_TYPE,
+    _build_snapshot,
     _finite_number,
-    build_evidence_snapshot,
     compare_evidence,
     snapshot_assessment_requires_review,
     verify_continuous_proof,
 )
+from dspy_security_bench.continuous.repeated import legacy_control_snapshot
 from dspy_security_bench.mission.loader import canonical_sha256
 
 PLAN_TYPE = "dspy-security-bench-assurance-observation-plan"
@@ -157,12 +158,17 @@ def observe_plan(
     plan: Mapping[str, Any], evidence_loader: Callable[[str], Mapping[str, Any]]
 ) -> dict[str, Any]:
     """Verify current evidence through an injected read-only loader; take no response action."""
+    return _observe_plan(plan, evidence_loader)
 
+
+def _observe_plan(plan, evidence_loader, *, replay=None):
     errors = verify_plan(plan)
     if errors:
         raise ValueError("invalid observation plan: " + "; ".join(errors))
+    if replay is None and any(legacy_control_snapshot(job["baseline"]) for job in plan["jobs"]):
+        raise ValueError("legacy control baseline: rebuild the plan from retained native evidence")
     observations = []
-    for job in plan["jobs"]:
+    for index, job in enumerate(plan["jobs"]):
         reasons: list[str] = []
         snapshot = None
         drift = None
@@ -173,7 +179,8 @@ def observe_plan(
         try:
             evidence = evidence_loader(job["evidence_ref"])
             evidence_sha256 = canonical_sha256(evidence)
-            snapshot = build_evidence_snapshot(evidence, label=job["job_id"])
+            archived = replay[index]["snapshot"] if replay is not None else None
+            snapshot = _build_snapshot(evidence, label=job["job_id"], replay=archived)
             if snapshot["evidence_kind"] != job["expected_evidence_kind"]:
                 reasons.append("unexpected_evidence_kind")
             if job["baseline"] is not None:
@@ -266,7 +273,7 @@ def verify_observation(
     plan = payload.get("plan")
     if not isinstance(plan, Mapping) or errors:
         return tuple(dict.fromkeys(errors))
-    expected = observe_plan(plan, evidence_loader)
+    expected = _observe_plan(plan, evidence_loader, replay=payload["observations"])
     for field in sorted(set(expected) - {"observation_sha256"}):
         if canonical_sha256(payload.get(field)) != canonical_sha256(expected.get(field)):
             errors.append(f"{field} does not recompute")

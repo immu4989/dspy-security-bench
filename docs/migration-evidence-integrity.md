@@ -4,6 +4,31 @@ These changes are currently in source, not a new published release. Review them
 before upgrading a pinned organizational installation. No published model scores
 have been recalculated or revised by this work.
 
+## Control monitoring execution-error coverage
+
+New ContinuousProof `repeat-control-twin` snapshots use normalization
+`continuous-control-execution-v2`. Earlier control projections omitted execution
+errors not represented in native summary rates: a no-action fixture moving from
+0 to 40 errors could look unchanged. New aggregate and hashed per-pair metrics
+count all errors plus baseline-clean, baseline-injected, controlled-clean, and
+controlled-injected errors from verified cases. Native evidence and historical
+scores are unchanged.
+
+Legacy `continuous-repeated-rates-v1` control snapshots retain historical
+verification, not the new coverage. Mixed v1/v2 control comparisons are rejected;
+rebuild both roles from retained native sources rather than editing or rehashing
+archived snapshots. Other repeated families retain their normalization.
+Rebuild controller plans containing v1 control baselines before observing new
+evidence. New observations reject those plans even when the owner disables
+review on invalid input; historical observations can still be verified.
+
+Counts are lower-is-better and use the existing scalar allowance in **count
+units**; rates use proportion units. Equality with the allowance does not trigger
+review. Identically broken evidence can still be `within_threshold`: this is
+change review, not an absolute error gate. Use `proofrun execution SOURCE
+--expected-family control --require-no-case-errors` separately for that
+requirement. See [the exact metric paths and example](continuousproof.md#control-execution-error-coverage-on-main).
+
 ## Execution-error gates
 
 **On main after v0.19.0**, all five ProofRun generators and their native live

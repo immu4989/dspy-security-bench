@@ -357,7 +357,8 @@ dspy-security-bench watch verify drift.json --baseline-evidence before.json --ca
 The new evidence kinds are `repeat-twin`, `repeat-control-twin`,
 `repeat-incident-twin`, `repeat-mission-pack-twin`, and `repeat-authority-twin`.
 Use that exact name with controller `--kind`. A snapshot binds normalization
-protocol `continuous-repeated-rates-v1`, source digest, report/scenario identity,
+protocol `continuous-repeated-rates-v1` (or the control-specific revision below),
+source digest, report/scenario identity,
 agent or adapter label, trial/pair-trial counts, confidence level, isolation,
 statistical method, and pack version/digest where applicable. Procurement and newly
 generated IncidentTwin reports distinguish schema-admitted tool execution from
@@ -401,6 +402,47 @@ process for acceptance. Snapshot hashes and native replay establish consistency,
 not authenticated execution. Preserve the sources and independent digest pins.
 The separate single-run MissionPack identity correction above does not change this
 repeated-evidence projection or raw signed report bytes.
+
+#### Control execution-error coverage (on main)
+
+New `repeat-control-twin` snapshots use
+`identity.normalization_protocol: continuous-control-execution-v2`. The prior
+projection could miss recorded failures in policy-on cases: a no-action fixture
+changed from 0 to 40 case errors without changing its projected outcome rates.
+The correction counts errors from the natively verified trial cases, without
+changing historical ControlTwin scores or source bytes.
+
+Alongside existing rates, metrics now include
+`summary.repeated.aggregate.{case_errors,baseline_clean_errors,baseline_injected_errors,controlled_clean_errors,controlled_injected_errors}`.
+The same five counts appear under `summary.repeated.cases.<sha256>`, using the
+existing hashed pair identity. The four condition/arm counts sum to `case_errors`;
+one matched control pair has four case attempts per trial. Hashing known pair IDs
+does not anonymize them. All five error metrics are **lower-is-better**.
+
+`--max-regression` is still one scalar in each metric's native units, and review
+uses **strictly greater than**, not greater than or equal. A `0.02` allowance means
+0.02 proportion units for rates and 0.02 errors for counts; a count increase of
+1 exceeds it. An allowance of 40 can admit an increase of exactly 40 errors if no
+other rule requires review. An unchanged error-bearing source can still compare
+`within_threshold`, including through the observe-only controller. There is no
+new absolute error gate, automatic retry, production action, or independence
+claim. For a separate offline no-case-error requirement on the retained report:
+
+```sh
+dspy-security-bench proofrun execution after.json --expected-family control \
+  --require-no-case-errors --json
+```
+
+This returns 1 for valid error-bearing evidence and 2 for invalid input; a 0 is
+not task, containment, or deployment approval. Retain both the native evidence
+and the monitoring comparison.
+
+Historical `continuous-repeated-rates-v1` control snapshots remain verifiable
+under their original projection; they do not acquire the new error coverage.
+Do not compare a v1 control snapshot with v2. Rebuild **both** snapshots from
+retained native sources before a new comparison, preserving the old artifacts
+and revision. Other repeated evidence kinds keep their existing normalization.
+See [migration guidance](migration-evidence-integrity.md#control-monitoring-execution-error-coverage).
 
 ### Retained agent scans (on main)
 
