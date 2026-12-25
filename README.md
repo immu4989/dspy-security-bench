@@ -947,6 +947,13 @@ outcome stability, raw action traces, nested offline verification, ProofRun
 attestation, a validity-not-victory [source evidence
 ledger](submissions/source/README.md), and FederalProof export.
 
+On main, [document-only evaluation and offline calibration](docs/missionforge.md#document-only-observations-on-main)
+let agents read documents without structured authority/status/support labels.
+The checkout example covers current guidance, a material exception, and justified
+abstention, with deliberate failing controls. Reports bind the observation mode;
+the scorer still checks author-curated annotations, not independent language
+entailment. These scripted controls are not model performance measurements.
+
 On main, [local development/holdout split audits](docs/missionforge.md#check-developmentholdout-separation-on-main)
 flag exact query reuse, matching presented material, and conflicting labels.
 Optional pinned `pack run/repeat` guards check the retained split before loading

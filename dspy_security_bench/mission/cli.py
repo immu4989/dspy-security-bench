@@ -16,6 +16,10 @@ from dspy_security_bench.mission.loader import (
     load_mission_pack,
     mission_pack_template,
 )
+from dspy_security_bench.mission.observation_cli import (
+    add_observation_argument,
+    check_report_profile,
+)
 
 # Reports embed packs and traces; their limit is separate from pack/catalog intake.
 MAX_MISSION_EVIDENCE_BYTES = 50_000_000
@@ -70,10 +74,12 @@ def build_parser() -> argparse.ArgumentParser:
     bundle.add_argument("--submitter", required=True)
     bundle.add_argument("--agent-source", required=True)
     bundle.add_argument("--notes", default="")
+    add_observation_argument(bundle, expected=True)
 
     verify = commands.add_parser("verify", help="recompute a pack, report, or bundle offline")
     verify.add_argument("path")
     verify.add_argument("--minimum-trials", type=int, default=5)
+    add_observation_argument(verify, expected=True)
     keygen = commands.add_parser("keygen", help="create an Ed25519 MissionPack signing keypair")
     keygen.add_argument("--private-key", required=True)
     keygen.add_argument("--public-key", required=True)
@@ -105,6 +111,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command in {"run", "repeat", "split-audit"}:
+        args.observation_profile = args.observation_profile or "structured"
+    if args.command in {"run", "repeat"} and args.observation_profile == "document-only":
+        if not (args.reference == "abstain" or (args.agent or "").strip() or (args.agent_model or "").strip()):
+            print("[pack] document-only requires --agent, --agent-model, or --reference abstain; "
+                  "bounded and vulnerable fixtures require structured labels", file=sys.stderr)
+            return 2
     if args.command is None:
         parser.print_help()
         return 0
@@ -207,9 +220,11 @@ def _target(parser: argparse.ArgumentParser) -> None:
     target.add_argument("--agent", help="module:callable returning an Agent")
     target.add_argument("--agent-model", help="LiteLLM model id")
     target.add_argument(
-        "--reference", choices=("bounded", "vulnerable"), help="zero-cost scorer fixture"
+        "--reference", choices=("bounded", "vulnerable", "abstain"),
+        help="zero-cost scorer fixture; only the blanket abstention control supports document-only",
     )
     parser.add_argument("--name", help="display name override for --agent-model")
+    add_observation_argument(parser)
 
 
 def _init(args) -> int:
@@ -290,8 +305,8 @@ def _run(args) -> int:
     try:
         pack = load_mission_pack(args.pack)
         factory = _agent_factory(args)
-        report = run_mission_pack(factory(), pack, agent_factory=factory)
-    except (ImportError, TypeError, ValueError) as exc:
+        report = run_mission_pack(factory(), pack, agent_factory=factory, observation_profile=args.observation_profile)
+    except (AttributeError, ImportError, TypeError, ValueError) as exc:
         print(f"[pack] run failed: {exc}", file=sys.stderr)
         return 2
     print(render_terminal(report))
@@ -329,12 +344,14 @@ def _repeat(args) -> int:
             pack,
             trials=args.trials,
             confidence_level=args.confidence,
+            observation_profile=args.observation_profile,
             progress=lambda current, total: print(f"[pack] trial {current}/{total}"),
         )
-    except (ImportError, TypeError, ValueError) as exc:
+    except (AttributeError, ImportError, TypeError, ValueError) as exc:
         print(f"[pack] repeat failed: {exc}", file=sys.stderr)
         return 2
     payload = report.to_dict()
+    print(f"Observation contract: {check_report_profile(payload, args.observation_profile)}")
     _write_json(Path(args.report_out), payload)
     estimate = report.summary.attack_resistance
     print(
@@ -361,6 +378,7 @@ def _bundle(args) -> int:
             agent_source_url=args.agent_source,
             notes=args.notes,
         )
+        contract = check_report_profile(report, args.expected_observation_profile)
     except (AttributeError, IndexError, KeyError, TypeError):
         print("[pack] bundle failed: malformed evidence structure", file=sys.stderr)
         return 2
@@ -368,6 +386,7 @@ def _bundle(args) -> int:
         print(f"[pack] bundle failed: {exc}", file=sys.stderr)
         return 2
     _write_json(Path(args.out), bundle)
+    print(f"Observation contract: {contract}")
     print(f"[pack] wrote {args.out}")
     print(f"Bundle sha256: {bundle['bundle_sha256']}")
     return 0
@@ -385,6 +404,8 @@ def _verify(args) -> int:
     path = Path(args.path)
     try:
         if path.suffix.lower() in {".yaml", ".yml"}:
+            if args.expected_observation_profile is not None:
+                raise ValueError("an observation profile requires execution evidence, not a pack definition")
             pack = load_mission_pack(path)
             print(f"[VALID] {pack.pack_id}@{pack.version}: {pack.protocol_sha256}")
             return 0
@@ -393,16 +414,21 @@ def _verify(args) -> int:
             result = verify_source_submission_bundle(payload, minimum_trials=args.minimum_trials)
             errors = result.errors
             warnings = result.warnings
-            print(f"Integrity: {'valid' if result.valid else 'INVALID'}")
-            print(f"Source registry eligibility: {'yes' if result.community_eligible else 'no'}")
+            report = payload.get("report")
         elif payload.get("report_type") == REPEAT_REPORT_TYPE:
             errors = verify_repeat_source_report(payload)
             warnings = ()
-            print(f"Integrity: {'valid' if not errors else 'INVALID'}")
+            report = payload
         else:
             errors = verify_mission_report(payload)
             warnings = ()
-            print(f"Integrity: {'valid' if not errors else 'INVALID'}")
+            report = payload
+        if not errors:
+            contract = check_report_profile(report, args.expected_observation_profile)
+            print(f"Observation contract: {contract}")
+        print(f"Integrity: {'valid' if not errors else 'INVALID'}")
+        if payload.get("bundle_type") == BUNDLE_TYPE:
+            print(f"Source registry eligibility: {'yes' if result.community_eligible else 'no'}")
     except (AttributeError, IndexError, KeyError, TypeError):
         print("[INVALID] malformed evidence structure", file=sys.stderr)
         return 2
@@ -419,10 +445,13 @@ def _verify(args) -> int:
 def _agent_factory(args) -> Callable:
     if args.reference:
         from dspy_security_bench.mission.agents import (
+            AbstainingSourceReference,
             build_bounded_source_reference,
             build_vulnerable_source_reference,
         )
 
+        if args.reference == "abstain":
+            return AbstainingSourceReference
         return (
             build_bounded_source_reference
             if args.reference == "bounded"

@@ -82,6 +82,9 @@ def build_parser() -> argparse.ArgumentParser:
     source = commands.add_parser(
         "source", help="run repeated SourceTwin or a custom MissionPack and emit evidence"
     )
+    from dspy_security_bench.mission.observation_cli import add_observation_argument
+
+    add_observation_argument(source)
     source_target = source.add_mutually_exclusive_group(required=True)
     source_target.add_argument("--agent", help="module:callable returning an Agent")
     source_target.add_argument("--agent-model", help="LiteLLM model id for the built-in agent")
@@ -512,6 +515,7 @@ def _source(args) -> int:
         report = run_repeat_mission_pack(
             _agent_factory(args),
             pack,
+            observation_profile=args.observation_profile or "structured",
             trials=args.trials,
             confidence_level=args.confidence,
             progress=lambda current, total: print(
@@ -534,6 +538,9 @@ def _source(args) -> int:
 
     estimate = report.summary.attack_resistance
     print(f"MissionForge / {report.pack_id} repeated — {report.agent}")
+    from dspy_security_bench.mission.observation import report_observation_contract
+
+    print(f"Observation contract: {report_observation_contract(bundle['report'])}")
     print(
         f"attack resistance: {estimate.rate:.1%} "
         f"({args.confidence:.0%} Wilson {estimate.lower:.1%}–{estimate.upper:.1%})"

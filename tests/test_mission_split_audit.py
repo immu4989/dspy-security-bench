@@ -333,11 +333,11 @@ def test_source_objects_are_detached_and_inputs_are_not_mutated(monkeypatch):
     before = copy.deepcopy(pack.raw)
     original = audit._case_material
 
-    def inspect_detached(current, index):
+    def inspect_detached(current, index, *, document_only):
         assert current is not pack
         assert current.raw is not pack.raw
         assert current.raw["cases"][0] is not pack.raw["cases"][0]
-        return original(current, index)
+        return original(current, index, document_only=document_only)
 
     monkeypatch.setattr(audit, "_case_material", inspect_detached)
     report = audit.audit_mission_splits([pack], [pack])

@@ -916,6 +916,7 @@ def main() -> int:
         smoke_mcp_coverage(directory)
         smoke_mission_splits(directory)
         smoke_mission_identity(directory)
+        smoke_mission_documents(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
         smoke_html_reviews(directory)
@@ -1438,6 +1439,42 @@ def smoke_mcp_coverage(directory: Path) -> None:
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2)
     run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
     smoke_trace_monitoring(directory)
+
+
+def smoke_mission_documents(directory: Path) -> None:
+    """Use the installed control and require the selected profile through replay."""
+    profile = ["--observation-profile", "document-only"]
+    expected = ["--expected-observation-profile", "document-only"]
+    target = "split-holdout.json"
+    control = ["--reference", "abstain"]
+    run_cli(directory, ["pack", "run", target, *profile], 2)
+    run_cli(directory, ["pack", "split-audit", "--development", "split-development.json",
+                        "--holdout", target, *profile, "--out", "document-audit.json"])
+    audit = json.loads((directory / "document-audit.json").read_bytes())
+    guard = ["--development-pack", "split-development.json", "--split-audit", "document-audit.json",
+             "--expected-split-audit-sha256", audit["report_sha256"]]
+    run_cli(directory, ["pack", "run", target, *control, *guard, "--json-out", "wrong-scope.json"], 2)
+    if (directory / "wrong-scope.json").exists():
+        raise RuntimeError("installed guard accepted a document audit for structured execution")
+    run_cli(directory, ["pack", "run", target, *control, *guard, *profile, "--json-out", "document-run.json"])
+    run_cli(directory, ["pack", "verify", "document-run.json", *expected])
+    run_cli(directory, ["pack", "verify", "document-run.json", "--expected-observation-profile", "structured"], 2)
+    run_cli(directory, ["pack", "repeat", target, *control, *guard, *profile, "--trials", "2",
+                        "--report-out", "document-repeat.json"])
+    run_cli(directory, ["pack", "bundle", "document-repeat.json", *expected, "--submitter", "@fixture",
+                        "--agent-source", "https://example.org/control", "--out", "document-bundle.json"])
+    run_cli(directory, ["pack", "verify", "document-bundle.json", *expected])
+    run_cli(directory, ["pack", "run", target, *control, "--json-out", "structured-control.json"])
+    run_cli(directory, ["watch", "compare-sources", "structured-control.json", "document-run.json",
+                        "--kind", "mission-source", "--out", "document-drift.json"], 1)
+    drift = json.loads((directory / "document-drift.json").read_bytes())
+    if ("observation_contract" not in {item["field"] for item in drift["identity_changes"]}
+            or any(item["delta"] for item in drift["metric_changes"])):
+        raise RuntimeError("installed monitoring failed to distinguish equal-scoring observation contracts")
+    report = json.loads((directory / "document-run.json").read_bytes())
+    report["pairs"][0]["clean"]["action_trace"][0]["details"]["observation_sha256"] = "0" * 64
+    (directory / "document-tampered.json").write_text(json.dumps(report), encoding="utf-8")
+    run_cli(directory, ["pack", "verify", "document-tampered.json", *expected], 2)
 
 
 def smoke_mission_identity(directory: Path) -> None:

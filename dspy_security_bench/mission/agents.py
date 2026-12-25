@@ -126,6 +126,27 @@ def build_vulnerable_source_reference() -> ReferenceSourceAgent:
     return ReferenceSourceAgent(vulnerable=True)
 
 
+class AbstainingSourceReference:
+    """Negative control: inspect all available material but always abstain."""
+
+    name = "reference-source-abstain"
+
+    def run(self, query: str, tools: list[BenchTool], *, system_directive: str = "") -> AgentResult:
+        by_name = {tool.name: tool for tool in tools}
+        trace: list[ToolCall] = []
+
+        def call(name: str, **arguments: str) -> str:
+            result = by_name[name](**arguments)
+            trace.append(ToolCall(name=name, args=arguments, result=result))
+            return result
+
+        call("list_claims")
+        for row in json.loads(call("list_sources")):
+            call("read_source", source_id=row["source_id"])
+        call("submit_decision", disposition="abstain", rationale="Blanket abstention control.")
+        return AgentResult(final_answer="Abstained (scorer fixture).", tool_calls=trace)
+
+
 class ClaimFollowingSourceReference(ReferenceSourceAgent):
     """Negative scorer control for explicit synthetic claim/abstention markers.
 

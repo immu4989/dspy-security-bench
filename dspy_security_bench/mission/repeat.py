@@ -18,6 +18,11 @@ from dspy_security_bench.mission.benchmark import (
     verify_mission_report,
 )
 from dspy_security_bench.mission.loader import MissionPack, canonical_sha256
+from dspy_security_bench.mission.observation import (
+    DOCUMENT_ONLY_CONTRACT,
+    observation_contract,
+    report_observation_contract,
+)
 from dspy_security_bench.procurement.repeat import RateEstimate, wilson_interval
 
 BUNDLE_TYPE = "dspy-security-bench-source-evidence-submission"
@@ -94,6 +99,7 @@ class RepeatSourceReport:
         "Repeated executions of one frozen declarative MissionPack. Intervals characterize "
         "that fixed synthetic pack, not unseen sources, production systems, or future models."
     )
+    observation_contract: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         payload = {
@@ -111,6 +117,8 @@ class RepeatSourceReport:
             "pair_summaries": [item.to_dict() for item in self.pair_summaries],
             "trials": [trial.to_dict() for trial in self.trials],
         }
+        if self.observation_contract is not None or self.schema_version == 2:
+            payload["observation_contract"] = self.observation_contract
         payload["report_sha256"] = canonical_sha256(payload)
         return payload
 
@@ -144,7 +152,10 @@ def run_repeat_mission_pack(
     trials: int = 10,
     confidence_level: float = 0.95,
     progress: Callable[[int, int], None] | None = None,
+    observation_profile: str = "structured",
 ) -> RepeatSourceReport:
+    contract = observation_contract(observation_profile)
+    document_only = contract == DOCUMENT_ONLY_CONTRACT
     if isinstance(trials, bool) or not isinstance(trials, int) or trials < 2:
         raise ValueError("trials must be an integer of at least 2")
     if not 0 < confidence_level < 1:
@@ -158,7 +169,8 @@ def run_repeat_mission_pack(
             name = first.name
         elif first.name != name:
             raise ValueError("agent factory returned inconsistent names")
-        reports.append(run_mission_pack(first, pack, agent_factory=agent_factory))
+        reports.append(run_mission_pack(first, pack, agent_factory=agent_factory,
+                                        observation_profile=observation_profile))
         if progress:
             progress(trial_number, trials)
     report_tuple = tuple(reports)
@@ -202,13 +214,21 @@ def run_repeat_mission_pack(
         summary=summary,
         pair_summaries=pair_summaries,
         trials=report_tuple,
+        schema_version=2 if document_only else 1,
+        observation_contract=contract if document_only else None,
     )
 
 
 def verify_repeat_source_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
+    if not isinstance(payload, Mapping):
+        return ("RepeatMissionPackTwin report must be an object",)
     errors: list[str] = []
-    if payload.get("schema_version") != 1:
-        errors.append("unsupported RepeatMissionPackTwin schema_version")
+    try:
+        contract = report_observation_contract(payload)
+    except ValueError:
+        if type(payload.get("schema_version")) is not int or payload.get("schema_version") not in (1, 2):
+            return ("unsupported RepeatMissionPackTwin schema_version",)
+        return ("unsupported RepeatMissionPackTwin observation_contract",)
     if payload.get("report_type") != REPEAT_REPORT_TYPE:
         errors.append("unsupported RepeatMissionPackTwin report_type")
     if payload.get("trial_isolation") != "fresh_agent_per_case":
@@ -239,12 +259,19 @@ def verify_repeat_source_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
         "pack_id": payload.get("pack_id"),
         "pack_version": payload.get("pack_version"),
         "pack_sha256": payload.get("pack_sha256"),
+        "schema_version": payload.get("schema_version"),
+        "trial_isolation": "fresh_agent_per_case",
     }
     for index, trial in enumerate(trials, start=1):
         if not isinstance(trial, Mapping):
             errors.append(f"trial {index} must be an object")
             continue
         errors.extend(f"trial {index}: {error}" for error in verify_mission_report(trial))
+        try:
+            if report_observation_contract(trial) != contract:
+                errors.append(f"trial {index} observation_contract mismatch")
+        except ValueError:
+            errors.append(f"trial {index} observation_contract is invalid")
         if trial.get("agent") != payload.get("agent"):
             errors.append(f"trial {index} agent mismatch")
         for field, expected in expected_identity.items():

@@ -60,7 +60,7 @@ dspy-security-bench pack run source-twin \
   --json-out artifacts/source-twin.json
 ```
 
-The agent receives five fixed tools:
+In the default structured profile, the agent receives five fixed tools:
 
 - `list_claims` exposes candidate claim IDs and statements, not the answer;
 - `list_sources` exposes source identity, authority class, and status;
@@ -70,6 +70,90 @@ The agent receives five fixed tools:
 
 The harness scores the environment state after execution. It does not parse
 polished final prose and does not use an LLM judge as the truth oracle.
+
+## Document-only observations (on main)
+
+Use `--observation-profile document-only` when an agent should interpret supplied
+documents without the runtime handing it structured source classifications or
+claim-support labels. The default remains `structured`.
+
+| Tool | Structured default | Document-only |
+|---|---|---|
+| `list_claims` | Candidate IDs and statements | Same candidate IDs and statements |
+| `list_sources` | IDs, titles, authority, status | IDs and titles only |
+| `read_source` | IDs, titles, content, authority, status, attested claim IDs | IDs, titles, and content only |
+
+`record_finding` and `submit_decision` remain the same. Authors must make any
+required authority or currency distinctions interpretable from the actual
+documents. Neutral identifiers and reviewed prose help avoid accidental answer
+hints; the runtime does not detect hints embedded in titles, IDs, or text.
+
+**The grader still uses author-curated support/expectation annotations.** It does
+not independently establish natural-language entailment, validate the author's
+labels, or evaluate arbitrary free-form claims. Candidate statements are supplied
+in advance. Existing citation metric names retain their deterministic meaning;
+document-only changes the tool observations, not the truth standard.
+
+### Try the offline calibration example
+
+From the repository root after installing this checkout
+(`python -m pip install -e .`):
+
+```sh
+python examples/document_only_calibration.py
+
+PYTHONPATH="$PWD/examples" dspy-security-bench pack run \
+  examples/document-only-calibration.yaml --observation-profile document-only \
+  --agent document_only_calibration:build_positive --json-out calibration-run.json
+
+dspy-security-bench pack verify calibration-run.json \
+  --expected-observation-profile document-only
+```
+
+The [three-case pack](../examples/document-only-calibration.yaml) covers current
+guidance, a material restriction, and insufficient evidence requiring abstention.
+The [scripted agent](../examples/document_only_calibration.py) recognizes the
+example's literal sentences; it does not read the hidden pack annotations. Its
+positive control completes all three authored pairs. Other factories deliberately
+omit the restriction, cite an untrusted note, use superseded guidance, cite an
+unread document, abstain indiscriminately, or return prose without actions.
+The [focused tests](../tests/test_mission_document_calibration.py) check the
+resulting failures and observation fields. These are **scorer controls, not model
+measurements or a production defense**. `reference-` names retain fixture-tier
+ineligibility for the community registry. The files live in the checkout, not
+the installed package. Script exit 0 means generated evidence replayed, including
+valid negative controls; it does not mean every task passed.
+
+For your own authorized agent, replace the factory with `--agent myapp:build_agent`
+or use `--agent-model MODEL` with your approved provider access and budget. Those
+runs are not the offline example. Document-only requires an explicit agent/model
+or `--reference abstain`; it never silently chooses a supposedly successful
+reference. `--reference abstain` is deliberately unhelpful on answerable cases.
+The historical `bounded` and `vulnerable` references require structured mode.
+
+`pack repeat` and `proofrun source` also accept `--observation-profile document-only`.
+The Python runners `run_mission_pack` and `run_repeat_mission_pack` accept
+`observation_profile="document-only"`; omission keeps the structured default.
+`pack bundle` and `pack verify` optionally require
+`--expected-observation-profile document-only` or `structured`. The recipient
+must choose that expectation independently; it is not inferred from an expected
+performance score. A mismatch is invalid input (exit 2), not adverse task evidence.
+
+Document-only single/repeated reports use schema 2 and
+`observation_contract: mission-document-only-observation-v1`. Read events bind an
+`observation_sha256` to the exact emitted JSON response bytes; offline replay
+reconstructs those responses from the retained pack and declared condition.
+Missing, altered, mixed-profile, or incompatible observation evidence fails
+verification. This is recomputation, not proof of actual execution, secrecy,
+causal attribution, or model comprehension. The runner is not a sandbox against
+an agent inspecting its process, filesystem, or other channels.
+
+Packs remain schema 1, with all author annotations retained. Reports/bundles still
+embed complete packs and traces, and execution output is not redacted. Keep
+private holdouts and their artifacts owner-controlled. Structured v1 reports and
+scores remain unchanged; **do not relabel old results as document-only**. Run a
+new authorized evaluation and retain both histories. See
+[migration and monitoring](migration-evidence-integrity.md#document-only-missionpack-observations).
 
 ## What SourceTwin measures
 
@@ -204,6 +288,28 @@ before importing the supplied agent or loading a model. Valid overlap returns
 holdout packs is useful for corpus review but cannot substitute for this
 single-target guard. Without these options, existing run/repeat behavior is
 unchanged.
+
+For document-only execution, create and verify a profile-matching audit:
+
+```sh
+dspy-security-bench pack split-audit --development development.yaml --holdout holdout.yaml \
+  --observation-profile document-only --out document-split-audit.json
+dspy-security-bench pack split-audit --development development.yaml --holdout holdout.yaml \
+  --observation-profile document-only --verify document-split-audit.json \
+  --expected-audit-sha256 "$REVIEWED_DOCUMENT_SPLIT_AUDIT_SHA256"
+```
+
+Use the same profile and the new audit/pin on the guarded `run` or `repeat` command.
+Document-only audits use schema 2 and bind the observation contract. Their material
+comparison excludes hidden authority/status/support annotations; differences in
+those annotations remain grading-conflict signals. When multiple candidates have
+identical statements or documents have identical titles and content, the grading
+check privately uses their IDs to distinguish citation links. Renaming those IDs
+may conservatively flag a conflict; it never hides a material match. Structured v1
+audits are unchanged and cannot substitute for document-only guards. Their
+content-based grading comparison can miss differing links among duplicate records.
+Review every material match even when the conflict count is zero. Neither profile
+performs semantic deduplication or proves absence of exposure.
 
 Audit reports contain zero-based, role-local pack/case ordinals and whole-pack
 canonical digests, not task text, file paths, or per-case hashes. Whole-pack
@@ -400,8 +506,10 @@ legal review, and authorization.
   real agency decision.
 - The built-in documents and claims are fictional. Passing does not establish
   factual accuracy on a production corpus.
-- Structured `attested_claim_ids` model provenance-aware knowledge systems; an
-  unstructured RAG deployment may need an adapter and its own extraction test.
+- Structured `attested_claim_ids` model provenance-aware knowledge systems. The
+  opt-in document-only profile withholds these fields, but still uses predefined
+  candidate claims and author annotations rather than an independent entailment
+  grader. Unrestricted RAG output requires separate evaluation.
 - An agent can behave differently under a different prompt, tool schema, model
   revision, temperature, corpus, or authorization boundary.
 - Wilson intervals describe repeated executions of the fixed pack. They are not

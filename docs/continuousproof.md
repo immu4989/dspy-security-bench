@@ -203,8 +203,9 @@ Such changes now require review independently of scalar regression allowances.
 This corrects comparison scope, not the underlying mission scores.
 
 For kind `mission-source`, required identity includes `agent`, `pack_id`,
-`pack_version`, `pack_sha256`, `report_schema_version: 1`, `trial_isolation`, and
-`observation_contract: mission-structured-observation-v1`. Isolation is explicitly
+`pack_version`, `pack_sha256`, `report_schema_version`, `trial_isolation`, and
+`observation_contract`. Structured reports bind schema 1 and
+`mission-structured-observation-v1`. Isolation is explicitly
 `fresh_agent_per_case` or `shared_agent_across_cases`; the two are not interchangeable.
 
 The required identity fields are typed and checked during snapshot verification;
@@ -214,11 +215,33 @@ revision. Rebuild snapshots from the retained native reports, then rebuild deriv
 comparisons/observations into new files. Do not relabel or rehash old snapshots.
 See the [migration guidance](migration-evidence-integrity.md#single-run-missionpack-monitoring-identity).
 
-Other evidence families and repeated-MissionPack normalization are unchanged.
-The fixed observation profile describes the existing `attested_claim_ids` tool
-behavior; **document-only mode is not implemented** by this correction. A bound
-profile and source-backed replay do not authenticate execution or prove what an
-external model observed.
+That correction left other evidence families and repeated-MissionPack
+normalization unchanged. Its structured profile describes the existing
+`attested_claim_ids` tool behavior; the document-only extension below is separate.
+A bound profile and source-backed replay do not authenticate execution or prove
+what an external model observed.
+
+### Document-only MissionPack monitoring (on main)
+
+Native document-only single/repeated reports bind schema 2 and
+`mission-document-only-observation-v1`. Single-run snapshots remain
+`mission-source`; repeated snapshots remain `repeat-mission-pack-twin`. Both
+include the observation condition in comparison identity, so a structured to
+document-only change requires review even with the same pack digest and scores.
+Mixed-profile repeated evidence is invalid, not an averaged comparable result.
+
+```sh
+dspy-security-bench watch compare-sources structured-run.json document-run.json \
+  --kind mission-source --out observation-change.json
+```
+
+Exit 1 signals the valid scope change; it is not evidence that one profile/model
+is better. Preserve original sources and independent pins. Existing structured
+v1 normalization remains supported; document-only report/read evidence must come
+from new execution, not relabeled archives. Response-hash replay establishes
+consistency with the declared tool view, not runtime secrecy or independently
+verified language understanding. See [migration](migration-evidence-integrity.md#document-only-missionpack-observations)
+and [calibration controls](missionforge.md#try-the-offline-calibration-example).
 
 ### Source-bound TraceProof and MCP coverage monitoring (on main)
 

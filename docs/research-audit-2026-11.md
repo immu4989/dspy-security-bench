@@ -8,6 +8,33 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: separate document observations from grading labels — December 25, 2026
+
+NIST's [agentic evaluation-probe project](https://www.nist.gov/programs-projects/building-evaluation-probes-agentic-ai)
+uses curated documents and citation-focused checks. Its [evaluation-cheating review](https://www.nist.gov/caissi/cheating-ai-agent-evaluations)
+distinguishes solution contamination from grader gaming, while
+[AI 800-3](https://www.nist.gov/news-events/news/2026/02/new-report-expanding-ai-evaluation-toolbox-statistical-models)
+separates performance on a fixed benchmark from broader-population performance.
+These sources motivate clear observation conditions and scorer controls; they do
+not endorse this implementation or establish its validity for a deployment.
+
+MissionPack's existing structured profile intentionally exposes authority/status
+and attested claim IDs for provenance-aware systems. The opt-in document-only
+profile removes those fields from the fixed tools, preserving document text and
+candidate claims. V2 reports bind the declared condition and emitted read-response
+hashes; repeated evidence, split audits, and monitoring retain profile identity.
+The [three-case calibration example](missionforge.md#try-the-offline-calibration-example)
+uses neutral IDs, explicit fictional documents, and scripted positive/negative
+controls for current guidance, material exceptions, citations, and abstention.
+
+This is not NIST's rubric/LM-judge methodology: the deterministic scorer still
+uses author-curated support and expected-answer annotations. The example checks
+harness behavior, not model robustness or semantic generalization. Response
+replay cannot establish that an external model saw only those observations, and
+same-process execution is not a secrecy boundary. Private reports still contain
+the complete pack. Independent annotation review, actual authorized model runs,
+adaptive evaluation, and realistic domain-owner validation remain open work.
+
 ### Follow-up: local split checks before evaluation — December 18, 2026
 
 NIST's [evaluation-cheating review](https://www.nist.gov/caissi/cheating-ai-agent-evaluations)

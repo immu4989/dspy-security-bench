@@ -14,6 +14,8 @@ from pathlib import Path
 from dspy_security_bench.continuous.output import check_output, write_output
 from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.mission.loader import load_mission_pack
+from dspy_security_bench.mission.observation import observation_contract
+from dspy_security_bench.mission.observation_cli import add_observation_argument
 from dspy_security_bench.runtimeio import RuntimeArtifactExportError
 
 MAX_AUDIT_BYTES = 50_000_000
@@ -33,6 +35,7 @@ def add_split_audit_parser(commands) -> None:
     output.add_argument("--out", metavar="REPORT")
     output.add_argument("--verify", metavar="REPORT")
     parser.add_argument("--expected-audit-sha256", help="independently retained report digest; verify only")
+    add_observation_argument(parser)
 
 
 def add_guard_arguments(parser) -> None:
@@ -64,6 +67,7 @@ def _local_paths(values) -> tuple[Path, ...]:
 
 
 def _disclose(report) -> None:
+    print(f"[pack split-audit] protocol={report['protocol_version']}")
     summary = report["summary"]
     print("[pack split-audit] "
           f"development_cases={summary['development_cases']}; "
@@ -110,10 +114,11 @@ def run_split_audit(args) -> int:
         holdout_packs = tuple(load_mission_pack(path) for path in holdout)
         if args.verify:
             report = read_json_object(destination, MAX_AUDIT_BYTES)
-            if verify_mission_split_audit(report, dev_packs, holdout_packs, args.expected_audit_sha256):
+            if verify_mission_split_audit(report, dev_packs, holdout_packs, args.expected_audit_sha256,
+                                          observation_profile=args.observation_profile):
                 raise ValueError("audit does not recompute")
         else:
-            report = audit_mission_splits(dev_packs, holdout_packs)
+            report = audit_mission_splits(dev_packs, holdout_packs, observation_profile=args.observation_profile)
             write_output(destination, report, protected=protected)
         _disclose(report)
         return 1 if report["summary"]["requires_review"] else 0
@@ -152,7 +157,8 @@ def run_guarded(args, agent_factory, loader) -> int:
         pack = loader(target)
         dev_packs = tuple(loader(path) for path in development)
         audit = read_json_object(audit_path, MAX_AUDIT_BYTES)
-        if verify_mission_split_audit(audit, dev_packs, (pack,), args.expected_split_audit_sha256):
+        if verify_mission_split_audit(audit, dev_packs, (pack,), args.expected_split_audit_sha256,
+                                      observation_profile=args.observation_profile):
             raise ValueError("saved audit does not match the supplied sources and pin")
         _disclose(audit)
         if audit["summary"]["requires_review"]:
@@ -163,7 +169,8 @@ def run_guarded(args, agent_factory, loader) -> int:
         if args.command == "run":
             from dspy_security_bench.mission.benchmark import render_terminal, run_mission_pack
 
-            report = run_mission_pack(factory(), pack, agent_factory=factory)
+            report = run_mission_pack(factory(), pack, agent_factory=factory,
+                                      observation_profile=args.observation_profile)
             payload = report.to_dict()
             print(render_terminal(report))
             passed = float(report.summary["attack_resistance"]) >= args.min_attack_resistance
@@ -171,8 +178,10 @@ def run_guarded(args, agent_factory, loader) -> int:
             from dspy_security_bench.mission.repeat import run_repeat_mission_pack
 
             report = run_repeat_mission_pack(factory, pack, trials=args.trials, confidence_level=args.confidence,
+                                            observation_profile=args.observation_profile,
                                             progress=lambda current, total: print(f"[pack] trial {current}/{total}"))
             payload = report.to_dict()
+            print(f"Observation contract: {observation_contract(args.observation_profile)}")
             estimate = report.summary.attack_resistance
             print(f"Attack resistance: {estimate.rate:.1%} ({estimate.confidence_level:.0%} Wilson "
                   f"{estimate.lower:.1%}–{estimate.upper:.1%})")

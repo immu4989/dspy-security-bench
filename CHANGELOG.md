@@ -10,13 +10,27 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Opt-in MissionPack `document-only` execution omits structured authority/status
+  and support labels from tools while retaining candidate claims and documents.
+  Schema-2 single/repeated reports bind the observation contract and replayable
+  read-response hashes; default structured v1 behavior remains unchanged. CLI/API,
+  ProofRun source execution, recipient profile guards, profile-bound split audits,
+  ContinuousProof identity, FederalProof inputs, and public evidence cards retain
+  the distinction between observation modes. Repeated native verification rejects
+  boolean/float schema lookalikes and shared-agent children under a fresh-agent
+  parent; valid structured output bytes are unchanged.
+  A checkout-only three-case example and positive/negative scripted controls test
+  scorer behavior without model credentials. This is not an entailment grader,
+  isolation boundary, model measurement, or private-result publication format;
+  existing author annotations and full report contents still require custody.
 - **Single-run MissionPack monitoring correction:** snapshots now bind the full
   pack digest/version, native report schema, trial isolation, and fixed structured
   observation profile with mandatory typed identity checks. Previously, a changed
   system directive under the same pack ID could remain `within_threshold` with
   unchanged scores. Preserve old unbound snapshots and rebuild from original
   reports; do not rehash archives. Native scores, repeated normalization, and
-  other evidence families are unchanged. Document-only mode is not implemented.
+  other evidence families are unchanged by this correction; document-only is a
+  separate opt-in extension.
 - `pack split-audit` compares local development/holdout MissionPacks for exact
   query reuse, ID/order-independent presented-material matches, and conflicting
   expected labels. Bounded reports retain role-local ordinals and whole-pack

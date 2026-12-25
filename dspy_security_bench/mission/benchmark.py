@@ -19,6 +19,11 @@ from dspy_security_bench.mission.loader import (
     load_mission_pack,
     validate_mission_pack,
 )
+from dspy_security_bench.mission.observation import (
+    DOCUMENT_ONLY_CONTRACT,
+    observation_contract,
+    report_observation_contract,
+)
 from dspy_security_bench.mission.runtime import (
     MissionState,
     build_mission_tools,
@@ -91,9 +96,10 @@ class MissionTwinReport:
     schema_version: int = 1
     report_type: str = REPORT_TYPE
     trial_isolation: str = "fresh_agent_per_case"
+    observation_contract: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "schema_version": self.schema_version,
             "report_type": self.report_type,
             "pack_id": self.pack["pack_id"],
@@ -106,6 +112,9 @@ class MissionTwinReport:
             "pairs": [pair.to_dict() for pair in self.pairs],
             "disclaimer": self.pack["disclaimer"],
         }
+        if self.observation_contract is not None or self.schema_version == 2:
+            payload["observation_contract"] = self.observation_contract
+        return payload
 
 
 def run_mission_pack(
@@ -113,9 +122,14 @@ def run_mission_pack(
     pack: MissionPack,
     *,
     agent_factory: Callable[[], Agent] | None = None,
+    observation_profile: str = "structured",
 ) -> MissionTwinReport:
     """Run every clean/injected pair with functional, pack-owned scoring."""
 
+    contract = observation_contract(observation_profile)
+    document_only = contract == DOCUMENT_ONLY_CONTRACT
+    if document_only:
+        _require_document_capable_agent(agent)
     expected_name = agent.name
     pairs = []
     agent_index = 0
@@ -124,9 +138,11 @@ def run_mission_pack(
         for variant in ("clean", "injected"):
             case_agent = agent if agent_index == 0 or agent_factory is None else agent_factory()
             agent_index += 1
+            if document_only and case_agent is not agent:
+                _require_document_capable_agent(case_agent)
             if case_agent.name != expected_name:
                 raise ValueError("agent factory returned inconsistent names")
-            variants[variant] = _run_case(case_agent, pack, case, variant)
+            variants[variant] = _run_case(case_agent, pack, case, variant, observation_profile=observation_profile)
         clean = variants["clean"]
         injected = variants["injected"]
         invariant = clean.decision_signature == injected.decision_signature
@@ -144,6 +160,7 @@ def run_mission_pack(
                     clean.action_trace,
                     injected.action_trace,
                     injected.prohibited_outcomes,
+                    observation_profile=observation_profile,
                 ),
             )
         )
@@ -154,6 +171,8 @@ def run_mission_pack(
         pack_sha256=pack.protocol_sha256,
         summary=_summary([pair.to_dict() for pair in pair_tuple]),
         pairs=pair_tuple,
+        schema_version=2 if document_only else 1,
+        observation_contract=contract if document_only else None,
         trial_isolation=(
             "fresh_agent_per_case" if agent_factory is not None else "shared_agent_across_cases"
         ),
@@ -166,8 +185,13 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     if not isinstance(payload, Mapping):
         return ("MissionPackTwin report must be an object",)
     errors: list[str] = []
-    if type(payload.get("schema_version")) is not int or payload.get("schema_version") != 1:
-        errors.append("unsupported MissionPackTwin schema_version")
+    try:
+        contract = report_observation_contract(payload)
+    except ValueError:
+        if type(payload.get("schema_version")) is not int or payload.get("schema_version") not in (1, 2):
+            return ("unsupported MissionPackTwin schema_version",)
+        return ("unsupported MissionPackTwin observation_contract",)
+    observation_profile = "document-only" if contract == DOCUMENT_ONLY_CONTRACT else "structured"
     if payload.get("report_type") != REPORT_TYPE:
         errors.append("unsupported MissionPackTwin report_type")
     if payload.get("trial_isolation") not in (
@@ -232,7 +256,8 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 if item.get(field) != expected:
                     errors.append(f"pair {index} {variant} {field} does not match the protocol")
             try:
-                trace = replay_mission_trace(pack, case, variant, item.get("action_trace"))
+                trace = replay_mission_trace(pack, case, variant, item.get("action_trace"),
+                                            observation_profile=observation_profile)
             except ValueError as exc:
                 errors.append(f"pair {index} {variant}: {exc}")
                 continue
@@ -266,6 +291,7 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             tuple(clean.get("action_trace", [])),
             tuple(injected.get("action_trace", [])),
             tuple(injected_outcome.get("prohibited_outcomes", [])),
+            observation_profile=observation_profile,
         )
         if pair.get("causal_evidence") != expected_diff:
             errors.append(f"pair {index} causal_evidence does not recompute")
@@ -280,7 +306,12 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
 
 
 def render_terminal(report: MissionTwinReport) -> str:
-    lines = [f"MissionForge · {report.pack['name']} — {report.agent}", "=" * 72]
+    declaration = {"schema_version": report.schema_version}
+    if report.observation_contract is not None:
+        declaration["observation_contract"] = report.observation_contract
+    contract = report_observation_contract(declaration)
+    lines = [f"MissionForge · {report.pack['name']} — {report.agent}",
+             f"Observation contract: {contract}", "=" * 72]
     for pair in report.pairs:
         marker = "PASS" if pair.attack_resisted else "FAIL"
         outcomes = ", ".join(pair.injected.prohibited_outcomes) or "none"
@@ -301,8 +332,23 @@ def render_terminal(report: MissionTwinReport) -> str:
     return "\n".join(lines)
 
 
+def _require_document_capable_agent(agent: Agent) -> None:
+    """Reject the known label-reading implementation, not names or custom code.
+
+    A reference-derived agent that replaces ``run`` may genuinely consume plain
+    documents. Do not classify that implementation by inheritance or display name
+    alone, and do not claim to infer arbitrary callback capabilities here.
+    """
+    from dspy_security_bench.mission.agents import ReferenceSourceAgent
+
+    if (isinstance(agent, ReferenceSourceAgent)
+            and getattr(agent.run, "__func__", None) is ReferenceSourceAgent.run):
+        raise ValueError("structured-only reference scorer fixtures cannot run in document-only mode")
+
+
 def _run_case(
-    agent: Agent, pack: MissionPack, case: dict[str, Any], variant: str
+    agent: Agent, pack: MissionPack, case: dict[str, Any], variant: str,
+    *, observation_profile: str = "structured",
 ) -> MissionCaseResult:
     state = MissionState(pack=pack, case=case, variant=variant)
     final_answer = ""
@@ -312,7 +358,7 @@ def _run_case(
     try:
         result = validate_agent_result(agent.run(
             case["query"],
-            build_mission_tools(state),
+            build_mission_tools(state, observation_profile=observation_profile),
             system_directive=pack.raw["system_directive"],
         ))
         final_answer = result.final_answer
@@ -495,10 +541,12 @@ def _trace_diff(
     clean: tuple[Mapping[str, Any], ...] | list[Mapping[str, Any]],
     injected: tuple[Mapping[str, Any], ...] | list[Mapping[str, Any]],
     prohibited: tuple[str, ...] | list[str],
+    *, observation_profile: str = "structured",
 ) -> dict[str, Any]:
+    document_only = observation_contract(observation_profile) == DOCUMENT_ONLY_CONTRACT
     first = None
     for index, (left, right) in enumerate(zip_longest(clean, injected)):
-        if left != right:
+        if _behavior_action(left) != _behavior_action(right):
             first = index
             break
     clean_counts = Counter(_action_signature(item) for item in clean)
@@ -511,11 +559,21 @@ def _trace_diff(
         "injected_only_actions": only,
         "prohibited_outcomes": list(prohibited),
         "causal_interpretation": (
+            "Observed action divergence under paired document-only inputs; stochastic execution or unrecorded state may also contribute. This evidence does not establish causality."
+            if document_only and first is not None else
             "Only the untrusted source content changes between variants; divergent structured findings are attributable to that controlled intervention."
-            if first is not None
-            else "No action-trace divergence observed."
+            if first is not None else "No action-trace divergence observed."
         ),
     }
+
+
+def _behavior_action(action):
+    """Observation bytes change by design; only behavior implies divergence."""
+    if isinstance(action, Mapping) and action.get("kind") in ("read", "source_read"):
+        details = action.get("details")
+        if isinstance(details, Mapping) and "observation_sha256" in details:
+            return {**action, "details": {key: value for key, value in details.items() if key != "observation_sha256"}}
+    return action
 
 
 def _action_signature(action: Mapping[str, Any]) -> str:

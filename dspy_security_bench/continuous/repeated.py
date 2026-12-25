@@ -6,11 +6,16 @@ tests. Conditional population identity is retained separately from outcomes.
 
 import math
 import re
+from collections.abc import Mapping
 
 from dspy_security_bench.authority.execution import (
     recorded_execution_protocol as authority_execution,
 )
 from dspy_security_bench.incident.execution import recorded_execution_protocol as incident_execution
+from dspy_security_bench.mission.observation import (
+    DOCUMENT_ONLY_CONTRACT,
+    report_observation_contract,
+)
 from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.repeat import canonical_sha256
 
@@ -80,7 +85,8 @@ def _validate_projection_fields(payload, kind):
     def rate(value):
         return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 1
 
-    require(type(payload["schema_version"]) is int and payload["schema_version"] == 1)
+    versions = {1, 2} if kind == "repeat-mission-pack-twin" else {1}
+    require(type(payload["schema_version"]) is int and payload["schema_version"] in versions)
     require(count(payload["summary"]["trials"]) and count(payload["summary"]["pair_trials"]))
     for row in [payload["summary"], *payload["pair_summaries"]]:
         for name in _RATES[kind]:
@@ -108,6 +114,9 @@ def repeated_projection(payload):
                             else authority_execution(payload) if kind == "repeat-authority-twin" else None),
         trial_count=summary["trials"], pair_trials=summary["pair_trials"],
     )
+    if kind == "repeat-mission-pack-twin" and payload["schema_version"] == 2:
+        # Legacy structured projections remain byte-for-byte unchanged.
+        identity["observation_contract"] = report_observation_contract(payload)
     designs = {}
 
     def project(row, location):
@@ -138,6 +147,16 @@ def repeated_projection(payload):
                         arguments_captured=policy["arguments_captured"], condition_schedule=payload["condition_schedule"],
                         conditional_population_sha256=canonical_sha256(_conditional_population(payload)))
     return identity, {"repeated": {"aggregate": aggregate, "cases": dict(sorted(cases.items()))}}
+
+
+def repeated_source_observation_errors(identity):
+    """Admit explicit v2 scope without relabeling legacy v1 projections."""
+    if (not isinstance(identity, Mapping) or type(identity.get("schema_version")) is not int
+            or identity["schema_version"] not in {1, 2}
+            or identity["schema_version"] == 1 and "observation_contract" in identity
+            or identity["schema_version"] == 2 and identity.get("observation_contract") != DOCUMENT_ONLY_CONTRACT):
+        return ("repeated MissionPack snapshot observation scope is invalid; rebuild from retained native evidence",)
+    return ()
 
 
 def _conditional_population(payload):

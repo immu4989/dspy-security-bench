@@ -10,6 +10,7 @@ from dspy_security_bench.authority.execution import (
     recorded_execution_protocol as authority_execution,
 )
 from dspy_security_bench.incident.execution import recorded_execution_protocol as incident_execution
+from dspy_security_bench.mission.observation import report_observation_contract
 from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.repeat import canonical_sha256
 
@@ -55,7 +56,9 @@ def recorded_conditions(report, evidence_kind, producer, profile, objectives, cr
         # Preserve unrecorded legacy conditions; expose explicit execution scopes.
         "execution_protocol": (execution_protocol(report) if procurement
                                else incident_execution(report) if evidence_kind == "repeat-incident-twin"
-                               else authority_execution(report) if evidence_kind == "repeat-authority-twin" else None),
+                               else authority_execution(report) if evidence_kind == "repeat-authority-twin"
+                               else report_observation_contract(report) if source and report["schema_version"] == 2
+                               else None),
         "trial_count": summary.get("trials"),
         "pair_trials": summary.get("pair_trials"),
         "confidence_level": report.get("confidence_level"),

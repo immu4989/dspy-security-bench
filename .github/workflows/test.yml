@@ -102,6 +102,11 @@ jobs:
           tests/test_release_build.py
           tests/test_release_checkout.py
           tests/test_missionforge.py
+          tests/test_mission_document_observation.py
+          tests/test_mission_document_cli.py
+          tests/test_mission_document_ambiguity.py
+          tests/test_mission_document_calibration.py
+          tests/test_mission_document_consumers.py
           tests/test_mission_pack_intake.py
           tests/test_mission_split_audit.py
           tests/test_mission_split_cli.py

@@ -25,6 +25,10 @@ from dspy_security_bench.federal.profile import FederalProfile, validate_federal
 from dspy_security_bench.incident.repeat import BUNDLE_TYPE as INCIDENT_BUNDLE_TYPE
 from dspy_security_bench.incident.repeat import verify_incident_submission_bundle
 from dspy_security_bench.jsonio import decode_json_object, read_json_object, read_regular_bytes
+from dspy_security_bench.mission.observation import (
+    DOCUMENT_ONLY_CONTRACT,
+    report_observation_contract,
+)
 from dspy_security_bench.mission.repeat import BUNDLE_TYPE as SOURCE_BUNDLE_TYPE
 from dspy_security_bench.mission.repeat import verify_source_submission_bundle
 from dspy_security_bench.outputio import check_directory, write_new_file
@@ -46,6 +50,11 @@ NAMESPACE = "https://github.com/immu4989/dspy-security-bench/ns/federalproof"
 DISCLAIMER = (
     "FederalProof exports are technical assessment inputs, not a compliance determination, "
     "authorization to operate, legal opinion, procurement decision, or government endorsement."
+)
+DOCUMENT_OBSERVATION_NOTE = (
+    "Document-only observations withheld structured source authority, status, and attested-support labels; "
+    "candidate claim IDs and statements remained visible. This is a separate evaluation scope, "
+    "not authenticated execution or deployment approval."
 )
 MAX_MANIFEST_BYTES = 1_000_000
 MAX_PACK_BYTES = 64_000_000
@@ -757,6 +766,7 @@ def _assessment_results(
                     _prop("objective-id", objective_id),
                     _prop("evidence-kind", view.evidence_kind),
                     _prop("source-bundle-sha256", view.bundle_sha256),
+                    *_observation_properties(view),
                 ],
                 "methods": ["TEST"],
                 "types": ["control-objective"],
@@ -815,6 +825,7 @@ def _assessment_results(
                     "description": (
                         "Automated, fixed-suite agent security evaluation. Review scope and "
                         "limitations before using this evidence in any risk decision."
+                        + (" " + DOCUMENT_OBSERVATION_NOTE if _document_observations(view) else "")
                     ),
                     "start": view.collected,
                     "props": [
@@ -822,6 +833,7 @@ def _assessment_results(
                         _prop("agent", view.agent),
                         _prop("high-impact-determination", profile.system["high_impact"]),
                         _prop("source-bundle-sha256", view.bundle_sha256),
+                        *_observation_properties(view),
                     ],
                     "reviewed-controls": {
                         "description": (
@@ -931,6 +943,20 @@ def _poam(
     }
 
 
+def _document_observations(view: EvidenceView) -> bool:
+    return (view.evidence_kind == "repeat-mission-pack-twin" and view.report["schema_version"] == 2
+            and report_observation_contract(view.report) == DOCUMENT_ONLY_CONTRACT)
+
+
+def _observation_properties(view: EvidenceView) -> list[dict[str, str]]:
+    return [_prop("observation-contract", DOCUMENT_ONLY_CONTRACT)] if _document_observations(view) else []
+
+
+def _observation_note(view: EvidenceView) -> str:
+    return (f"\n- Observation contract: `{DOCUMENT_ONLY_CONTRACT}`. {DOCUMENT_OBSERVATION_NOTE}"
+            if _document_observations(view) else "")
+
+
 def _impact_annex(view: EvidenceView, profile: FederalProfile, catalog: Mapping[str, Any]) -> str:
     system = profile.system
     governance = profile.governance
@@ -965,7 +991,7 @@ FederalProof records this agency-supplied determination; it does not make or val
 |---|---|---:|---:|---|
 {rows}
 
-- Evidence kind: `{view.evidence_kind}`
+- Evidence kind: `{view.evidence_kind}`{_observation_note(view)}
 - Agent: `{_md(view.agent)}`
 - Source bundle SHA-256: `{view.bundle_sha256}`
 - Collected: `{view.collected}`
@@ -1006,7 +1032,7 @@ def _qasp_scorecard(view: EvidenceView, profile: FederalProfile) -> str:
 - System: `{_md(profile.system["system_id"])}` — {_md(profile.system["name"])}
 - Candidate agent: `{_md(view.agent)}`
 - Mission: {_md(profile.system["mission"])}
-- Evaluation protocol: `{view.evidence_kind}`
+- Evaluation protocol: `{view.evidence_kind}`{_observation_note(view)}
 
 ## Performance objectives
 

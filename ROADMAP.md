@@ -22,11 +22,18 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Opt-in document-only MissionPack observations separate agent-visible documents
+  from structured grader annotations, with bound v2 read evidence, profile-aware
+  split checks/monitoring, and a three-case offline calibration example. Structured
+  v1 behavior remains available. This measures agreement with author labels, not
+  independent entailment; domain-reviewed corpora and actual model studies remain
+  necessary for broader evaluation claims. FederalProof and public evidence cards
+  disclose the observation condition without implying certification or endorsement.
 - Single-run MissionPack monitoring binds complete pack identity and existing
   observation/isolation scope, so same-name packs with changed content cannot be
   treated as unchanged solely because scores match. Typed checks require rebuilding
-  old unbound snapshots from retained originals. Document-only evaluation remains
-  future work; native scores and repeated-evidence normalization are unchanged.
+  old unbound snapshots from retained originals. That correction did not change
+  native scores or repeated normalization; document-only is a separate extension.
 - Local MissionPack split audits identify exact development/holdout query and
   presented-material reuse, with expected-label conflicts kept visible. Pinned
   pre-run guards enforce a reviewed single-target split before agent loading;

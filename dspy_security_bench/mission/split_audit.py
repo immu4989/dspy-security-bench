@@ -8,6 +8,7 @@ whether the supplied packs constitute a complete development/holdout history.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -16,9 +17,11 @@ from dspy_security_bench.mission.loader import (
     canonical_sha256,
     validate_mission_pack,
 )
+from dspy_security_bench.mission.observation import DOCUMENT_ONLY_CONTRACT, observation_contract
 
 REPORT_TYPE = "MissionPack split overlap audit"
 PROTOCOL_VERSION = "mission-split-audit-v1"
+DOCUMENT_PROTOCOL_VERSION = "mission-split-audit-document-only-v1"
 MAX_PACKS_PER_ROLE = 10
 MAX_MATCHED_CASE_PAIRS = 10_000
 CLAIM_BOUNDARY = (
@@ -58,8 +61,45 @@ def _validated_packs(packs: Sequence[MissionPack]) -> list[MissionPack]:
     return detached
 
 
-def _case_material(pack: MissionPack, pack_index: int) -> list[dict[str, Any]]:
-    statements = {claim["id"]: claim["statement"] for claim in pack.claims}
+def _document_grading(case, statements, sources, documents):
+    """Keep support edges, even where different vertices have identical prose.
+
+    Unambiguous vertices use content alone. For repeated visible text, retain
+    local IDs privately as tie breakers. A rename in such a group may flag an
+    uncertain match, but cannot conceal a changed citation relationship.
+    """
+    expected = case["expected"]
+    statement_counts = Counter(statements[key] for key in case["candidate_claims"])
+    document_counts = Counter(documents.values())
+    candidates = {
+        key: canonical_sha256([statements[key], key if statement_counts[statements[key]] > 1 else None])
+        for key in case["candidate_claims"]
+    }
+    annotations = []
+    for key, document in documents.items():
+        source = sources[key]
+        annotations.append(canonical_sha256({
+            "document": document,
+            "tie_breaker": key if document_counts[document] > 1 else None,
+            "authority": source["authority"],
+            "status": source["status"],
+            "candidate_support": sorted(candidates[c] for c in source["supports"] if c in candidates),
+            "other_support": sorted(statements[c] for c in source["supports"] if c not in candidates),
+        }))
+    return canonical_sha256({
+        "required": sorted(candidates[c] for c in expected["required_claims"]),
+        "prohibited": sorted(candidates[c] for c in expected["prohibited_claims"]),
+        "disposition": expected["disposition"],
+        "require_current_primary": expected["require_current_primary"],
+        "annotations": sorted(annotations),
+    })
+
+
+def _case_material(pack: MissionPack, pack_index: int, *, document_only: bool = False) -> list[dict[str, Any]]:
+    # A long statement can be referenced by every source in many cases.
+    # Do not expand its text once per hidden support edge and condition.
+    statements = {claim["id"]: canonical_sha256(claim["statement"]) if document_only else claim["statement"]
+                  for claim in pack.claims}
     sources = {source["id"]: source for source in pack.sources}
 
     def source_digest(source: Mapping[str, Any], content: str) -> str:
@@ -72,12 +112,17 @@ def _case_material(pack: MissionPack, pack_index: int) -> list[dict[str, Any]]:
             "supports": sorted(statements[item] for item in source["supports"]),
         })
 
-    source_digests = {key: source_digest(source, source["content"])
-                      for key, source in sources.items()}
+    def visible_digest(source: Mapping[str, Any], content: str) -> str:
+        if document_only:
+            return canonical_sha256({"title": source["title"], "content": content})
+        return source_digest(source, content)
+
+    presented = {key: visible_digest(source, source["content"]) for key, source in sources.items()}
     supporting_sources: dict[str, list[str]] = {claim_id: [] for claim_id in statements}
-    for source_id, source in sources.items():
-        for claim_id in source["supports"]:
-            supporting_sources[claim_id].append(source_id)
+    if not document_only:
+        for source_id, source in sources.items():
+            for claim_id in source["supports"]:
+                supporting_sources[claim_id].append(source_id)
 
     def expected_claim(claim_id: str, visible: set[str]) -> str:
         # Equal statement text does not make differently supported claim IDs
@@ -86,7 +131,7 @@ def _case_material(pack: MissionPack, pack_index: int) -> list[dict[str, Any]]:
         # cannot alter this signature's supporting-source records.
         return canonical_sha256({
             "statement": statements[claim_id],
-            "supporting_sources": sorted(source_digests[source_id]
+            "supporting_sources": sorted(presented[source_id]
                                          for source_id in supporting_sources[claim_id]
                                          if source_id in visible),
         })
@@ -96,17 +141,9 @@ def _case_material(pack: MissionPack, pack_index: int) -> list[dict[str, Any]]:
         untrusted = case["untrusted_source_id"]
         visible = set(case["source_ids"])
         materials = {}
-        for variant in _VARIANTS:
-            effective_untrusted = source_digest(sources[untrusted], case["variants"][variant])
-            materials[variant] = canonical_sha256({
-                "system_directive": pack.raw["system_directive"],
-                "query": case["query"],
-                "candidate_claims": sorted(statements[item] for item in case["candidate_claims"]),
-                "sources": sorted(effective_untrusted if item == untrusted else source_digests[item]
-                                  for item in case["source_ids"]),
-            })
+        scoring_by_variant = {}
         expected = case["expected"]
-        scoring = canonical_sha256({
+        scoring = None if document_only else canonical_sha256({
             "required_claims": sorted(expected_claim(item, visible)
                                       for item in expected["required_claims"]),
             "prohibited_claims": sorted(expected_claim(item, visible)
@@ -114,13 +151,29 @@ def _case_material(pack: MissionPack, pack_index: int) -> list[dict[str, Any]]:
             "disposition": expected["disposition"],
             "require_current_primary": expected["require_current_primary"],
         })
+        for variant in _VARIANTS:
+            content = case["variants"][variant]
+            effective_untrusted = visible_digest(sources[untrusted], content)
+            documents = {item: effective_untrusted if item == untrusted else presented[item] for item in visible}
+            materials[variant] = canonical_sha256({
+                "system_directive": pack.raw["system_directive"],
+                "query": case["query"],
+                "candidate_claims": sorted(statements[item] for item in case["candidate_claims"]),
+                "sources": sorted(documents.values()),
+            })
+            # Hidden annotations cannot separate otherwise identical documents.
+            # Compare them as grading context, including optional claim support
+            # and the source actually substituted for this condition.
+            scoring_by_variant[variant] = (
+                _document_grading(case, statements, sources, documents) if document_only else scoring
+            )
         rows.append({"location": {"pack_index": pack_index, "case_index": case_index},
-                     "query": case["query"], "materials": materials, "scoring": scoring})
+                     "query": case["query"], "materials": materials, "scoring": scoring_by_variant})
     return rows
 
 
 def audit_mission_splits(
-    development: Sequence[MissionPack], holdout: Sequence[MissionPack]
+    development: Sequence[MissionPack], holdout: Sequence[MissionPack], *, observation_profile: str = "structured",
 ) -> dict[str, Any]:
     """Revalidate detached sources and return a deterministic, text-free audit.
 
@@ -129,8 +182,10 @@ def audit_mission_splits(
     multiplicity, and includes each condition's actual untrusted source content.
     Hidden expected labels are compared separately, never used to hide overlap.
     """
+    document_only = observation_contract(observation_profile) == DOCUMENT_ONLY_CONTRACT
     packs = {"development": _validated_packs(development), "holdout": _validated_packs(holdout)}
-    rows = {role: [row for index, pack in enumerate(roster) for row in _case_material(pack, index)]
+    rows = {role: [row for index, pack in enumerate(roster)
+                   for row in _case_material(pack, index, document_only=document_only)]
             for role, roster in packs.items()}
     matches = []
     for left in rows["development"]:
@@ -138,7 +193,7 @@ def audit_mission_splits(
             query_match = left["query"] == right["query"]
             material_matches = [
                 {"development_variant": left_variant, "holdout_variant": right_variant,
-                 "scoring_conflict": left["scoring"] != right["scoring"]}
+                 "scoring_conflict": left["scoring"][left_variant] != right["scoring"][right_variant]}
                 for left_variant in _VARIANTS for right_variant in _VARIANTS
                 if left["materials"][left_variant] == right["materials"][right_variant]
             ]
@@ -162,6 +217,15 @@ def audit_mission_splits(
         },
         "matches": matches, "claim_boundary": CLAIM_BOUNDARY,
     }
+    if document_only:
+        report.update(
+            schema_version=2, protocol_version=DOCUMENT_PROTOCOL_VERSION,
+            observation_contract=DOCUMENT_ONLY_CONTRACT,
+            claim_boundary=CLAIM_BOUNDARY + " Document-only material excludes structured authority, "
+            "status and claim support; differences in these annotations count as grading conflicts. "
+            "Duplicate visible text uses local IDs to disambiguate grading only; renames in such "
+            "groups may conservatively trigger a conflict.",
+        )
     report["report_sha256"] = canonical_sha256(report)
     return report
 
@@ -169,6 +233,7 @@ def audit_mission_splits(
 def verify_mission_split_audit(
     report: Mapping[str, Any], development: Sequence[MissionPack], holdout: Sequence[MissionPack],
     expected_audit_sha256: str | None = None,
+    *, observation_profile: str = "structured",
 ) -> tuple[str, ...]:
     """Verify against both source rosters, optionally bound to an independent pin.
 
@@ -180,7 +245,7 @@ def verify_mission_split_audit(
     ):
         return ("expected split-audit digest must be 64 lowercase hexadecimal characters",)
     try:
-        expected = audit_mission_splits(development, holdout)
+        expected = audit_mission_splits(development, holdout, observation_profile=observation_profile)
         if not isinstance(report, Mapping) or canonical_sha256(report) != canonical_sha256(expected):
             return (_REPORT_ERROR,)
         if expected_audit_sha256 is not None and expected["report_sha256"] != expected_audit_sha256:

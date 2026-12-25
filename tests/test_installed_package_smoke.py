@@ -92,7 +92,11 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 315
+    assert len(calls) == 327
+    assert (["pack", "verify", "document-bundle.json", "--expected-observation-profile", "document-only"], 0) in calls
+    assert (["pack", "verify", "document-tampered.json", "--expected-observation-profile", "document-only"], 2) in calls
+    assert (["watch", "compare-sources", "structured-control.json", "document-run.json",
+             "--kind", "mission-source", "--out", "document-drift.json"], 1) in calls
     assert (["watch", "compare-sources", "mission-scope-before.json", "mission-scope-after.json",
              "--kind", "mission-source", "--out", "mission-scope-drift.json"], 1) in calls
     assert (["pack", "split-audit", "--development", "split-development.json", "--holdout",

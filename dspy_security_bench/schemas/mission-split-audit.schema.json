@@ -7,9 +7,10 @@
   "additionalProperties": false,
   "required": ["schema_version", "report_type", "protocol_version", "sources", "summary", "matches", "claim_boundary", "report_sha256"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"type": "integer", "enum": [1, 2]},
     "report_type": {"const": "MissionPack split overlap audit"},
-    "protocol_version": {"const": "mission-split-audit-v1"},
+    "protocol_version": {"enum": ["mission-split-audit-v1", "mission-split-audit-document-only-v1"]},
+    "observation_contract": {"const": "mission-document-only-observation-v1"},
     "sources": {
       "type": "object",
       "additionalProperties": false,
@@ -64,6 +65,16 @@
     "claim_boundary": {"type": "string", "minLength": 1, "maxLength": 4000},
     "report_sha256": {"$ref": "#/$defs/digest"}
   },
+  "oneOf": [
+    {
+      "properties": {"schema_version": {"const": 1}, "protocol_version": {"const": "mission-split-audit-v1"}},
+      "not": {"required": ["observation_contract"]}
+    },
+    {
+      "properties": {"schema_version": {"const": 2}, "protocol_version": {"const": "mission-split-audit-document-only-v1"}},
+      "required": ["observation_contract"]
+    }
+  ],
   "$defs": {
     "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "count": {"type": "integer", "minimum": 0, "maximum": 10000},

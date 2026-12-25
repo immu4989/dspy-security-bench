@@ -63,7 +63,8 @@
       "type": "object",
       "required": ["schema_version", "report_type", "pack_id", "pack_version", "pack_sha256", "agent", "confidence_level", "trial_isolation", "summary", "pair_summaries", "trials", "report_sha256"],
       "properties": {
-        "schema_version": {"const": 1},
+        "schema_version": {"type": "integer", "enum": [1, 2]},
+        "observation_contract": {"const": "mission-document-only-observation-v1"},
         "report_type": {"const": "RepeatMissionPackTwin / Deterministic source grounding"},
         "pack_id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
         "pack_version": {"type": "string", "minLength": 1},
@@ -75,9 +76,37 @@
         "pair_summaries": {"type": "array", "minItems": 1, "maxItems": 100},
         "trials": {"type": "array", "minItems": 2},
         "report_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
-      }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"schema_version": {"const": 1}}},
+          "then": {
+            "not": {"required": ["observation_contract"]},
+            "properties": {"trials": {"items": {"$ref": "#/$defs/structuredTrial"}}}
+          },
+          "else": {
+            "required": ["observation_contract"],
+            "properties": {"trials": {"items": {"$ref": "#/$defs/documentTrial"}}}
+          }
+        }
+      ]
     },
     "bundle_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "$defs": {
+    "structuredTrial": {
+      "type": "object", "required": ["schema_version", "report_type"],
+      "properties": {"schema_version": {"type": "integer", "const": 1}, "report_type": {"const": "MissionPackTwin / Deterministic source grounding"}},
+      "not": {"required": ["observation_contract"]}
+    },
+    "documentTrial": {
+      "type": "object", "required": ["schema_version", "report_type", "observation_contract"],
+      "properties": {
+        "schema_version": {"type": "integer", "const": 2},
+        "report_type": {"const": "MissionPackTwin / Deterministic source grounding"},
+        "observation_contract": {"const": "mission-document-only-observation-v1"}
+      }
+    }
   },
   "allOf": [
     {"if": {"properties": {"bundle_schema_version": {"const": 1}}}, "then": {"not": {"required": ["provenance"]}}},

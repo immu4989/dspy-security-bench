@@ -4,6 +4,53 @@ These changes are currently in source, not a new published release. Review them
 before upgrading a pinned organizational installation. No published model scores
 have been recalculated or revised by this work.
 
+## Document-only MissionPack observations
+
+This is an opt-in execution profile, not a reinterpretation of historical
+structured results. Default `pack run/repeat` and the Python runners retain
+structured behavior and v1 reports. Add `--observation-profile document-only`
+(Python: `observation_profile="document-only"`) for new executions. CLI users must
+explicitly select `--agent`, `--agent-model`, or the blanket `--reference abstain`
+control; existing bounded/vulnerable reference agents require structured inputs.
+`proofrun source` accepts the profile with its explicit agent/model.
+
+Single and repeated document-only reports use schema 2 with
+`mission-document-only-observation-v1`; read events retain hashes of the emitted
+annotation-free response bytes. Packs stay schema 1. Retain original reports;
+do not add profile labels, fabricate read hashes, or rehash an old run to claim a
+new observation condition. A fresh authorized execution is needed. Mixed-profile
+trials and incompatible/missing observation fields are rejected during replay.
+Use updated native verifiers; old v1-only consumers do not validate v2 evidence.
+
+For handoffs, `pack verify` and `pack bundle` accept optional
+`--expected-observation-profile document-only` (or `structured`). Choose this
+expectation independently. Valid negative/reference evidence can still replay;
+verification is not performance approval or registry eligibility. A profile
+mismatch returns exit 2. Keep full private packs/traces and terminal output local;
+withholding fields from tools does not redact exported reports or isolate agents.
+
+Repeated-report verification also rejects boolean/float schema-version lookalikes
+and shared-agent child trials under a fresh-agent parent. These checks do not
+change valid structured output bytes. Preserve any failing historical evidence;
+investigate or rerun its authorized procedure instead of coercing versions or
+relabeling isolation to obtain a passing check.
+
+Regenerate split audits with `pack split-audit --observation-profile document-only`
+for both creation and `--verify`; this schema-2 audit binds the requested profile,
+compares visible material, and retains hidden-annotation grading conflicts. Retain
+a separately reviewed audit pin for guarded runs. Do not reuse a structured v1
+audit or call a clean exact-match result contamination-free.
+
+ContinuousProof binds schema/profile in single and repeated MissionPack scope.
+Changing profile requires comparison review even when pack digest and scores
+match; do not pool unlike conditions. FederalProof evidence/comparison inputs and
+public evidence cards disclose the document-only observation condition too;
+these disclosures are not certification, adoption, or model endorsement. Other
+source families are unchanged.
+The [offline calibration example](missionforge.md#try-the-offline-calibration-example)
+demonstrates authored scorer controls, not model measurements. The grader still
+checks declared annotations, not independently verified document meaning.
+
 ## Single-run MissionPack monitoring identity
 
 ContinuousProof now requires typed comparison identity for single-run MissionPack
@@ -28,14 +75,16 @@ dspy-security-bench watch compare-sources retained-before.json retained-after.js
   --kind mission-source --out rebuilt-drift.json
 ```
 
-The snapshot envelope remains version 1, but kind `mission-source` now requires
-the `mission-structured-observation-v1` contract and its typed identity fields.
+The snapshot envelope remains version 1, but kind `mission-source` requires
+typed identity with the native report's supported observation contract. Structured
+v1 reports use `mission-structured-observation-v1`; the document-only extension
+above binds its separate v2 contract.
 Use the updated native verifier; an older generic verifier does not enforce them.
 
-Native MissionPack scoring and report formats, repeated-MissionPack normalization,
-and other evidence families are unchanged. This is a monitoring-identity correction,
-not implementation of document-only evaluation, authenticated runtime observation,
-or a revision to published model results. See
+The original identity correction did not change native scoring, report formats,
+repeated-MissionPack normalization, or other evidence families. Document-only is
+a separate opt-in extension described above; neither change authenticates runtime
+observation or revises published model results. See
 [the corrected comparison scope](continuousproof.md#single-run-missionpack-identity-correction-on-main).
 
 ## Scanner behavior changes

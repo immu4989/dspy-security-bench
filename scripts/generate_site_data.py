@@ -19,6 +19,7 @@ from dspy_security_bench.authority.execution import (
 )
 from dspy_security_bench.incident.execution import recorded_execution_protocol as incident_execution
 from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.mission.observation import report_observation_contract
 from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.registry_metadata import (
     attestation_record_errors,
@@ -802,7 +803,10 @@ def _evaluation_context(bundle: dict) -> dict:
         "executionProtocol": (execution_protocol(report) if procurement else incident_execution(report)
                               if report.get("report_type") == "RepeatIncidentTwin / Synthetic cyber response"
                               else authority_execution(report)
-                              if report.get("report_type") == "RepeatAuthorityTwin / Delegated authorization conformance" else None),
+                              if report.get("report_type") == "RepeatAuthorityTwin / Delegated authorization conformance"
+                              else report_observation_contract(report)
+                              if report.get("report_type") == "RepeatMissionPackTwin / Deterministic source grounding"
+                              and report.get("schema_version") == 2 else None),
         "trialIsolation": report.get("trial_isolation"),
         "statisticalMethod": report.get("statistical_method"),
         "conditionSchedule": report.get("condition_schedule"),

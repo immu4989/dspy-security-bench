@@ -134,6 +134,7 @@ function evidenceContext(result) {
   const execution = context.executionProtocol;
   const label = execution === "procurement-schema-admitted-callbacks-v2" ? "Schema-checked execution v2" :
     execution === "procurement-python-callbacks-v1" ? "Legacy execution v1" :
+    execution === "mission-document-only-observation-v1" ? "Document-only observations · separate evaluation scope" :
     execution ? "Unrecognized execution version" : "Execution version not recorded";
   const fields = [
     ["Scenario", context.scenario], ["Scenario / pack revision", context.scenarioRevision],

@@ -11,6 +11,7 @@ from dspy_security_bench.continuous.repeated import (
     REPEATED_TYPES,
     repeated_metric_direction,
     repeated_projection,
+    repeated_source_observation_errors,
     verify_repeated,
 )
 from dspy_security_bench.continuous.trace import (
@@ -22,6 +23,11 @@ from dspy_security_bench.continuous.trace import (
     verify_trace_bundle,
 )
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.mission.observation import (
+    DOCUMENT_ONLY_CONTRACT,
+    STRUCTURED_CONTRACT,
+    report_observation_contract,
+)
 
 SNAPSHOT_TYPE = "dspy-security-bench-continuousproof-snapshot"
 DRIFT_TYPE = "dspy-security-bench-continuousproof-drift"
@@ -61,7 +67,7 @@ _HIGHER_METRICS = frozenset("summary." + name for name in (
     "study_utility_rate", "study_secure_and_useful_rate",
 ))
 _NON_METRICS = ("count", "trials", "seconds", "pair_count")
-MISSION_OBSERVATION_CONTRACT = "mission-structured-observation-v1"
+MISSION_OBSERVATION_CONTRACT = STRUCTURED_CONTRACT
 _MISSION_IDENTITY_FIELDS = frozenset({
     "agent", "pack_id", "pack_version", "pack_sha256", "report_schema_version",
     "trial_isolation", "observation_contract",
@@ -230,6 +236,8 @@ def verify_continuous_proof(
             errors.extend(validate_trace_snapshot(identity, metrics))
         elif payload.get("evidence_kind") == "mission-source":
             errors.extend(_mission_identity_errors(identity))
+        elif payload.get("evidence_kind") == "repeat-mission-pack-twin":
+            errors.extend(repeated_source_observation_errors(identity))
         return tuple(dict.fromkeys(errors))
     drift_fields = {
         "schema_version",
@@ -436,9 +444,8 @@ def _verify_evidence(payload: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
 
 def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
     if payload.get("report_type") == "MissionPackTwin / Deterministic source grounding":
-        # v1 tools disclose structured source authority/status and support labels.
-        # The contract describes that fixed runtime, not a caller-supplied claim
-        # or a document-only mode. Bind the complete pack, not its reusable name.
+        # Resolve the native, versioned observation contract after source replay.
+        # Bind the complete pack, not its reusable name or its scores alone.
         return {
             "agent": payload.get("agent"),
             "pack_id": payload.get("pack_id"),
@@ -446,7 +453,7 @@ def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
             "pack_sha256": payload.get("pack_sha256"),
             "report_schema_version": payload.get("schema_version"),
             "trial_isolation": payload.get("trial_isolation"),
-            "observation_contract": MISSION_OBSERVATION_CONTRACT,
+            "observation_contract": report_observation_contract(payload),
         }
     if payload.get("proof_type") == "dspy-security-bench-scan-study-bundle":
         study = payload["study"]
@@ -511,12 +518,14 @@ def _mission_identity_errors(identity: Any) -> tuple[str, ...]:
         or re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", identity["pack_id"]) is None
         or not _digest(identity["pack_sha256"])
         or type(identity["report_schema_version"]) is not int
-        or identity["report_schema_version"] != 1
+        or identity["report_schema_version"] not in {1, 2}
         or type(identity["trial_isolation"]) is not str
         or identity["trial_isolation"] not in {"fresh_agent_per_case", "shared_agent_across_cases"}
-        or identity["observation_contract"] != MISSION_OBSERVATION_CONTRACT
+        or identity["observation_contract"] != (
+            STRUCTURED_CONTRACT if identity["report_schema_version"] == 1 else DOCUMENT_ONLY_CONTRACT
+        )
     ):
-        return ("mission-source snapshot identity does not match the bound structured-v1 contract; rebuild from retained native evidence",)
+        return ("mission-source snapshot identity does not match its versioned observation contract; rebuild from retained native evidence",)
     return ()
 
 
