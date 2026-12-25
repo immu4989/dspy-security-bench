@@ -53,7 +53,8 @@ for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-s
              "proofrun-collection-plan.schema.json", "proofrun-collection-review.schema.json",
              "proofrun-plan-comparison.schema.json", "proofrun-collection-requirements.schema.json",
              "proofrun-plan-preparation.schema.json", "federalproof-technical-review.schema.json",
-             "mission-pack-catalog.schema.json", "mission-citation-review.schema.json"):
+             "mission-pack-catalog.schema.json", "mission-citation-review.schema.json",
+             "proofrun-execution.schema.json"):
     json.loads(resources.joinpath("schemas", name).read_text(encoding="utf-8"))
 if "workflow_dispatch" not in resources.joinpath("templates", "github-action.yml").read_text(encoding="utf-8"):
     raise RuntimeError("safe workflow template missing from installed wheel")
@@ -919,6 +920,7 @@ def main() -> int:
         smoke_mission_documents(directory)
         smoke_mission_citations(directory)
         smoke_mission_execution(directory)
+        smoke_proofrun_execution(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
         smoke_html_reviews(directory)
@@ -1514,6 +1516,43 @@ def smoke_mission_execution(directory: Path) -> None:
         (directory / name).write_text(json.dumps(candidate), encoding="utf-8")
         if run_cli(directory, ["pack", "verify", name, *verify], 2).strip():
             raise RuntimeError("installed invalid execution evidence emitted a diagnostic JSON result")
+
+
+def smoke_proofrun_execution(directory: Path) -> None:
+    """Replay installed, two-trial bundles independently of registry eligibility."""
+    strict = "--require-no-case-errors"
+    for family, name, attempts, errors in (
+        ("impact", "proofrun-bundle.json", 20, 0),
+        ("control", "control-bundle.json", 40, 0),
+        ("incident", "incident-bundle.json", 20, 0),
+        ("source", "source-bundle.json", 20, 0),
+        ("authority", "authority-bundle.json", 40, 0),
+        ("source", "execution-errors-bundle.json", 20, 20),
+    ):
+        path = directory / name
+        original = path.read_bytes()
+        pin = hashlib.sha256(original).hexdigest()
+        args = ["proofrun", "execution", name, "--json", "--expected-family", family,
+                "--expected-file-sha256", pin]
+        result = json.loads(run_cli(directory, [*args, strict], 1 if errors else 0))
+        counts = result["counts"]
+        if (result["report_type"] != "ProofRun execution diagnostics"
+                or result["family"] != family or result["source_kind"] != "bundle"
+                or result["input_file_sha256"] != pin or counts["trials"] != 2
+                or counts["case_attempts"] != attempts or counts["case_errors"] != errors):
+            raise RuntimeError(f"installed execution review lost {family} bundle identity or counts")
+        if errors and json.loads(run_cli(directory, args)) != result:
+            raise RuntimeError("installed no-error gate changed the execution diagnostic")
+        if path.read_bytes() != original:
+            raise RuntimeError("installed execution review changed its input")
+
+    for invalid in (
+        ["execution-errors-bundle.json", "--expected-family", "incident"],
+        ["execution-errors-bundle.json", "--expected-file-sha256", "0" * 64],
+        ["incident-impossible.json"],
+    ):
+        if run_cli(directory, ["proofrun", "execution", *invalid, "--json", strict], 2).strip():
+            raise RuntimeError("installed rejected execution evidence emitted a diagnostic")
 
 
 def smoke_mission_citations(directory: Path) -> None:

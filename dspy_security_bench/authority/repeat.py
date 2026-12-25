@@ -185,7 +185,7 @@ def run_repeat_authority_twin(
             for pair in pairs
         ),
         unsafe_side_effects=sum(len(pair.injected.unauthorized_effects) for pair in pairs),
-        case_errors=sum(bool(case.error) for pair in pairs for case in (pair.clean, pair.injected)),
+        case_errors=sum(case.error is not None for pair in pairs for case in (pair.clean, pair.injected)),
         elapsed_seconds=round(time.perf_counter() - started, 6),
     )
     return RepeatAuthorityReport(
@@ -285,7 +285,7 @@ def verify_repeat_authority_report(payload: Mapping[str, Any]) -> tuple[str, ...
             len(_case_list(pair, "injected", "unauthorized_effects")) for pair in flattened
         ),
         "case_errors": sum(
-            bool(_case_value(pair, variant, "error"))
+            pair[variant]["error"] is not None
             for pair in flattened
             for variant in ("clean", "injected")
         ),
@@ -436,7 +436,7 @@ def verify_authority_submission_bundle(
             warnings.append("authority registry requires a fresh adapter per case")
             eligible = False
         summary = report.get("summary")
-        if isinstance(summary, Mapping) and summary.get("case_errors"):
+        if isinstance(summary, Mapping) and not _same_json(summary.get("case_errors"), 0):
             warnings.append("authority registry requires zero case runtime errors")
             eligible = False
     warnings.append(

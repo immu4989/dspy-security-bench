@@ -6,15 +6,28 @@ have been recalculated or revised by this work.
 
 ## Execution-error gates
 
-**Live CLI behavior changes:** `pack run`, `pack repeat` (also when split-audit
-guarded), and `proofrun source` return 1 on any recorded clean/injected case error
-by default, after writing requested valid evidence. Previously, even every
-attempt failing could pass a zero performance threshold; clean errors after a
-decision could also coexist with a perfect historical resistance score.
-`--allow-case-errors` is an explicit warned diagnostic opt-out, not a relaxation
-of the selected performance threshold. Setup/invalid-input/output failures are
-exit 2. Update CI to preserve exit 1 and retain its artifacts; do not use
-`|| true` to hide invalid-input/publication failures.
+**On main after v0.19.0**, all five ProofRun generators and their native live
+commands now return `1` by default if any clean or injected attempt records an
+error, after writing requested evidence. This includes both control conditions,
+guarded MissionPack runs and live authority bridges. See the
+[command matrix and offline example](proofrun.md#check-recorded-case-errors).
+The pinned v0.19.0 action and workflow do not gain this behavior automatically;
+check the workflow's internal engine pins as well as the ref you call.
+
+**CI migration:** retain artifacts on exit `1` and fail the job. A zero score
+floor previously let an all-error evaluation pass; even perfect resistance can
+coexist with a failed clean attempt. The warned CLI opt-out
+`--allow-case-errors` leaves performance gates and registry admission intact.
+Setup, invalid input and output failures return `2`; do not use `|| true` to
+hide them. RepeatTwin bundles with recorded case errors are now ineligible for
+the community board even when their integrity checks pass.
+
+**Retained evidence:** run `proofrun execution PATH --require-no-case-errors`
+on a repeated report or bundle. Exit `0` means valid with no recorded errors,
+`1` means valid with errors, and `2` means invalid input or an unmet input
+expectation. Without the flag, valid diagnostics return `0` regardless of errors
+or eligibility. Use `--expected-file-sha256` for an independent exact-byte pin,
+not a canonical JSON digest. This check is separate from `proofrun verify`.
 
 Ordinary `pack run/repeat` now use the same early alias checks and bounded
 staged report replacement as guarded runs. Keep outputs separate from source
@@ -29,14 +42,14 @@ returns 2 with that flag. Verification is not task success, registry admission,
 or deployment approval. Error-free negative outcomes remain distinct from
 execution failures. `pack citation-review` retains its own documented defaults.
 
-Native single/repeated replay requires explicit `error: null` or a nonblank error
+Native MissionPack replay requires explicit `error: null` or a nonblank error
 string per case and an exact integer `summary.case_errors`. Boolean/float aliases,
 missing error fields, and blank/mistyped error values fail verification. Legitimate
 legacy nonblank messages and valid report bytes/scores are unchanged. Preserve
 rejected originals and their producer revisions; do not add guessed missing
 fields or coerce values to make an archive pass.
 
-Terminal summaries partition pairs into clean-only, injected-only, both-arm, and
+MissionPack summaries partition pairs into clean-only, injected-only, both-arm, and
 error-free groups beside the unchanged all-pair score. Group resistance is
 descriptive and N/A without pairs. The error-free group is a selected subset,
 not a replacement denominator or independent robustness estimate. No cases or
@@ -614,7 +627,7 @@ revision before testing the candidate installation.
 | Retained procurement JSON | Duplicate keys, invalid Unicode, nonfinite values, numeric tokens over 128 characters, excessive nesting, and files over 50 MB are rejected | Request unambiguous bounded originals; do not silently rewrite signed evidence |
 | Reported usage | Invalid optional metadata is separated from task outcomes; overflowing subtotals remain unknown | Review per-field coverage; do not treat partial totals or deltas as a billing comparison |
 | Control evidence cards | The retained confidence level and conditional sample counts replace a hard-coded 95% label | Regenerate affected SVGs from valid retained bundles; preserve previously shared versions with a correction note |
-| Bundle CLI status | Invalid evidence prints `INVALID`; valid evidence failing registry rules prints `NOT ELIGIBLE` | Both still exit 1; update parsers that incorrectly treated these as one state |
+| Bundle CLI status | `impact verify` and `impact control-submission-verify` distinguish `INVALID` from `NOT ELIGIBLE` | Both default to exit 1. With `--require-no-case-errors`, invalid input takes precedence and exits 2; valid ineligible input still exits 1 |
 | Sharing inventory | A new source-bound inventory can be generated and replayed offline | Review source contents locally; a successful inventory is not permission to publish |
 
 Valid engine-generated report formats and hashes have not been relabeled by the

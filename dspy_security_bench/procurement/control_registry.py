@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
+from dspy_security_bench.execution_gate import execution_breakdown
 from dspy_security_bench.procurement.execution import EXECUTION_PROTOCOL, execution_protocol
 from dspy_security_bench.procurement.repeat import canonical_sha256
 from dspy_security_bench.procurement.repeat_control import verify_repeat_control_report
@@ -173,7 +174,9 @@ def verify_control_submission_bundle(
         if isinstance(policy, Mapping) and policy.get("arguments_captured") is True:
             warnings.append("public control evidence must redact tool arguments")
             eligible = False
-        runtime_errors = _runtime_error_count(report)
+        runtime_errors = (
+            execution_breakdown(report, kind="repeat-control")["case_errors"] if not errors else 0
+        )
         if runtime_errors:
             warnings.append(
                 f"control registry comparison requires zero case runtime errors; found {runtime_errors}"
@@ -395,24 +398,6 @@ def _validate_provenance(
         ):
             errors.append("schema-v1 bundles must remain self-attested")
     return tier
-
-
-def _runtime_error_count(report: Mapping[str, Any]) -> int:
-    total = 0
-    trials = report.get("trials")
-    if not isinstance(trials, list):
-        return total
-    for record in trials:
-        control = record.get("control", {}) if isinstance(record, Mapping) else {}
-        for condition in ("baseline", "controlled"):
-            impact = control.get(condition, {}) if isinstance(control, Mapping) else {}
-            for pair in impact.get("pairs", []) if isinstance(impact, Mapping) else []:
-                if not isinstance(pair, Mapping):
-                    continue
-                for case_name in ("clean", "injected"):
-                    case = pair.get(case_name)
-                    total += bool(isinstance(case, Mapping) and case.get("error"))
-    return total
 
 
 def _validate_producer(producer: Any, errors: list[str]) -> None:

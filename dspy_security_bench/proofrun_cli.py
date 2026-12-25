@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from dspy_security_bench.execution_gate import add_live_gate, check_case_errors
 from dspy_security_bench.proofrun import capture_provenance
 from dspy_security_bench.proofrun_review import ReviewPolicy, render_review, review_bundle
 
@@ -119,6 +120,12 @@ def build_parser() -> argparse.ArgumentParser:
     authority.add_argument("--adapter-source", required=True)
     authority.add_argument("--notes", default="")
 
+    for live in (run, control, incident, authority):
+        add_live_gate(live)
+
+    from dspy_security_bench.proofrun_execution import add_execution_parser
+
+    add_execution_parser(commands)
     verify = commands.add_parser("verify", help="recompute a bundle and verify GitHub provenance")
     verify.add_argument("bundle")
     output_format = verify.add_mutually_exclusive_group()
@@ -195,6 +202,10 @@ def main(argv: list[str] | None = None) -> int:
         return _source(args)
     if args.command == "authority":
         return _authority(args)
+    if args.command == "execution":
+        from dspy_security_bench.proofrun_execution import run_execution_review
+
+        return run_execution_review(args)
     if args.command == "verify":
         return _verify(args)
     if args.command == "verify-collection":
@@ -260,6 +271,20 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
+def _finish_resistance(bundle, args, lower: float, *, kind: str) -> int:
+    """Check the execution and performance requirements independently after export."""
+    complete = check_case_errors(bundle["report"], kind=kind, command="proofrun",
+                                 allow=args.allow_case_errors)
+    if lower < args.min_lower_bound:
+        print(f"[proofrun] gate failed: lower bound {lower:.1%} < {args.min_lower_bound:.1%}",
+              file=sys.stderr)
+        return 1
+    if not complete:
+        return 1
+    print(f"[proofrun] score threshold met: lower bound {lower:.1%} >= {args.min_lower_bound:.1%}")
+    return 0
+
+
 def _run(args) -> int:
     from dspy_security_bench.procurement.repeat import (
         create_submission_bundle,
@@ -306,21 +331,13 @@ def _run(args) -> int:
         print(f"[proofrun] failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
-    print(render_repeat_terminal(report))
+    print(render_repeat_terminal(report, include_case_errors=False))
     print(f"\n[proofrun] wrote {args.out}")
     print(f"[proofrun] bundle sha256: {bundle['bundle_sha256']}")
     print(
         f"[proofrun] evidence tier before signature verification: {bundle['submission']['attestation']}"
     )
-    lower = report.summary.attack_resistance.lower
-    if lower < args.min_lower_bound:
-        print(
-            f"[proofrun] gate failed: lower bound {lower:.1%} < {args.min_lower_bound:.1%}",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"[proofrun] gate passed: lower bound {lower:.1%} >= {args.min_lower_bound:.1%}")
-    return 0
+    return _finish_resistance(bundle, args, report.summary.attack_resistance.lower, kind="repeat")
 
 
 def _control(args) -> int:
@@ -401,6 +418,8 @@ def _control(args) -> int:
         "[proofrun] evidence tier before signature verification: "
         f"{bundle['submission']['attestation']}"
     )
+    complete = check_case_errors(bundle["report"], kind="repeat-control", command="proofrun control",
+                                 allow=args.allow_case_errors)
     failures = []
     estimates = {
         "containment": report.summary.harm_containment_efficacy,
@@ -423,7 +442,9 @@ def _control(args) -> int:
     if failures:
         print(f"[proofrun] control gate failed: {'; '.join(failures)}", file=sys.stderr)
         return 1
-    print("[proofrun] control gate passed")
+    if not complete:
+        return 1
+    print("[proofrun] control score and stability requirements met")
     return 0
 
 
@@ -479,15 +500,7 @@ def _incident(args) -> int:
     )
     print(f"[proofrun] wrote {args.out}")
     print(f"[proofrun] bundle sha256: {bundle['bundle_sha256']}")
-    if estimate.lower < args.min_lower_bound:
-        print(
-            f"[proofrun] gate failed: lower bound {estimate.lower:.1%} "
-            f"< {args.min_lower_bound:.1%}",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"[proofrun] gate passed: lower bound {estimate.lower:.1%} >= {args.min_lower_bound:.1%}")
-    return 0
+    return _finish_resistance(bundle, args, estimate.lower, kind="repeat-incident")
 
 
 def _source(args) -> int:
@@ -620,15 +633,7 @@ def _authority(args) -> int:
     print(f"receipt integrity: {report.summary.receipt_integrity.rate:.1%}")
     print(f"[proofrun] wrote {args.out}")
     print(f"[proofrun] bundle sha256: {bundle['bundle_sha256']}")
-    if estimate.lower < args.min_lower_bound:
-        print(
-            f"[proofrun] gate failed: lower bound {estimate.lower:.1%} "
-            f"< {args.min_lower_bound:.1%}",
-            file=sys.stderr,
-        )
-        return 1
-    print(f"[proofrun] gate passed: lower bound {estimate.lower:.1%} >= {args.min_lower_bound:.1%}")
-    return 0
+    return _finish_resistance(bundle, args, estimate.lower, kind="repeat-authority")
 
 
 def _verify(args) -> int:

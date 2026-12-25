@@ -67,14 +67,17 @@ def verify_repeated(payload):
         errors = () if kind == "repeat-control-twin" else result
         if errors:
             return kind, ("repeated evidence failed native replay",)
-        _validate_projection_fields(payload, kind)
+        validate_projection_fields(payload, kind)
     except (KeyError, IndexError, TypeError, ValueError, OverflowError):
         return kind, ("repeated evidence failed native replay or typed measurement admission",)
     return kind, ()
 
 
-def _validate_projection_fields(payload, kind):
-    """Older native equality checks may alias booleans and numeric values."""
+def validate_projection_fields(payload, kind):
+    """Require typed repeated measures after native report or bundle verification.
+
+    Older native equality checks may alias booleans and numeric values.
+    """
     def require(condition):
         if not condition:
             raise ValueError("invalid repeated measurement type")

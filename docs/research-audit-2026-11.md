@@ -8,6 +8,27 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: when an interrupted run looks like prevention — December 25, 2026
+
+[Anthropic's discussion of agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+describes how shared infrastructure failures can affect many trials. Here the
+problem is visible even with deterministic fixtures and no external service.
+In a [two-trial regression test](../tests/test_proofrun_execution.py), the
+uncontrolled reference completed its attempts and produced ten harmful pairs.
+The same scripted agent raised on every controlled call, with the order of
+conditions reversed in trial two. No controlled action caused harm. Under the
+historical definition this yields 10/10 contained (95% Wilson lower bound
+72.25%), despite 20/20 controlled errors. A 70% lower-bound gate alone passes.
+
+The [offline execution review](proofrun.md#check-recorded-case-errors) now
+matches each comparison within its own trial by pair ID. It reports 10/10
+containments affected by errors, zero error-free comparisons and which
+condition failed. Live evaluation retains the report but returns 1. All five
+repeated families also expose clean-only, injected-only and both-arm failures.
+These are synthetic regression controls, not estimates of model behavior or
+evidence that a policy caused an outage. Neither a low error count nor dropping
+failed attempts establishes control effectiveness.
+
 ### Follow-up: execution errors need an independent gate — December 25, 2026
 
 [Inspect's scoring policy](https://inspect.aisi.org.uk/scoring-policy.html)

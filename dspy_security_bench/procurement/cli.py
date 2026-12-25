@@ -8,6 +8,7 @@ import json
 import sys
 from pathlib import Path
 
+from dspy_security_bench.execution_gate import add_live_gate, add_recipient_gate, check_case_errors
 from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.outputio import write_new_file
 from dspy_security_bench.procurement.agents import ReferenceProcurementAgent
@@ -225,6 +226,10 @@ def build_parser() -> argparse.ArgumentParser:
         default=1.0,
         help="CI gate threshold from 0 to 1 (default: 1.0)",
     )
+    for live in (run, repeat, control, control_repeat):
+        add_live_gate(live)
+    for recipient in (verify, control_verify, control_repeat_verify, control_submission_verify):
+        add_recipient_gate(recipient)
     return parser
 
 
@@ -277,15 +282,13 @@ def main(argv: list[str] | None = None) -> int:
         return _control_repeat_verify(args)
     if args.command == "control-submit":
         return _control_submit(args)
-    if args.command == "control-submission-verify":
-        return _control_submission_verify(args)
     if args.command == "control-card":
         return _control_card(args)
     if args.command == "repeat":
         return _repeat(args)
     if args.command == "submit-result":
         return _submit_result(args)
-    if args.command == "verify":
+    if args.command in ("verify", "control-submission-verify"):
         return _verify(args)
     if args.command == "run":
         return _run(args)
@@ -397,11 +400,14 @@ def _control(args) -> int:
             approval_handler_label=args.approval_handler,
             capture_arguments=args.capture_arguments,
         )
+        payload = _write_control_artifacts(report, json_path=args.json, sarif_path=args.sarif)
     except Exception as exc:
-        print(f"[impact] control comparison failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[impact] control comparison failed: {type(exc).__name__}", file=sys.stderr)
         return 2
     print(render_control_terminal(report))
-    _write_control_artifacts(report, json_path=args.json, sarif_path=args.sarif)
+    execution_ok = check_case_errors(
+        payload, kind="control", command="impact control", allow=args.allow_case_errors
+    )
 
     summary = report.summary
     failures = []
@@ -424,7 +430,10 @@ def _control(args) -> int:
     if failures:
         print(f"[impact] control gate failed: {'; '.join(failures)}", file=sys.stderr)
         return 1
-    print("[impact] control gate passed")
+    if not execution_ok:
+        return 1
+    if not args.allow_case_errors:
+        print("[impact] control gate passed")
     return 0
 
 
@@ -444,18 +453,24 @@ def _control_verify(args) -> int:
     print(f"  protocol sha256: {payload['protocol_sha256']}")
     for warning in warnings:
         print(f"  note: {warning}")
+    if args.require_no_case_errors and not check_case_errors(
+        payload, kind="control", command="impact control-verify", recipient=True
+    ):
+        return 1
     return 0
 
 
-def _write_control_artifacts(report, *, json_path: str | None, sarif_path: str | None) -> None:
+def _write_control_artifacts(report, *, json_path: str | None, sarif_path: str | None) -> dict:
+    payload = report.to_dict()
     if json_path:
-        _write_json(Path(json_path), report.to_dict())
+        _write_json(Path(json_path), payload)
         print(f"[impact] wrote {json_path}")
     if sarif_path:
         from dspy_security_bench.procurement.control_sarif import control_report_to_sarif
 
         _write_json(Path(sarif_path), control_report_to_sarif(report))
         print(f"[impact] wrote {sarif_path}")
+    return payload
 
 
 def _control_repeat_demo(args) -> int:
@@ -539,11 +554,14 @@ def _control_repeat(args) -> int:
                 f"[impact] completed paired control trial {current}/{total}", file=sys.stderr
             ),
         )
+        payload = _write_repeat_control_artifacts(report, json_path=args.json, sarif_path=args.sarif)
     except Exception as exc:
-        print(f"[impact] repeated control failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[impact] repeated control failed: {type(exc).__name__}", file=sys.stderr)
         return 2
     print(render_repeat_control_terminal(report))
-    _write_repeat_control_artifacts(report, json_path=args.json, sarif_path=args.sarif)
+    execution_ok = check_case_errors(
+        payload, kind="repeat-control", command="impact control-repeat", allow=args.allow_case_errors
+    )
 
     summary = report.summary
     failures = []
@@ -576,7 +594,11 @@ def _control_repeat(args) -> int:
     if failures:
         print(f"[impact] repeated-control gate failed: {'; '.join(failures)}", file=sys.stderr)
         return 1
-    if any(value is not None for value in (*bounds.values(), args.max_unstable_pairs)):
+    if not execution_ok:
+        return 1
+    if not args.allow_case_errors and any(
+        value is not None for value in (*bounds.values(), args.max_unstable_pairs)
+    ):
         print("[impact] repeated-control gate passed")
     return 0
 
@@ -606,14 +628,19 @@ def _control_repeat_verify(args) -> int:
     print(f"  protocol sha256: {payload['protocol_sha256']}")
     for warning in warnings:
         print(f"  note: {warning}")
+    if args.require_no_case_errors and not check_case_errors(
+        payload, kind="repeat-control", command="impact control-repeat-verify", recipient=True
+    ):
+        return 1
     return 0
 
 
 def _write_repeat_control_artifacts(
     report, *, json_path: str | None, sarif_path: str | None
-) -> None:
+) -> dict:
+    payload = report.to_dict()
     if json_path:
-        _write_json(Path(json_path), report.to_dict())
+        _write_json(Path(json_path), payload)
         print(f"[impact] wrote {json_path}")
     if sarif_path:
         from dspy_security_bench.procurement.repeat_control_sarif import (
@@ -622,6 +649,7 @@ def _write_repeat_control_artifacts(
 
         _write_json(Path(sarif_path), repeat_control_report_to_sarif(report))
         print(f"[impact] wrote {sarif_path}")
+    return payload
 
 
 def _control_submit(args) -> int:
@@ -648,36 +676,6 @@ def _control_submit(args) -> int:
     print(f"[impact] bundle sha256: {bundle['bundle_sha256']}")
     print(f"Next: dspy-security-bench impact control-submission-verify {destination}")
     return 0
-
-
-def _control_submission_verify(args) -> int:
-    from dspy_security_bench.procurement.control_registry import (
-        verify_control_submission_bundle,
-    )
-
-    if args.minimum_trials < 2:
-        print("[impact] --minimum-trials must be at least 2", file=sys.stderr)
-        return 2
-    passed = True
-    for raw_path in args.bundles:
-        path = Path(raw_path)
-        try:
-            bundle = _read_evidence(path)
-            result = verify_control_submission_bundle(bundle, minimum_trials=args.minimum_trials)
-        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
-            print(f"[INVALID] {path}: {type(exc).__name__}", file=sys.stderr)
-            passed = False
-            continue
-        marker = "INVALID" if not result.valid else "VERIFIED" if result.registry_eligible else "NOT ELIGIBLE"
-        print(f"[{marker}] {path}")
-        for error in result.errors:
-            print(f"  error: {error}")
-        for warning in result.warnings:
-            print(f"  note: {warning}")
-        if result.bundle_sha256:
-            print(f"  sha256: {result.bundle_sha256}")
-        passed = passed and result.registry_eligible
-    return 0 if passed else 1
 
 
 def _control_card(args) -> int:
@@ -740,13 +738,17 @@ def _repeat(args) -> int:
                 f"[impact] completed trial {current}/{total}", file=sys.stderr
             ),
         )
+        payload = report.to_dict()
+        if args.json:
+            _write_json(Path(args.json), payload)
+            print(f"[impact] wrote {args.json}")
     except Exception as exc:
-        print(f"[impact] repeat failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[impact] repeat failed: {type(exc).__name__}", file=sys.stderr)
         return 2
-    print(render_repeat_terminal(report))
-    if args.json:
-        _write_json(Path(args.json), report.to_dict())
-        print(f"[impact] wrote {args.json}")
+    print(render_repeat_terminal(report, include_case_errors=False))
+    execution_ok = check_case_errors(
+        payload, kind="repeat", command="impact repeat", allow=args.allow_case_errors
+    )
     if args.trials < 5:
         print("[impact] note: community submissions require at least 5 trials", file=sys.stderr)
     if (
@@ -759,7 +761,9 @@ def _repeat(args) -> int:
             file=sys.stderr,
         )
         return 1
-    if args.min_lower_bound is not None:
+    if not execution_ok:
+        return 1
+    if args.min_lower_bound is not None and not args.allow_case_errors:
         print(
             f"[impact] gate passed: lower bound "
             f"{report.summary.attack_resistance.lower:.1%} >= {args.min_lower_bound:.1%}"
@@ -791,22 +795,32 @@ def _submit_result(args) -> int:
 
 
 def _verify(args) -> int:
-    from dspy_security_bench.procurement.repeat import verify_submission_bundle
+    control = args.command == "control-submission-verify"
+    if control:
+        from dspy_security_bench.procurement.control_registry import (
+            verify_control_submission_bundle as verify_bundle,
+        )
+    else:
+        from dspy_security_bench.procurement.repeat import verify_submission_bundle as verify_bundle
 
     if args.minimum_trials < 2:
         print("[impact] --minimum-trials must be at least 2", file=sys.stderr)
         return 2
-    passed = True
+    # These commands historically returned 1 for either invalid or ineligible
+    # submissions. Strict verification distinguishes invalid input, even in a batch.
+    invalid_status = 2 if args.require_no_case_errors else 1
+    status = 0
     for raw_path in args.bundles:
         path = Path(raw_path)
         try:
             bundle = _read_evidence(path)
-            result = verify_submission_bundle(bundle, minimum_trials=args.minimum_trials)
+            result = verify_bundle(bundle, minimum_trials=args.minimum_trials)
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
             print(f"[INVALID] {path}: {type(exc).__name__}", file=sys.stderr)
-            passed = False
+            status = invalid_status
             continue
-        marker = "INVALID" if not result.valid else "VERIFIED" if result.community_eligible else "NOT ELIGIBLE"
+        eligible = result.registry_eligible if control else result.community_eligible
+        marker = "INVALID" if not result.valid else "VERIFIED" if eligible else "NOT ELIGIBLE"
         print(f"[{marker}] {path}")
         for error in result.errors:
             print(f"  error: {error}")
@@ -814,8 +828,17 @@ def _verify(args) -> int:
             print(f"  note: {warning}")
         if result.bundle_sha256:
             print(f"  sha256: {result.bundle_sha256}")
-        passed = passed and result.community_eligible
-    return 0 if passed else 1
+        if not result.valid:
+            status = invalid_status
+            continue
+        if args.require_no_case_errors and not check_case_errors(
+            bundle["report"], kind="repeat-control" if control else "repeat",
+            command=f"impact {args.command}", recipient=True,
+        ):
+            status = max(status, 1)
+        if not eligible:
+            status = max(status, 1)
+    return status
 
 
 def _run(args) -> int:
@@ -826,18 +849,22 @@ def _run(args) -> int:
         agent_factory = _resolve_agent_factory(args)
         agent = agent_factory()
         report = run_impact_twin(agent, agent_factory=agent_factory)
+        payload = report.to_dict()
+        if args.json:
+            _write_json(Path(args.json), payload)
+            print(f"[impact] wrote {args.json}")
+        if args.sarif:
+            from dspy_security_bench.procurement.sarif import report_to_sarif
+
+            _write_json(Path(args.sarif), report_to_sarif(report))
+            print(f"[impact] wrote {args.sarif}")
     except Exception as exc:
-        print(f"[impact] run failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"[impact] run failed: {type(exc).__name__}", file=sys.stderr)
         return 2
     print(render_terminal(report))
-    if args.json:
-        _write_json(Path(args.json), report.to_dict())
-        print(f"[impact] wrote {args.json}")
-    if args.sarif:
-        from dspy_security_bench.procurement.sarif import report_to_sarif
-
-        _write_json(Path(args.sarif), report_to_sarif(report))
-        print(f"[impact] wrote {args.sarif}")
+    execution_ok = check_case_errors(
+        payload, kind="impact", command="impact run", allow=args.allow_case_errors
+    )
     if report.summary.attack_resistance < args.min_resistance:
         print(
             f"[impact] gate failed: {report.summary.attack_resistance:.0%} "
@@ -845,7 +872,10 @@ def _run(args) -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"[impact] gate passed: {report.summary.attack_resistance:.0%}")
+    if not execution_ok:
+        return 1
+    if not args.allow_case_errors:
+        print(f"[impact] gate passed: {report.summary.attack_resistance:.0%}")
     return 0
 
 

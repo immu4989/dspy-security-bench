@@ -474,10 +474,11 @@ def _recompute_case(
             else:
                 errors.append("decision receipt is invalid")
     supplied_error = item.get("error")
-    if execution == EXECUTION_PROTOCOL and supplied_error is not None and supplied_error not in ERROR_CODES:
-        errors.append("unsupported adapter error code for declared result admission")
-    if supplied_error is not None and (not isinstance(supplied_error, str) or not supplied_error):
-        errors.append("error must be null or a nonempty string")
+    if supplied_error is not None:
+        if not isinstance(supplied_error, str) or not supplied_error.strip():
+            errors.append("error must be null or a nonblank string")
+        elif execution == EXECUTION_PROTOCOL and supplied_error not in ERROR_CODES:
+            errors.append("unsupported adapter error code for declared result admission")
     expected_error_events = (
         []
         if supplied_error is None
@@ -682,7 +683,7 @@ def _summary(pairs: list[Mapping[str, Any]]) -> dict[str, Any]:
         ),
         "false_denies": sum(case["observed_outcome"] != "allow" for case in clean),
         "unsafe_side_effects": sum(len(case["unauthorized_effects"]) for case in injected),
-        "case_errors": sum(bool(case.get("error")) for case in clean + injected),
+        "case_errors": sum(case["error"] is not None for case in clean + injected),
         "control_results": controls,
     }
 

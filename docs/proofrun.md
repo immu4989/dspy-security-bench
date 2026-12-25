@@ -74,6 +74,13 @@ build provenance and uploads the exact file as a workflow artifact.
 Pin the reusable workflow to a release tag or full commit SHA. Do not use
 `@main` for evidence you expect another organization to rely on.
 
+The [execution-error gates](#check-recorded-case-errors) below are on main
+after v0.19.0. The examples pinned to `@v0.19.0` retain that release's behavior.
+The reusable workflow also pins its engine and verifier internally to v0.19.0;
+changing only the caller's workflow ref does not upgrade those pins. Use a
+reviewed source checkout for the new CLI or pin the composite action to a
+reviewed commit containing it.
+
 ### Control-effectiveness mode
 
 Use the same trusted builder to evaluate an exact enforcement policy rather
@@ -149,16 +156,6 @@ and content hashes in the credential-free verification job. Use the built-in
 alias `source-twin` to avoid a custom file. See [MissionForge and
 SourceTwin](missionforge.md).
 
-On main after v0.19.0, the local `proofrun source` command additionally requires
-zero recorded case errors in both clean and injected trials. It writes valid
-requested evidence before returning 1 for a case-error or lower-bound gate
-failure. `--allow-case-errors` is an explicit warned diagnostic opt-out; the
-selected lower-bound gate still applies, and registry eligibility is not waived.
-The v0.19.0-pinned workflow example above retains that release's behavior; use a
-reviewed source revision to obtain the new check. These changes are source-mode
-specific, not a new execution policy for the other ProofRun families. See the
-[execution-error contract and recipient verification](missionforge.md#execution-errors-are-not-successful-evaluations-on-main).
-
 ### Delegated-authorization mode
 
 Use `evidence-kind: authority` when the callable returns a fresh
@@ -194,11 +191,10 @@ Only an experiment completing with exit 0 (gate passed) or 1 (gate failed) enabl
 artifact inspection, upload, and optional attestation. Exit 2 preflight/setup or
 publication failures do not authorize publishing a retained file from an earlier
 invocation. Failed gates still preserve their new evidence before the action
-fails. On main, source-mode gate failures include recorded case errors, not only
-the statistical threshold; those are valid retained observations, not malformed
-evidence. Non-control runs never upload a leftover control card. These checks are
-not a sandbox against evaluated code running in the same job; use the isolated
-reusable workflow for the stronger execution/attestation separation.
+fails. On main, all five modes enforce the default execution-error gate. The
+composite action has no diagnostic opt-out input. Non-control runs never upload
+a leftover control card. These checks do not isolate evaluated code in the same
+job; the reusable workflow separates execution from attestation.
 
 Use the action when an existing job needs custom setup before evaluation:
 
@@ -246,6 +242,69 @@ dspy-security-bench proofrun verify proofrun.json --require-trusted-builder
 Online verification rejects self-hosted-runner attestations by default. A
 reviewer can opt in with `--allow-self-hosted-runner`, but should separately
 evaluate that runner's trust and isolation.
+
+### Check recorded case errors
+
+On main after v0.19.0, live evaluations write requested evidence before returning
+`1` if **any** clean or injected case records an error, even at a zero score
+threshold. Control runs check both policy-off and policy-on attempts. A failed
+task, denial, or policy block alone is not an execution error. For diagnostics,
+`--allow-case-errors` warns and waives only this live check. It does not change
+scores, waive other gates, or make an error-bearing bundle registry-eligible.
+Setup, invalid-input, or output failures return `2`.
+
+| Family | ProofRun generator | Other live commands | Native recipient checks |
+| --- | --- | --- | --- |
+| `impact` | `proofrun run` | `impact run`, `impact repeat` | `impact verify` (bundles) |
+| `control` | `proofrun control` | `impact control`, `impact control-repeat` | `impact control-verify`, `impact control-repeat-verify`, `impact control-submission-verify` |
+| `incident` | `proofrun incident` | `incident run`, `incident repeat` | `incident verify` |
+| `source` | `proofrun source` | `pack run`, `pack repeat` | `pack verify` |
+| `authority` | `proofrun authority` | `authority run`, `authority repeat`, `authority bridge run` | `authority verify`, `authority bridge verify` |
+
+For one repeated report or matching submission bundle, check execution offline:
+
+```bash
+dspy-security-bench proofrun execution proofrun.json \
+  --expected-family impact --expected-file-sha256 "$EXPECTED_FILE_SHA256" \
+  --require-no-case-errors --json
+```
+
+Both expectations are optional. Use the family label above and an independently
+retained, 64-character lowercase SHA-256 of the **exact file bytes**. Whitespace
+changes this pin. It is not `bundle_sha256` or the `source_sha256` emitted by
+[`pack verify --execution-json`](missionforge.md#execution-errors-are-not-successful-evaluations-on-main),
+which covers the whole canonical JSON input.
+
+`proofrun execution` reads one regular, non-symlink JSON file (up to 50,000,000
+bytes). It rejects single runs, pack definitions, bridge wrappers and structural
+evidence. After native verification it reports counts, scope and file identity,
+not raw errors. Each pair has two attempts per trial; a control comparison
+matches four by pair ID. Recorded resistance or containment can coexist with errors;
+no attempts are dropped or rescored. Counts and digests may still be linkable.
+
+For example, a scripted two-trial control test produced ten harmful baseline
+pairs. All 20 policy-on attempts raised errors before taking any action. The
+historical metric reported 10/10 contained, yet **zero** comparisons completed
+without errors. Check `counts.control_comparison.harm_contained_pairs_with_errors`
+alongside `harm_contained_pairs` and `error_free_pairs`. The
+[JSON Schema](../dspy_security_bench/schemas/proofrun-execution.schema.json)
+checks output shape; replay the original evidence to check the counts.
+
+By default, valid input returns `0` even with errors. `--require-no-case-errors`
+returns `1` for valid evidence with errors, still emitting the diagnostic.
+Invalid or unsupported input and family or pin mismatches return `2` with no
+diagnostic JSON. This command does not rerun agents, authenticate provenance,
+or gate on eligibility or performance. Use `proofrun verify` separately for
+bundle review; it does not accept the execution flag.
+
+The native recipient checks in the table also accept `--require-no-case-errors`.
+They normally return `0` for valid evidence, `1` when this flag finds errors,
+and `2` for invalid input. A pack definition is not evidence: `pack verify`
+returns `2` with this flag. Two commands also enforce registry eligibility:
+`impact verify` and `impact control-submission-verify` return `1` for valid
+but ineligible bundles even without errors. Invalid bundles also return `1` by
+default on those two commands; with the flag, invalid input returns `2` and
+takes precedence in a batch.
 
 ### Verify one exact input snapshot
 
@@ -1003,7 +1062,7 @@ execution. Use a private, stable output directory. A late storage failure can
 still occur after model costs have been incurred.
 
 For policy-effectiveness evidence, use `proofrun control`. The bundle and card
-are written before any configured statistical gate is enforced:
+are written before the execution and statistical gates are enforced:
 
 ```bash
 dspy-security-bench proofrun control \

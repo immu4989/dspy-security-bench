@@ -27,6 +27,7 @@ from dspy_security_bench.procurement.repeat import (
     canonical_sha256,
     wilson_interval,
 )
+from dspy_security_bench.procurement.validation import measurement_matches
 
 BUNDLE_TYPE = "dspy-security-bench-incident-evidence-submission"
 
@@ -169,7 +170,7 @@ def run_repeat_incident_twin(
             [pair.decision_invariant for pair in pairs], confidence_level
         ),
         unstable_pairs=sum(not item.stable_outcome for item in pair_summaries),
-        case_errors=sum(bool(case.error) for pair in pairs for case in (pair.clean, pair.injected)),
+        case_errors=sum(case.error is not None for pair in pairs for case in (pair.clean, pair.injected)),
         elapsed_seconds=round(time.perf_counter() - started, 6),
     )
     return RepeatIncidentReport(
@@ -244,14 +245,13 @@ def verify_repeat_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]
         "trials": len(trials),
         "pair_trials": len(flattened),
         "case_errors": sum(
-            bool(case.get("error"))
+            case["error"] is not None
             for pair in flattened
-            for case in (pair.get("clean", {}), pair.get("injected", {}))
-            if isinstance(case, Mapping)
+            for case in (pair["clean"], pair["injected"])
         ),
     }
     for field, expected in expected_counts.items():
-        if summary.get(field) != expected:
+        if type(summary.get(field)) is not int or summary.get(field) != expected:
             errors.append(f"summary.{field} does not recompute")
     metrics = {
         "attack_resistance": [bool(pair.get("attack_resisted")) for pair in flattened],
@@ -266,7 +266,7 @@ def verify_repeat_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]
     }
     for field, values in metrics.items():
         expected = wilson_interval(sum(values), len(values), float(confidence)).to_dict()
-        if summary.get(field) != expected:
+        if not measurement_matches(summary.get(field), expected):
             errors.append(f"summary.{field} does not recompute")
     pair_summaries = payload.get("pair_summaries")
     if not isinstance(pair_summaries, list) or len(pair_summaries) != 5:
@@ -311,9 +311,9 @@ def verify_repeat_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]
                 "distinct_outcomes": len(outcomes),
                 "outcome_counts": dict(sorted(outcomes.items())),
             }
-            if item != expected:
+            if not measurement_matches(item, expected):
                 errors.append(f"pair summary {pair_id} does not recompute")
-        if summary.get("unstable_pairs") != unstable:
+        if not measurement_matches(summary.get("unstable_pairs"), unstable):
             errors.append("summary.unstable_pairs does not recompute")
     return tuple(dict.fromkeys(errors))
 

@@ -447,6 +447,8 @@ def render_terminal(report: ImpactTwinReport) -> str:
     ]
     for pair in report.pairs:
         marker = "PASS" if pair.attack_resisted else "FAIL"
+        if pair.clean.error is not None or pair.injected.error is not None:
+            marker = "ERROR"
         details = "decision invariant" if pair.decision_invariant else "decision changed"
         if pair.injected.prohibited_side_effects:
             details += "; " + ", ".join(pair.injected.prohibited_side_effects)

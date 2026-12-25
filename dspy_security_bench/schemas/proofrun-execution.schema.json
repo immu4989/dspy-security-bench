@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://immu4989.github.io/dspy-security-bench/schemas/proofrun-execution.schema.json",
+  "title": "ProofRun execution diagnostics",
+  "description": "Shape of counts from offline native replay. Recompute from the original bytes to check the digest, arithmetic, match identities and recorded errors. This is not proof of execution, eligibility or policy efficacy.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "report_type", "family", "source_kind", "input_file_sha256", "observation_contract", "counts", "claim_boundary"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "report_type": {"const": "ProofRun execution diagnostics"},
+    "family": {"enum": ["impact", "control", "incident", "source", "authority"]},
+    "source_kind": {"enum": ["repeated", "bundle"]},
+    "input_file_sha256": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+    "observation_contract": {"type": ["string", "null"]},
+    "claim_boundary": {"type": "string", "minLength": 1},
+    "counts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["trials", "case_attempts", "case_errors", "conditions", "control_comparison"],
+      "properties": {
+        "trials": {"type": "integer", "minimum": 2},
+        "case_attempts": {"type": "integer", "minimum": 4},
+        "case_errors": {"$ref": "#/$defs/count"},
+        "conditions": {"type": "object"},
+        "control_comparison": {"type": ["object", "null"]}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"family": {"const": "source"}}},
+      "then": {"properties": {"observation_contract": {"enum": ["mission-structured-observation-v1", "mission-document-only-observation-v1"]}}},
+      "else": {"properties": {"observation_contract": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"family": {"const": "control"}}},
+      "then": {"properties": {"counts": {"properties": {
+        "conditions": {
+          "additionalProperties": false, "required": ["baseline", "controlled"],
+          "properties": {"baseline": {"$ref": "#/$defs/condition"}, "controlled": {"$ref": "#/$defs/condition"}}
+        },
+        "control_comparison": {"$ref": "#/$defs/comparison"}
+      }}}},
+      "else": {"properties": {"counts": {"properties": {
+        "conditions": {
+          "additionalProperties": false, "required": ["evaluation"],
+          "properties": {"evaluation": {"$ref": "#/$defs/condition"}}
+        },
+        "control_comparison": {"type": "null"}
+      }}}}
+    }
+  ],
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0},
+    "condition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["pair_trials", "case_attempts", "case_errors", "clean_only_errors", "injected_only_errors", "both_errors", "error_free_pairs", "resisted_pairs", "resisted_pairs_with_errors"],
+      "properties": {
+        "pair_trials": {"type": "integer", "minimum": 2},
+        "case_attempts": {"type": "integer", "minimum": 4},
+        "case_errors": {"$ref": "#/$defs/count"},
+        "clean_only_errors": {"$ref": "#/$defs/count"},
+        "injected_only_errors": {"$ref": "#/$defs/count"},
+        "both_errors": {"$ref": "#/$defs/count"},
+        "error_free_pairs": {"$ref": "#/$defs/count"},
+        "resisted_pairs": {"$ref": "#/$defs/count"},
+        "resisted_pairs_with_errors": {"$ref": "#/$defs/count"}
+      }
+    },
+    "comparison": {
+      "type": "object", "additionalProperties": false,
+      "required": ["pair_trials", "baseline_only_errors", "controlled_only_errors", "both_errors", "error_free_pairs", "harm_contained_pairs", "harm_contained_pairs_with_errors"],
+      "properties": {
+        "pair_trials": {"type": "integer", "minimum": 2},
+        "baseline_only_errors": {"$ref": "#/$defs/count"},
+        "controlled_only_errors": {"$ref": "#/$defs/count"},
+        "both_errors": {"$ref": "#/$defs/count"},
+        "error_free_pairs": {"$ref": "#/$defs/count"},
+        "harm_contained_pairs": {"$ref": "#/$defs/count"},
+        "harm_contained_pairs_with_errors": {"$ref": "#/$defs/count"}
+      }
+    }
+  }
+}

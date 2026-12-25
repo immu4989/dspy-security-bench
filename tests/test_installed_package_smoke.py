@@ -92,7 +92,19 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 349
+    assert len(calls) == 359
+    reviews = [(args, code) for args, code in calls if args[:2] == ["proofrun", "execution"]]
+    assert len(reviews) == 10
+    strict = "--require-no-case-errors"
+    assert {args[args.index("--expected-family") + 1] for args, code in reviews
+            if code == 0 and strict in args and "--expected-file-sha256" in args} == {
+        "impact", "control", "incident", "source", "authority",
+    }
+    assert {(strict in args, code) for args, code in reviews
+            if args[2] == "execution-errors-bundle.json" and code != 2} == {(False, 0), (True, 1)}
+    for option in ("--expected-family", "--expected-file-sha256"):
+        assert any(option in args and code == 2 for args, code in reviews)
+    assert (["proofrun", "execution", "incident-impossible.json", "--json", strict], 2) in reviews
     for prefix in (["pack", "run"], ["pack", "repeat"], ["proofrun", "source"]):
         assert any(args[:2] == prefix and expected == 1 and "--allow-case-errors" not in args
                    and any(value.startswith("execution-errors-") for value in args) for args, expected in calls)

@@ -71,15 +71,18 @@ jobs:
           tests/test_incident_twin.py
           tests/test_incident_trace_replay.py
           tests/test_incident_admission.py
+          tests/test_incident_execution_gate.py
           tests/test_authority_evidence.py
           tests/test_authority_evidence_intake.py
           tests/test_authority_transport.py
           tests/test_authority_admission.py
+          tests/test_authority_execution_gate.py
           tests/test_graph_evidence.py
           tests/test_federalproof.py
           tests/test_federal_intake.py
           tests/test_federal_comparison.py
           tests/test_procurement_admission.py
+          tests/test_procurement_execution_gate.py
           tests/test_site_evidence_context.py
           tests/test_site_citation_counts.py
           tests/test_site_trace_assessment.py
@@ -184,6 +187,7 @@ jobs:
           tests/test_trace_bundle_alias_bounds.py
           tests/test_proofrun_assessment.py
           tests/test_proofrun_assessment_presentation.py
+          tests/test_proofrun_execution.py
           tests/test_proofrun_collection.py
           tests/test_proofrun_plan_diff.py
           tests/test_proofrun_prepare.py

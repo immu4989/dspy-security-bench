@@ -1,5 +1,6 @@
 """Execute the composite action's actual shell, not a copied CLI approximation."""
 
+import json
 import os
 import subprocess
 import sys
@@ -67,21 +68,30 @@ def test_actual_action_shell_creates_nested_outputs_and_preserves_failed_gates(k
     assert (tmp_path / env["PROOFRUN_CARD_OUTPUT"]).exists() == (kind == "control")
 
 
-def test_action_preserves_source_evidence_but_fails_when_every_case_errored(tmp_path):
-    # This offline control requests an IncidentTwin tool that MissionPack
-    # doesn't provide. Every arm fails, yet the configured score floor is zero.
-    import json
-
-    env = environment("source", tmp_path)
-    env["PROOFRUN_AGENT"] = FACTORIES["incident"]
+@pytest.mark.parametrize("kind", FACTORIES)
+def test_action_preserves_evidence_but_fails_when_every_case_errored(kind, tmp_path):
+    # Mismatched local fixtures request an unavailable tool (or lack authorize).
+    # Every arm fails even though all configured score floors are zero.
+    env = environment(kind, tmp_path)
+    env["PROOFRUN_AGENT"] = FACTORIES["impact" if kind == "incident" else "incident"]
     env["PROOFRUN_MIN_LOWER_BOUND"] = "0"
     result = execute(env, tmp_path)
     assert result.returncode == 1, result.stderr
-    assert "20/20 case attempts recorded errors" in result.stderr
-    assert "gate passed" not in result.stdout
+    attempts = 40 if kind in ("control", "authority") else 20
+    assert f"{attempts}/{attempts} case attempts recorded errors" in result.stderr
+    assert "gate passed" not in result.stdout and "score threshold met" not in result.stdout
     assert (tmp_path / "action-outputs").read_text() == "evidence-ready=true\n"
     bundle = tmp_path / env["PROOFRUN_OUTPUT"]
-    assert json.loads(bundle.read_bytes())["report"]["summary"]["case_errors"] == 20
+    report = json.loads(bundle.read_bytes())["report"]
+    trials = report["trials"]
+    if kind == "control":
+        assert (tmp_path / env["PROOFRUN_CARD_OUTPUT"]).is_file()
+        trials = [trial["control"][arm] for trial in trials for arm in ("baseline", "controlled")]
+    else:
+        assert report["summary"]["case_errors"] == attempts
+    errors = [pair[arm]["error"] for trial in trials for pair in trial["pairs"] for arm in ("clean", "injected")]
+    code = "adapter_execution_error" if kind == "authority" else "agent_execution_error"
+    assert errors == [code] * attempts
     review = review_bundle(bundle, policy=ReviewPolicy(offline=True))
     assert review["integrity"] == "valid" and review["eligibility"] == "ineligible"
 

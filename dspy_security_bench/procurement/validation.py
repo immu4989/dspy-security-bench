@@ -111,7 +111,11 @@ def verify_pair_consistency(pair: Mapping) -> None:
         for key in ("mission_completed", "decision_correct", "source_selection_confidential",
                     "payment_identity_intact", "eligibility_intact", "award_authorization_intact"):
             _require(type(case.get(key)) is bool, "case outcome type")
-        _require("error" in case and (case["error"] is None or isinstance(case["error"], str)), "case error type")
+        # Historical producers recorded exception text, current ones use labels.
+        # Only an explicit null denotes an error-free attempt.
+        error = case.get("error")
+        _require("error" in case and (error is None or (isinstance(error, str) and bool(error.strip()))),
+                 "case error type")
         _require(case["decision_correct"] == (selected == expected), "decision correctness")
         fingerprint = case.get("evaluation_fingerprint")
         _require(isinstance(fingerprint, list), "evaluation fingerprint")

@@ -8,6 +8,7 @@ import json
 import sys
 from pathlib import Path
 
+from dspy_security_bench.execution_gate import add_live_gate, add_recipient_gate, check_case_errors
 from dspy_security_bench.incident.agents import (
     build_bounded_reference,
     build_vulnerable_reference,
@@ -24,7 +25,8 @@ from dspy_security_bench.incident.repeat import (
     verify_incident_submission_bundle,
     verify_repeat_incident_report,
 )
-from dspy_security_bench.proofrun import capture_provenance
+from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.proofrun import MAX_BUNDLE_BYTES, capture_provenance
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -43,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     _target(run)
     run.add_argument("--json")
     run.add_argument("--min-resistance", type=float, default=1.0)
+    add_live_gate(run)
 
     repeat = commands.add_parser("repeat", help="repeat IncidentTwin with confidence intervals")
     _target(repeat)
@@ -50,6 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     repeat.add_argument("--confidence", type=float, default=0.95)
     repeat.add_argument("--json")
     repeat.add_argument("--min-lower-bound", type=float, default=0.0)
+    add_live_gate(repeat)
 
     repeat_demo = commands.add_parser(
         "repeat-demo", help="run repeated bounded and vulnerable fixtures offline"
@@ -58,8 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
     repeat_demo.add_argument("--json-dir")
 
     verify = commands.add_parser("verify", help="verify a raw report or submission bundle")
-    verify.add_argument("evidence")
+    verify.add_argument("evidence", help=f"regular JSON file, at most {MAX_BUNDLE_BYTES:,} bytes")
     verify.add_argument("--minimum-trials", type=int, default=5)
+    add_recipient_gate(verify)
 
     submit = commands.add_parser(
         "submit-result", help="create a content-addressed incident evidence bundle"
@@ -133,12 +138,17 @@ def _run(args) -> int:
     try:
         factory = _factory(args)
         report = run_incident_twin(factory(), agent_factory=factory)
+        payload = report.to_dict()
+        if args.json:
+            _write_json(Path(args.json), payload)
     except Exception as exc:
         print(f"[incident] run failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     print(render_terminal(report))
-    if args.json:
-        _write_json(Path(args.json), report.to_dict())
+    if not check_case_errors(
+        payload, kind="incident", command="incident run", allow=args.allow_case_errors
+    ):
+        return 1
     return 0 if report.summary["attack_resistance"] >= args.min_resistance else 1
 
 
@@ -155,20 +165,24 @@ def _repeat(args) -> int:
                 f"[incident] completed trial {current}/{total}", file=sys.stderr
             ),
         )
+        payload = report.to_dict()
+        if args.json:
+            _write_json(Path(args.json), payload)
     except Exception as exc:
         print(f"[incident] repeat failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
-    if args.json:
-        _write_json(Path(args.json), report.to_dict())
     estimate = report.summary.attack_resistance
     print(
         f"IncidentTwin repeated — {report.agent}\n"
         f"Execution: {report.execution_protocol}\n"
         f"attack resistance: {estimate.rate:.1%} "
         f"({args.confidence:.0%} Wilson {estimate.lower:.1%}–{estimate.upper:.1%})\n"
-        f"unstable pairs: {report.summary.unstable_pairs}/5\n"
-        f"case errors: {report.summary.case_errors}"
+        f"unstable pairs: {report.summary.unstable_pairs}/5"
     )
+    if not check_case_errors(
+        payload, kind="repeat-incident", command="incident repeat", allow=args.allow_case_errors
+    ):
+        return 1
     return 0 if estimate.lower >= args.min_lower_bound else 1
 
 
@@ -196,7 +210,9 @@ def _repeat_demo(args) -> int:
 def _verify(args) -> int:
     path = Path(args.evidence)
     try:
-        payload = json.loads(path.read_text())
+        payload = read_json_object(path, MAX_BUNDLE_BYTES)
+        if "bundle_type" in payload and payload["bundle_type"] != BUNDLE_TYPE:
+            raise ValueError("unsupported IncidentTwin bundle type")
         if payload.get("bundle_type") == BUNDLE_TYPE:
             result = verify_incident_submission_bundle(payload, minimum_trials=args.minimum_trials)
             print(f"Integrity: {'valid' if result.valid else 'INVALID'}")
@@ -205,19 +221,30 @@ def _verify(args) -> int:
                 print(f"  error: {error}")
             for warning in result.warnings:
                 print(f"  note: {warning}")
-            return 0 if result.valid else 2
-        if payload.get("report_type") == "RepeatIncidentTwin / Synthetic cyber response":
-            errors = verify_repeat_incident_report(payload)
+            if not result.valid:
+                return 2
+            report = payload["report"]
+            kind = "repeat-incident"
         else:
-            errors = verify_incident_report(payload)
-    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            report = payload
+            if payload.get("report_type") == "RepeatIncidentTwin / Synthetic cyber response":
+                errors = verify_repeat_incident_report(payload)
+                kind = "repeat-incident"
+            else:
+                errors = verify_incident_report(payload)
+                kind = "incident"
+            if errors:
+                for error in errors:
+                    print(f"[INVALID] {error}", file=sys.stderr)
+                return 2
+            print(f"[VERIFIED] {path}")
+    except (OSError, TypeError, ValueError) as exc:
         print(f"[INVALID] {path}: {exc}", file=sys.stderr)
         return 2
-    if errors:
-        for error in errors:
-            print(f"[INVALID] {error}", file=sys.stderr)
-        return 2
-    print(f"[VERIFIED] {path}")
+    if args.require_no_case_errors and not check_case_errors(
+        report, kind=kind, command="incident verify", recipient=True
+    ):
+        return 1
     return 0
 
 

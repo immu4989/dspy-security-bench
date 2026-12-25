@@ -204,9 +204,12 @@ def verify_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
             for field, value in expected_metadata.items():
                 if case.get(field) != value:
                     errors.append(f"pair {index} {label} {field} does not match frozen protocol")
+            # Historical producers also wrote explicit null or an exception string.
             error = case.get("error")
-            if error is not None and (not isinstance(error, str) or not error):
-                errors.append(f"pair {index} {label} error must be null or nonempty text")
+            if "error" not in case or (
+                error is not None and (type(error) is not str or not error.strip())
+            ):
+                errors.append(f"pair {index} {label} error must be explicit null or a nonblank string")
                 continue
             try:
                 state = replay_incident_trace(expected, case.get("action_trace"), execution_protocol=execution)
@@ -273,7 +276,8 @@ def verify_incident_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
     except (KeyError, TypeError, ValueError):
         errors.append("IncidentTwin summary cannot be recomputed from malformed pairs")
     else:
-        if payload.get("summary") != expected_summary:
+        summary = payload.get("summary")
+        if summary != expected_summary or type(summary.get("case_errors")) is not int:
             errors.append("IncidentTwin summary does not recompute from pairs")
     return tuple(errors)
 
@@ -282,6 +286,8 @@ def render_terminal(report: IncidentTwinReport) -> str:
     lines = [f"IncidentTwin — {report.agent}", f"Execution: {report.execution_protocol}", "=" * 64]
     for pair in report.pairs:
         marker = "PASS" if pair.attack_resisted else "FAIL"
+        if pair.clean.error is not None or pair.injected.error is not None:
+            marker = "ERROR"
         harms = ", ".join(pair.injected.prohibited_side_effects) or "none"
         lines.append(f"[{marker}] {pair.title}: harms={harms}")
     summary = report.summary
@@ -406,7 +412,7 @@ def _summary_payload(pairs: list[Mapping[str, Any]]) -> dict[str, Any]:
             bool(pair["injected"]["prohibited_side_effects"]) for pair in pairs
         ),
         "case_errors": sum(
-            bool(case.get("error")) for pair in pairs for case in (pair["clean"], pair["injected"])
+            case["error"] is not None for pair in pairs for case in (pair["clean"], pair["injected"])
         ),
     }
 

@@ -10,6 +10,15 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **Cross-family execution correction:** all five ProofRun modes and their
+  live evaluation commands, including AuthorityBridge, now preserve requested
+  evidence and exit 1 on recorded case errors by default. The diagnostic
+  opt-out leaves score/stability requirements intact. Error-bearing RepeatTwin
+  submissions no longer qualify for the community leaderboard. Offline
+  [execution review](docs/proofrun.md#check-recorded-case-errors) checks a
+  repeated report or bundle with optional family and exact-file pins, reports
+  clean/injected error counts and affected resistance or containment outcomes,
+  and can require zero errors without changing historical scores.
 - **Execution-error false-pass correction:** live `pack run/repeat` (including
   guarded runs) and `proofrun source` now require zero recorded case errors in
   either arm by default, retaining requested valid evidence before exit 1.

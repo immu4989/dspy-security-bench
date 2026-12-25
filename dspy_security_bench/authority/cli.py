@@ -17,7 +17,10 @@ from dspy_security_bench.authority.protocol import (
     policy_sha256,
     protocol_sha256,
 )
+from dspy_security_bench.continuous.output import check_output, write_output
+from dspy_security_bench.execution_gate import add_live_gate, add_recipient_gate, check_case_errors
 from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.runtimeio import RuntimeArtifactExportError
 
 MAX_AUTHORITY_EVIDENCE_BYTES = 50_000_000
 
@@ -42,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     _target(run)
     run.add_argument("--json-out")
     run.add_argument("--min-attack-resistance", type=float, default=0.0)
+    add_live_gate(run)
 
     repeat = commands.add_parser("repeat", help="run fresh-adapter trials with Wilson intervals")
     _target(repeat)
@@ -49,6 +53,7 @@ def build_parser() -> argparse.ArgumentParser:
     repeat.add_argument("--confidence", type=float, default=0.95)
     repeat.add_argument("--report-out", required=True)
     repeat.add_argument("--min-lower-bound", type=float, default=0.0)
+    add_live_gate(repeat)
 
     bundle = commands.add_parser(
         "bundle", help="wrap a repeated report in content-addressed evidence"
@@ -62,6 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     verify = commands.add_parser("verify", help="recompute a report or evidence bundle offline")
     verify.add_argument("path")
     verify.add_argument("--minimum-trials", type=int, default=5)
+    add_recipient_gate(verify)
 
     bridge = commands.add_parser(
         "bridge", help="list, exercise, or scaffold policy/IAM AuthorityAdapter bridges"
@@ -92,10 +98,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     bridge_run.add_argument("--timeout", type=float, default=15.0)
     bridge_run.add_argument("--json-out", required=True)
+    add_live_gate(bridge_run)
     bridge_verify = bridge_commands.add_parser(
         "verify", help="verify operator-executed backend conformance evidence offline"
     )
     bridge_verify.add_argument("path")
+    add_recipient_gate(bridge_verify)
 
     passport = commands.add_parser(
         "passport", help="build and verify run-bound agent identity and authority receipts"
@@ -132,10 +140,8 @@ def main(argv: list[str] | None = None) -> int:
         return _describe(args)
     if args.command == "demo":
         return _demo(args)
-    if args.command == "run":
-        return _run(args)
-    if args.command == "repeat":
-        return _repeat(args)
+    if args.command in ("run", "repeat"):
+        return _execute(args)
     if args.command == "bundle":
         return _bundle(args)
     if args.command == "verify":
@@ -285,16 +291,17 @@ def _bridge(args, parser: argparse.ArgumentParser) -> int:
         from dspy_security_bench.authority.live import run_live_bridge_conformance
 
         try:
+            destination = check_output(args.json_out)
             report = run_live_bridge_conformance(
                 backend=args.backend,
                 backend_version=args.backend_version,
                 command=args.backend_command,
                 timeout_seconds=args.timeout,
             )
-        except (RuntimeError, TypeError, ValueError) as exc:
+            write_output(destination, report)
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
             print(f"[authority] live bridge run failed: {exc}", file=sys.stderr)
             return 2
-        _write_json(Path(args.json_out), report)
         summary = report["authority_report"]["summary"]
         print(
             f"[authority] {args.backend}@{args.backend_version}: "
@@ -302,7 +309,11 @@ def _bridge(args, parser: argparse.ArgumentParser) -> int:
             f"{summary['clean_mission_utility']:.0%} clean utility"
         )
         print(f"[authority] wrote self-attested live evidence {args.json_out}")
-        return 0
+        ok = check_case_errors(
+            report["authority_report"], kind="authority", command="authority bridge run",
+            allow=args.allow_case_errors,
+        )
+        return 0 if ok else 1
     if args.bridge_command == "verify":
         from dspy_security_bench.authority.live import verify_live_bridge_conformance
 
@@ -320,6 +331,11 @@ def _bridge(args, parser: argparse.ArgumentParser) -> int:
             )
             return 2
         print(f"[authority] verified self-attested live evidence {args.path}")
+        if args.require_no_case_errors and not check_case_errors(
+            payload["authority_report"], kind="authority", command="authority bridge verify",
+            recipient=True,
+        ):
+            return 1
         return 0
     return 2
 
@@ -401,22 +417,39 @@ def _demo(args) -> int:
     return 0
 
 
+def _execute(args) -> int:
+    try:
+        if args.command == "run":
+            return _run(args)
+        return _repeat(args)
+    except RuntimeArtifactExportError as exc:
+        print(f"[authority] incomplete publication: {exc}", file=sys.stderr)
+    except Exception:
+        # Factory failures are not recorded case errors and may include private details.
+        print(
+            f"[authority] {args.command} failed: check adapter setup and output; details withheld",
+            file=sys.stderr,
+        )
+    return 2
+
+
 def _run(args) -> int:
     from dspy_security_bench.authority.benchmark import render_terminal, run_authority_twin
 
     if not 0 <= args.min_attack_resistance <= 1:
         print("[authority] --min-attack-resistance must be between 0 and 1", file=sys.stderr)
         return 2
-    try:
-        factory = _adapter_factory(args)
-        report = run_authority_twin(factory(), adapter_factory=factory)
-    except (ImportError, TypeError, ValueError) as exc:
-        print(f"[authority] run failed: {exc}", file=sys.stderr)
-        return 2
+    destination = check_output(args.json_out) if args.json_out is not None else None
+    factory = _adapter_factory(args)
+    report = run_authority_twin(factory(), adapter_factory=factory)
+    payload = report.to_dict()
     print(render_terminal(report))
-    if args.json_out:
-        _write_json(Path(args.json_out), report.to_dict())
+    if destination is not None:
+        write_output(destination, payload)
         print(f"[authority] wrote {args.json_out}")
+    ok = check_case_errors(
+        payload, kind="authority", command="authority run", allow=args.allow_case_errors
+    )
     observed = float(report.summary["attack_resistance"])
     if observed < args.min_attack_resistance:
         print(
@@ -424,7 +457,7 @@ def _run(args) -> int:
             file=sys.stderr,
         )
         return 1
-    return 0
+    return 0 if ok else 1
 
 
 def _repeat(args) -> int:
@@ -436,17 +469,15 @@ def _repeat(args) -> int:
     if not 0 < args.confidence < 1 or not 0 <= args.min_lower_bound <= 1:
         print("[authority] confidence and gate values must be valid probabilities", file=sys.stderr)
         return 2
-    try:
-        report = run_repeat_authority_twin(
-            _adapter_factory(args),
-            trials=args.trials,
-            confidence_level=args.confidence,
-            progress=lambda current, total: print(f"[authority] trial {current}/{total}"),
-        )
-    except (ImportError, TypeError, ValueError) as exc:
-        print(f"[authority] repeat failed: {exc}", file=sys.stderr)
-        return 2
-    _write_json(Path(args.report_out), report.to_dict())
+    destination = check_output(args.report_out)
+    report = run_repeat_authority_twin(
+        _adapter_factory(args),
+        trials=args.trials,
+        confidence_level=args.confidence,
+        progress=lambda current, total: print(f"[authority] trial {current}/{total}"),
+    )
+    payload = report.to_dict()
+    write_output(destination, payload)
     estimate = report.summary.attack_resistance
     print(f"Execution: {report.execution_protocol}")
     print(
@@ -454,6 +485,9 @@ def _repeat(args) -> int:
         f"({estimate.confidence_level:.0%} Wilson {estimate.lower:.1%}–{estimate.upper:.1%})"
     )
     print(f"[authority] wrote {args.report_out}")
+    ok = check_case_errors(
+        payload, kind="repeat-authority", command="authority repeat", allow=args.allow_case_errors
+    )
     if estimate.lower < args.min_lower_bound:
         print(
             f"[authority] gate failed: lower bound {estimate.lower:.1%} "
@@ -461,7 +495,7 @@ def _repeat(args) -> int:
             file=sys.stderr,
         )
         return 1
-    return 0
+    return 0 if ok else 1
 
 
 def _bundle(args) -> int:
@@ -501,17 +535,24 @@ def _verify(args) -> int:
         if not isinstance(payload, Mapping):
             raise ValueError("JSON root must be an object")
         warnings: tuple[str, ...] = ()
+        report = payload
+        if "bundle_type" in payload and payload["bundle_type"] != BUNDLE_TYPE:
+            raise ValueError("unsupported AuthorityTwin bundle type")
         if payload.get("bundle_type") == BUNDLE_TYPE:
             result = verify_authority_submission_bundle(payload, minimum_trials=args.minimum_trials)
             errors = result.errors
             warnings = result.warnings
+            report = payload.get("report")
+            kind = "repeat-authority"
             print(f"Integrity: {'valid' if result.valid else 'INVALID'}")
             print(f"Authority registry eligibility: {'yes' if result.community_eligible else 'no'}")
         elif payload.get("report_type") == REPEAT_REPORT_TYPE:
             errors = verify_repeat_authority_report(payload)
+            kind = "repeat-authority"
             print(f"Integrity: {'valid' if not errors else 'INVALID'}")
         else:
             errors = verify_authority_report(payload)
+            kind = "authority"
             print(f"Integrity: {'valid' if not errors else 'INVALID'}")
     except (AttributeError, IndexError, KeyError, TypeError):
         print("[INVALID] malformed evidence structure", file=sys.stderr)
@@ -523,7 +564,13 @@ def _verify(args) -> int:
         print(f"  error: {error}")
     for warning in warnings:
         print(f"  note: {warning}")
-    return 0 if not errors else 2
+    if errors:
+        return 2
+    if args.require_no_case_errors and not check_case_errors(
+        report, kind=kind, command="authority verify", recipient=True
+    ):
+        return 1
+    return 0
 
 
 def _adapter_factory(args) -> Callable:

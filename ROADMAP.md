@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- The five repeated ProofRun families now share an offline execution review.
+  It flags recorded resistance or containment alongside errors, including
+  policy-on failures that could otherwise look like harm prevention. Live
+  error gates cover all five families and the local authorization bridge.
+
 - MissionPack live execution gates now separate recorded runtime failure from
   valid negative task outcomes: errors fail by default after evidence retention,
   with an explicit diagnostic opt-out and optional offline recipient requirement.
