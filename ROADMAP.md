@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Single-run MissionPack monitoring binds complete pack identity and existing
+  observation/isolation scope, so same-name packs with changed content cannot be
+  treated as unchanged solely because scores match. Typed checks require rebuilding
+  old unbound snapshots from retained originals. Document-only evaluation remains
+  future work; native scores and repeated-evidence normalization are unchanged.
 - Local MissionPack split audits identify exact development/holdout query and
   presented-material reuse, with expected-label conflicts kept visible. Pinned
   pre-run guards enforce a reviewed single-target split before agent loading;

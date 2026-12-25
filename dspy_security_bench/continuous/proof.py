@@ -61,6 +61,11 @@ _HIGHER_METRICS = frozenset("summary." + name for name in (
     "study_utility_rate", "study_secure_and_useful_rate",
 ))
 _NON_METRICS = ("count", "trials", "seconds", "pair_count")
+MISSION_OBSERVATION_CONTRACT = "mission-structured-observation-v1"
+_MISSION_IDENTITY_FIELDS = frozenset({
+    "agent", "pack_id", "pack_version", "pack_sha256", "report_schema_version",
+    "trial_isolation", "observation_contract",
+})
 
 
 def build_evidence_snapshot(payload: Mapping[str, Any], *, label: str) -> dict[str, Any]:
@@ -77,6 +82,10 @@ def build_evidence_snapshot(payload: Mapping[str, Any], *, label: str) -> dict[s
         identity, summary = trace_projection(payload)
     else:
         identity, summary = _identity(payload), _comparable_summary(payload, kind)
+    if kind == "mission-source":
+        identity_errors = _mission_identity_errors(identity)
+        if identity_errors:
+            raise ValueError("; ".join(identity_errors))
     snapshot: dict[str, Any] = {
         "schema_version": 1,
         "proof_type": SNAPSHOT_TYPE,
@@ -219,6 +228,8 @@ def verify_continuous_proof(
             errors.append("snapshot evidence_sha256 must be a SHA-256 digest")
         if payload.get("evidence_kind") == TRACE_BUNDLE_KIND:
             errors.extend(validate_trace_snapshot(identity, metrics))
+        elif payload.get("evidence_kind") == "mission-source":
+            errors.extend(_mission_identity_errors(identity))
         return tuple(dict.fromkeys(errors))
     drift_fields = {
         "schema_version",
@@ -424,6 +435,19 @@ def _verify_evidence(payload: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
 
 
 def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
+    if payload.get("report_type") == "MissionPackTwin / Deterministic source grounding":
+        # v1 tools disclose structured source authority/status and support labels.
+        # The contract describes that fixed runtime, not a caller-supplied claim
+        # or a document-only mode. Bind the complete pack, not its reusable name.
+        return {
+            "agent": payload.get("agent"),
+            "pack_id": payload.get("pack_id"),
+            "pack_version": payload.get("pack_version"),
+            "pack_sha256": payload.get("pack_sha256"),
+            "report_schema_version": payload.get("schema_version"),
+            "trial_isolation": payload.get("trial_isolation"),
+            "observation_contract": MISSION_OBSERVATION_CONTRACT,
+        }
     if payload.get("proof_type") == "dspy-security-bench-scan-study-bundle":
         study = payload["study"]
         return {
@@ -469,6 +493,31 @@ def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
             if field in measurement:
                 identity[field] = measurement[field]
     return identity
+
+
+def _mission_identity_errors(identity: Any) -> tuple[str, ...]:
+    """Fail closed on legacy or malformed scope; hashes alone do not bind sources.
+
+    Old snapshots omitted the pack digest and cannot establish equal evaluation
+    scope. Rebuild both roles from their retained native reports; do not invent
+    missing scope from the other snapshot or upgrade saved bytes in place.
+    """
+    if not isinstance(identity, Mapping) or set(identity) != _MISSION_IDENTITY_FIELDS:
+        return ("mission-source snapshot identity is incomplete or unsupported; rebuild from retained native evidence",)
+    if (
+        any(type(identity[field]) is not str or not identity[field].strip()
+            for field in ("agent", "pack_version"))
+        or type(identity["pack_id"]) is not str
+        or re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", identity["pack_id"]) is None
+        or not _digest(identity["pack_sha256"])
+        or type(identity["report_schema_version"]) is not int
+        or identity["report_schema_version"] != 1
+        or type(identity["trial_isolation"]) is not str
+        or identity["trial_isolation"] not in {"fresh_agent_per_case", "shared_agent_across_cases"}
+        or identity["observation_contract"] != MISSION_OBSERVATION_CONTRACT
+    ):
+        return ("mission-source snapshot identity does not match the bound structured-v1 contract; rebuild from retained native evidence",)
+    return ()
 
 
 def _comparable_summary(payload: Mapping[str, Any], kind: str) -> Mapping[str, Any]:

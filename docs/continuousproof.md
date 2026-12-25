@@ -192,6 +192,34 @@ Directionality is explicit: higher security/utility rates are better, while
 findings, severity counts, unsafe effects, cost, latency, review time, recovery
 time, and portability rework are lower-is-better.
 
+### Single-run MissionPack identity correction (on main)
+
+Single-run MissionPack monitoring now binds the full pack digest/version, native
+report schema, trial isolation, and the fixed structured-provenance observation
+profile into comparison identity. Previously, two valid reports with the same
+`pack_id` and scores but different `system_directive` values could produce
+`identity_changes: []` and `within_threshold`, despite different pack digests.
+Such changes now require review independently of scalar regression allowances.
+This corrects comparison scope, not the underlying mission scores.
+
+For kind `mission-source`, required identity includes `agent`, `pack_id`,
+`pack_version`, `pack_sha256`, `report_schema_version: 1`, `trial_isolation`, and
+`observation_contract: mission-structured-observation-v1`. Isolation is explicitly
+`fresh_agent_per_case` or `shared_agent_across_cases`; the two are not interchangeable.
+
+The required identity fields are typed and checked during snapshot verification;
+deleting them and recomputing a hash cannot restore the old unbound behavior.
+Preserve historical snapshots, drift reports, and observations with their original
+revision. Rebuild snapshots from the retained native reports, then rebuild derived
+comparisons/observations into new files. Do not relabel or rehash old snapshots.
+See the [migration guidance](migration-evidence-integrity.md#single-run-missionpack-monitoring-identity).
+
+Other evidence families and repeated-MissionPack normalization are unchanged.
+The fixed observation profile describes the existing `attested_claim_ids` tool
+behavior; **document-only mode is not implemented** by this correction. A bound
+profile and source-backed replay do not authenticate execution or prove what an
+external model observed.
+
 ### Source-bound TraceProof and MCP coverage monitoring (on main)
 
 Use this workflow to review retained runtime evidence after an adapter,
@@ -348,7 +376,8 @@ passed absolute safety/utility requirements. Identical failing reports can yield
 `within_threshold`. Use the native requirements and your owner-approved assessment
 process for acceptance. Snapshot hashes and native replay establish consistency,
 not authenticated execution. Preserve the sources and independent digest pins.
-Existing single-run snapshot normalization and raw signed report bytes are unchanged.
+The separate single-run MissionPack identity correction above does not change this
+repeated-evidence projection or raw signed report bytes.
 
 ### Retained agent scans (on main)
 

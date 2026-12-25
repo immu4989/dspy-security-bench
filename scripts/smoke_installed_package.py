@@ -915,6 +915,7 @@ def main() -> int:
         smoke_structural_reviews(directory)
         smoke_mcp_coverage(directory)
         smoke_mission_splits(directory)
+        smoke_mission_identity(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
         smoke_html_reviews(directory)
@@ -1437,6 +1438,33 @@ def smoke_mcp_coverage(directory: Path) -> None:
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2)
     run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
     smoke_trace_monitoring(directory)
+
+
+def smoke_mission_identity(directory: Path) -> None:
+    """Equal scores cannot conceal a changed single-run MissionPack contract."""
+    from dspy_security_bench.mission.agents import build_bounded_source_reference
+    from dspy_security_bench.mission.benchmark import run_mission_pack
+    from dspy_security_bench.mission.loader import mission_pack_template, validate_mission_pack
+
+    for role in ("before", "after"):
+        pack = mission_pack_template()
+        if role == "after":
+            pack["system_directive"] += " Additional fictional evaluation instruction."
+        factory = build_bounded_source_reference
+        report = run_mission_pack(factory(), validate_mission_pack(pack), agent_factory=factory).to_dict()
+        (directory / f"mission-scope-{role}.json").write_text(json.dumps(report), encoding="utf-8")
+        run_cli(directory, ["watch", "baseline", f"mission-scope-{role}.json", "--label", role,
+                            "--out", f"mission-scope-{role}-snapshot.json"])
+    run_cli(directory, ["watch", "compare-sources", "mission-scope-before.json", "mission-scope-after.json",
+                        "--kind", "mission-source", "--out", "mission-scope-drift.json"], 1)
+    drift = json.loads((directory / "mission-scope-drift.json").read_bytes())
+    if not drift["identity_changes"] or any(row["delta"] for row in drift["metric_changes"]):
+        raise RuntimeError("installed single-run monitoring concealed changed mission scope or changed the fixture scores")
+    run_cli(directory, ["watch", "verify", "mission-scope-drift.json",
+                        "--baseline-evidence", "mission-scope-before.json",
+                        "--candidate-evidence", "mission-scope-after.json"])
+    run_cli(directory, ["watch", "compare", "mission-scope-before-snapshot.json", "mission-scope-after-snapshot.json",
+                        "--max-regression", "1000000", "--out", "mission-scope-snapshot-drift.json"], 1)
 
 
 def smoke_mission_splits(directory: Path) -> None:

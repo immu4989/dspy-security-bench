@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/immu4989/dspy-security-bench/schemas/continuous-proof.schema.json",
   "title": "ContinuousProof snapshot or drift report",
-  "description": "The trace-bundle profile adds exact projection fields and portable numeric bounds without reinterpreting existing v1 evidence kinds. Native verification additionally checks frozen catalog digests, cross-field coverage arithmetic, the measurement-design digest, exact numeric representations, source recomputation, and drift decisions. Schema validation alone is not evidence authenticity or assessment approval.",
+  "description": "The v1 envelope includes conditional trace-bundle and mission-source contracts. Trace bundles have exact projection fields and portable numeric bounds. Mission-source snapshots require complete pack, report, isolation, and structured-observation identity; older incomplete mission identities must be rebuilt from retained native evidence. Other evidence kinds retain their existing schema behavior. Native verification additionally checks exact numeric representations, source recomputation, drift decisions, frozen catalog digests, cross-field coverage arithmetic, and the measurement-design digest. Portable JSON Schema treats mathematically integral numbers as integers and does not replace native verification, establish evidence authenticity, or grant assessment approval.",
   "type": "object",
   "required": ["schema_version", "proof_type", "disclaimer", "proof_sha256"],
   "properties": {
@@ -25,10 +25,67 @@
           {"$ref": "#/$defs/traceDrift"}
         ]
       }
+    },
+    {
+      "if": {"properties": {"evidence_kind": {"const": "mission-source"}}, "required": ["evidence_kind"]},
+      "then": {
+        "oneOf": [
+          {"$ref": "#/$defs/missionSnapshot"},
+          {"$ref": "#/$defs/missionDrift"}
+        ]
+      }
     }
   ],
   "$defs": {
     "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "missionIdentity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["agent", "pack_id", "pack_version", "pack_sha256", "report_schema_version", "trial_isolation", "observation_contract"],
+      "properties": {
+        "agent": {"type": "string", "pattern": "\\S"},
+        "pack_id": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+        "pack_version": {"type": "string", "pattern": "\\S"},
+        "pack_sha256": {"$ref": "#/$defs/digest"},
+        "report_schema_version": {"type": "integer", "const": 1},
+        "trial_isolation": {"enum": ["fresh_agent_per_case", "shared_agent_across_cases"]},
+        "observation_contract": {"const": "mission-structured-observation-v1"}
+      }
+    },
+    "missionSnapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "proof_type", "label", "evidence_kind", "evidence_sha256", "identity", "metrics", "disclaimer", "proof_sha256"],
+      "properties": {
+        "schema_version": {"type": "integer", "const": 1},
+        "proof_type": {"const": "dspy-security-bench-continuousproof-snapshot"},
+        "label": {"type": "string", "minLength": 1},
+        "evidence_kind": {"const": "mission-source"},
+        "evidence_sha256": {"$ref": "#/$defs/digest"},
+        "identity": {"$ref": "#/$defs/missionIdentity"},
+        "metrics": {"type": "object", "additionalProperties": {"type": "number"}},
+        "disclaimer": {"type": "string", "minLength": 1},
+        "proof_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "missionDrift": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema_version", "proof_type", "evidence_kind", "baseline", "candidate", "policy", "identity_changes", "metric_changes", "status", "disclaimer", "proof_sha256"],
+      "properties": {
+        "schema_version": {"type": "integer", "const": 1},
+        "proof_type": {"const": "dspy-security-bench-continuousproof-drift"},
+        "evidence_kind": {"const": "mission-source"},
+        "baseline": {"$ref": "#/$defs/missionSnapshot"},
+        "candidate": {"$ref": "#/$defs/missionSnapshot"},
+        "policy": {
+          "type": "object", "additionalProperties": false,
+          "required": ["max_regression", "owner_supplied"],
+          "properties": {"max_regression": {"type": "number", "minimum": 0}, "owner_supplied": {"const": true}}
+        },
+        "identity_changes": {"type": "array"}, "metric_changes": {"type": "array"},
+        "status": {"enum": ["review", "within_threshold"]},
+        "disclaimer": {"type": "string", "minLength": 1},
+        "proof_sha256": {"$ref": "#/$defs/digest"}
+      }
+    },
     "traceIdentity": {
       "type": "object",
       "additionalProperties": false,

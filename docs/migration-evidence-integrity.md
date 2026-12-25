@@ -4,6 +4,40 @@ These changes are currently in source, not a new published release. Review them
 before upgrading a pinned organizational installation. No published model scores
 have been recalculated or revised by this work.
 
+## Single-run MissionPack monitoring identity
+
+ContinuousProof now requires typed comparison identity for single-run MissionPack
+snapshots: full pack digest/version, native report schema, trial isolation, and
+the existing structured-provenance observation profile. A reproduced earlier case
+changed `system_directive` while retaining `pack_id` and scores; differing pack
+digests still yielded no identity changes and `within_threshold`. The corrected
+projection requires review for that scope change regardless of metric allowances.
+
+Old unbound single-run MissionPack snapshots no longer satisfy native snapshot
+verification. Preserve those snapshots and their derived drift/controller artifacts
+with the original producer revision. Rebuild snapshots from retained original
+native reports, then regenerate comparisons/observations into separate files using
+reviewed labels, policies, and independently retained source expectations. If the
+original reports are unavailable, do not invent missing identity or rehash an
+archive to claim the corrected validation.
+
+For a new comparison directly from both retained native reports:
+
+```sh
+dspy-security-bench watch compare-sources retained-before.json retained-after.json \
+  --kind mission-source --out rebuilt-drift.json
+```
+
+The snapshot envelope remains version 1, but kind `mission-source` now requires
+the `mission-structured-observation-v1` contract and its typed identity fields.
+Use the updated native verifier; an older generic verifier does not enforce them.
+
+Native MissionPack scoring and report formats, repeated-MissionPack normalization,
+and other evidence families are unchanged. This is a monitoring-identity correction,
+not implementation of document-only evaluation, authenticated runtime observation,
+or a revision to published model results. See
+[the corrected comparison scope](continuousproof.md#single-run-missionpack-identity-correction-on-main).
+
 ## Scanner behavior changes
 
 **Recipient assessment disclosure / ProofRun review v2:** single-artifact and

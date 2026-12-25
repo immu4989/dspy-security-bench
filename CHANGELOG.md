@@ -10,6 +10,13 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- **Single-run MissionPack monitoring correction:** snapshots now bind the full
+  pack digest/version, native report schema, trial isolation, and fixed structured
+  observation profile with mandatory typed identity checks. Previously, a changed
+  system directive under the same pack ID could remain `within_threshold` with
+  unchanged scores. Preserve old unbound snapshots and rebuild from original
+  reports; do not rehash archives. Native scores, repeated normalization, and
+  other evidence families are unchanged. Document-only mode is not implemented.
 - `pack split-audit` compares local development/holdout MissionPacks for exact
   query reuse, ID/order-independent presented-material matches, and conflicting
   expected labels. Bounded reports retain role-local ordinals and whole-pack
