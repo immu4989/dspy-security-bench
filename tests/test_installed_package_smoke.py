@@ -92,7 +92,10 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 327
+    assert len(calls) == 335
+    for code in (0, 1, 2):
+        assert any(args[:2] == ["pack", "citation-review"] and expected == code for args, expected in calls)
+    assert (["pack", "citation-review", "document-tampered.json", "--json"], 2) in calls
     assert (["pack", "verify", "document-bundle.json", "--expected-observation-profile", "document-only"], 0) in calls
     assert (["pack", "verify", "document-tampered.json", "--expected-observation-profile", "document-only"], 2) in calls
     assert (["watch", "compare-sources", "structured-control.json", "document-run.json",

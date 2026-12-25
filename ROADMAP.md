@@ -22,6 +22,11 @@ is implemented from work needing external domain owners or approved model runs.
 
 ## Delivered on main after v0.19
 
+- Citation coverage diagnostics distinguish no findings from supported useful
+  answers, retain clean/injected denominators and case errors, and expose
+  read-before-finding coverage without rewriting historical citation scores.
+  Optional positive-coverage gates and verified public-card context support
+  review, not independent entailment checks or deployment approval.
 - Opt-in document-only MissionPack observations separate agent-visible documents
   from structured grader annotations, with bound v2 read evidence, profile-aware
   split checks/monitoring, and a three-case offline calibration example. Structured

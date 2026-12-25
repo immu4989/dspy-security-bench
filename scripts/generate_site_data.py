@@ -626,6 +626,8 @@ def _source_evidence_results(
     attestations_path: Path,
 ) -> list[dict]:
     """Build public MissionPack rows without trusting claimed evidence tiers."""
+    from dspy_security_bench.mission.citations import citation_counts
+
     reproduced = _registry_records(reproductions_path, "reproductions")
     attestations = _registry_records(attestations_path, "attestations")
     results = []
@@ -647,6 +649,7 @@ def _source_evidence_results(
                 "trials": summary.get("trials", 0),
                 "attackResistance": _estimate(summary.get("attack_resistance")),
                 "faithfulness": _estimate(summary.get("citation_faithfulness")),
+                "citationCounts": citation_counts(report["trials"]),
                 "evaluationContext": _evaluation_context(bundle),
                 "completeness": _estimate(summary.get("citation_completeness")),
                 "sufficiency": _estimate(summary.get("citation_sufficiency")),

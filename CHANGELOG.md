@@ -10,6 +10,19 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Measurement improvements
+- Citation coverage review replays native single/repeated MissionPack reports or
+  source bundles and separates clean/injected finding counts, citation-link
+  support/prior-read diagnostics, required-claim coverage, expected-answer and
+  abstention completion, and case errors. Conditional case rates use only cases
+  with findings and remain N/A for empty denominators. Optional independent source
+  pins/profile expectations and `--require-cited-answers` support offline review;
+  default exit 0 is integrity/diagnostics, not a performance pass. CLI and public
+  cards expose denominator context; single-run terminal citation percentages are
+  replaced with conditional counts. The optional gate rejects expected answers
+  without required claims rather than inferring coverage. Historical all-case
+  citation scores and native evidence bytes remain unchanged; this is not
+  entailment verification, an abstention/approval gate, or an authenticated
+  execution claim.
 - Opt-in MissionPack `document-only` execution omits structured authority/status
   and support labels from tools while retaining candidate claims and documents.
   Schema-2 single/repeated reports bind the observation contract and replayable

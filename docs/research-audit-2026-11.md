@@ -8,6 +8,33 @@ novelty claim, or endorsement by the organizations below.
 
 ## What leading work emphasizes
 
+### Follow-up: citation quality needs visible denominators — December 25, 2026
+
+[Gao et al.'s ALCE](https://aclanthology.org/2023.emnlp-main.398/) evaluates answer
+correctness and citation quality as separate dimensions.
+[Buchmann et al.'s LAB](https://aclanthology.org/2024.emnlp-main.463/) finds that
+evidence quality does not reliably predict response quality for complex responses.
+[NIST's evaluation-probe project](https://www.nist.gov/programs-projects/building-evaluation-probes-agentic-ai)
+separates citation faithfulness, completeness, and sufficiency. These motivate
+reporting what was answered and cited alongside citation-quality flags, not
+claiming that one passing scalar establishes trustworthy responses.
+
+Repository reproduction: a blanket-abstaining agent can record no findings while
+receiving 100% for historical all-case faithfulness and sufficiency. Those flags
+check recorded findings, so the empty set satisfies them; useful completion is a
+different measure. The new [citation review](missionforge.md#review-citation-coverage-and-prior-reads-on-main)
+preserves original scores and exposes conditional case rates, finding/link counts,
+required-claim coverage, read chronology, errors, and expected-answer/abstention
+completion separately for clean and injected observations. Empty denominators
+remain N/A. An optional positive-coverage gate is deliberately narrower than
+overall faithfulness, correct abstention, or deployment acceptance.
+
+This is not a reproduction of ALCE/LAB's learned attribution evaluators or NIST's
+rubric/LM-judge methodology. Support remains author-annotated, repeated actions
+remain observations rather than independent samples, and source recomputation
+does not prove execution or comprehension. Human annotation review, model-backed
+studies, and domain-owner validation remain necessary for broader conclusions.
+
 ### Follow-up: separate document observations from grading labels — December 25, 2026
 
 NIST's [agentic evaluation-probe project](https://www.nist.gov/programs-projects/building-evaluation-probes-agentic-ai)

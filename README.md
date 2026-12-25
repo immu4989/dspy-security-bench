@@ -954,6 +954,12 @@ abstention, with deliberate failing controls. Reports bind the observation mode;
 the scorer still checks author-curated annotations, not independent language
 entailment. These scripted controls are not model performance measurements.
 
+On main, [citation coverage review](docs/missionforge.md#review-citation-coverage-and-prior-reads-on-main)
+distinguishes "no unsupported citations" from useful cited answers: it shows
+finding/link counts, required-claim coverage, prior reads, errors, and separate
+answer/abstention completion. Empty conditional denominators are N/A. Historical
+scores remain intact; the optional cited-answer gate is not deployment approval.
+
 On main, [local development/holdout split audits](docs/missionforge.md#check-developmentholdout-separation-on-main)
 flag exact query reuse, matching presented material, and conflicting labels.
 Optional pinned `pack run/repeat` guards check the retained split before loading

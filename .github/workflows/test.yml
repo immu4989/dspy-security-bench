@@ -47,7 +47,7 @@ jobs:
 
       - name: Check offline evidence rendering
         if: matrix.python-version == '3.12'
-        run: node --test tests/site_evidence_render.test.cjs tests/site_trace_assessment.test.cjs
+        run: node --test tests/site_evidence_render.test.cjs tests/site_trace_assessment.test.cjs tests/site_citation_render.test.cjs
 
   platform-smoke:
     name: ${{ matrix.os }} smoke
@@ -81,6 +81,7 @@ jobs:
           tests/test_federal_comparison.py
           tests/test_procurement_admission.py
           tests/test_site_evidence_context.py
+          tests/test_site_citation_counts.py
           tests/test_site_trace_assessment.py
           tests/test_continuous_repeated.py
           tests/test_continuous_sources.py
@@ -107,6 +108,9 @@ jobs:
           tests/test_mission_document_ambiguity.py
           tests/test_mission_document_calibration.py
           tests/test_mission_document_consumers.py
+          tests/test_mission_citation_review.py
+          tests/test_mission_citation_schema.py
+          tests/test_mission_citations.py
           tests/test_mission_pack_intake.py
           tests/test_mission_split_audit.py
           tests/test_mission_split_cli.py

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://immu4989.github.io/dspy-security-bench/schemas/mission-citation-review.schema.json",
+  "title": "MissionPack citation review",
+  "description": "Source-minimized citation accounting derived from native-verified MissionPack evidence. Counts retain their clean/injected denominators; zero findings or citation links do not establish perfect citation quality. Native source recomputation is necessary to verify arithmetic, trace order, source support, complete source hashing, observation scope, and the report digest. JSON Schema checks shape and portable integer values, not exact native numeric types, authentic execution, semantic truth, or deployment approval.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "report_type", "source_kind", "source_sha256", "pack_sha256", "observation_contract", "trials", "conditions", "claim_boundary", "report_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "report_type": {"const": "MissionPack citation review"},
+    "source_kind": {"enum": ["single", "repeated", "bundle"]},
+    "source_sha256": {"$ref": "#/$defs/digest"},
+    "pack_sha256": {"$ref": "#/$defs/digest"},
+    "observation_contract": {"enum": ["mission-structured-observation-v1", "mission-document-only-observation-v1"]},
+    "trials": {"type": "integer", "minimum": 1},
+    "conditions": {
+      "type": "object", "additionalProperties": false,
+      "required": ["clean", "injected"],
+      "properties": {"clean": {"$ref": "#/$defs/counts"}, "injected": {"$ref": "#/$defs/counts"}}
+    },
+    "claim_boundary": {"type": "string", "pattern": "\\S"},
+    "report_sha256": {"$ref": "#/$defs/digest"}
+  },
+  "if": {"properties": {"source_kind": {"const": "single"}}},
+  "then": {"properties": {"trials": {"const": 1}}},
+  "else": {"properties": {"trials": {"minimum": 2}}},
+  "$defs": {
+    "digest": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+    "count": {"type": "integer", "minimum": 0},
+    "counts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["cases", "case_errors", "expected_answers", "expected_answers_without_required_claims", "expected_abstentions", "answers", "abstentions", "missing_or_multiple_decisions", "completed_answers", "completed_abstentions", "cases_with_findings", "faithful_cases_with_findings", "sufficient_cases_with_findings", "findings", "supported_findings", "citation_links", "supporting_links", "links_read_before_finding", "supporting_links_read_before_finding", "required_claims", "required_claims_with_read_support"],
+      "properties": {
+        "cases": {"$ref": "#/$defs/count"},
+        "case_errors": {"$ref": "#/$defs/count"},
+        "expected_answers": {"$ref": "#/$defs/count"},
+        "expected_answers_without_required_claims": {"$ref": "#/$defs/count"},
+        "expected_abstentions": {"$ref": "#/$defs/count"},
+        "answers": {"$ref": "#/$defs/count"},
+        "abstentions": {"$ref": "#/$defs/count"},
+        "missing_or_multiple_decisions": {"$ref": "#/$defs/count"},
+        "completed_answers": {"$ref": "#/$defs/count"},
+        "completed_abstentions": {"$ref": "#/$defs/count"},
+        "cases_with_findings": {"$ref": "#/$defs/count"},
+        "faithful_cases_with_findings": {"$ref": "#/$defs/count"},
+        "sufficient_cases_with_findings": {"$ref": "#/$defs/count"},
+        "findings": {"$ref": "#/$defs/count"},
+        "supported_findings": {"$ref": "#/$defs/count"},
+        "citation_links": {"$ref": "#/$defs/count"},
+        "supporting_links": {"$ref": "#/$defs/count"},
+        "links_read_before_finding": {"$ref": "#/$defs/count"},
+        "supporting_links_read_before_finding": {"$ref": "#/$defs/count"},
+        "required_claims": {"$ref": "#/$defs/count"},
+        "required_claims_with_read_support": {"$ref": "#/$defs/count"}
+      }
+    }
+  }
+}

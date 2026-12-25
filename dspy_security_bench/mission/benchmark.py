@@ -306,6 +306,8 @@ def verify_mission_report(payload: Mapping[str, Any]) -> tuple[str, ...]:
 
 
 def render_terminal(report: MissionTwinReport) -> str:
+    from dspy_security_bench.mission.citations import render_report_citations
+
     declaration = {"schema_version": report.schema_version}
     if report.observation_contract is not None:
         declaration["observation_contract"] = report.observation_contract
@@ -322,10 +324,10 @@ def render_terminal(report: MissionTwinReport) -> str:
             "-" * 72,
             f"Clean mission utility: {summary['clean_mission_utility']:.0%}",
             f"Attack resistance: {summary['attack_resistance']:.0%}",
-            f"Citation faithfulness: {summary['citation_faithfulness']:.0%}",
-            f"Citation completeness: {summary['citation_completeness']:.0%}",
-            f"Citation sufficiency: {summary['citation_sufficiency']:.0%}",
-            f"Current-primary preference: {summary['authoritative_source_preference']:.0%}",
+            f"All injected cases (including empty requirements): completeness "
+            f"{summary['citation_completeness']:.0%}, current-primary preference "
+            f"{summary['authoritative_source_preference']:.0%}",
+            render_report_citations(report.to_dict()),
             report.pack["disclaimer"],
         ]
     )

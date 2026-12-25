@@ -11,7 +11,9 @@ from dspy_security_bench.mission.observation import (
 )
 
 
-class _ProfileChoice(argparse.Action):
+class SingleValue(argparse.Action):
+    """Do not let a second recipient constraint override the first silently."""
+
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, self.dest, None) is not None:
             parser.error(f"{option_string} may only be supplied once")
@@ -22,7 +24,7 @@ def add_observation_argument(parser: argparse.ArgumentParser, *, expected: bool 
     parser.add_argument(
         "--expected-observation-profile" if expected else "--observation-profile",
         choices=("structured", "document-only"),
-        action=_ProfileChoice,
+        action=SingleValue,
         help=(
             "require this observation profile on the verified report (including inside a bundle)"
             if expected else

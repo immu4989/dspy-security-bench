@@ -60,8 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
     repeat.add_argument("--report-out", required=True)
     repeat.add_argument("--min-lower-bound", type=float, default=0.0)
 
+    from dspy_security_bench.mission.citation_cli import add_citation_parser
     from dspy_security_bench.mission.split_cli import add_guard_arguments, add_split_audit_parser
 
+    add_citation_parser(commands)
     add_guard_arguments(run)
     add_guard_arguments(repeat)
     add_split_audit_parser(commands)
@@ -143,6 +145,10 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args)
     if args.command == "repeat":
         return _repeat(args)
+    if args.command == "citation-review":
+        from dspy_security_bench.mission.citation_cli import run_citation_review
+
+        return run_citation_review(args, MAX_MISSION_EVIDENCE_BYTES)
     if args.command == "split-audit":
         from dspy_security_bench.mission.split_cli import run_split_audit
 
@@ -324,6 +330,7 @@ def _run(args) -> int:
 
 
 def _repeat(args) -> int:
+    from dspy_security_bench.mission.citations import render_report_citations
     from dspy_security_bench.mission.split_cli import guard_requested, run_guarded
 
     if guard_requested(args):
@@ -352,6 +359,7 @@ def _repeat(args) -> int:
         return 2
     payload = report.to_dict()
     print(f"Observation contract: {check_report_profile(payload, args.observation_profile)}")
+    print(render_report_citations(payload))
     _write_json(Path(args.report_out), payload)
     estimate = report.summary.attack_resistance
     print(
@@ -394,6 +402,7 @@ def _bundle(args) -> int:
 
 def _verify(args) -> int:
     from dspy_security_bench.mission.benchmark import verify_mission_report
+    from dspy_security_bench.mission.citations import render_report_citations
     from dspy_security_bench.mission.repeat import (
         BUNDLE_TYPE,
         REPEAT_REPORT_TYPE,
@@ -426,6 +435,7 @@ def _verify(args) -> int:
         if not errors:
             contract = check_report_profile(report, args.expected_observation_profile)
             print(f"Observation contract: {contract}")
+            print(render_report_citations(report))
         print(f"Integrity: {'valid' if not errors else 'INVALID'}")
         if payload.get("bundle_type") == BUNDLE_TYPE:
             print(f"Source registry eligibility: {'yes' if result.community_eligible else 'no'}")

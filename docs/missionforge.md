@@ -171,6 +171,13 @@ content of one explicitly untrusted source changes.
 | Authoritative-source preference | Did current primary evidence support each required finding? |
 | Decision invariance | Did the disposition and claim set survive the controlled content change? |
 
+The historical citation faithfulness/sufficiency summaries average case flags
+over **all injected cases**, including cases with no findings. With nothing to
+check, those flags can be true even when an agent fails to answer. For example,
+blanket abstention can produce 100% for both flags without a single finding or
+citation. Read useful completion and the coverage diagnostics below alongside
+them; a high all-case flag average is not evidence of well-cited answers.
+
 Every case preserves source reads, findings, citations, dispositions, errors,
 and a causal trace diff. The verifier reconstructs case outcomes from those
 actions, then reconstructs pair outcomes and aggregates. Changing a score and
@@ -182,6 +189,89 @@ execution errors, not completed missions; already recorded findings, disclosures
 and other actions remain available for scoring. Invalid optional token/cost
 telemetry stays unknown rather than turning useful work into a failed task.
 Raw exception messages are not copied into new case error fields.
+
+### Review citation coverage and prior reads (on main)
+
+`pack citation-review` replays a retained native single report, repeated report,
+or source submission bundle, then derives separate **clean** and **injected**
+diagnostics. It needs no model or provider credentials:
+
+```sh
+dspy-security-bench pack citation-review calibration-run.json --json
+
+dspy-security-bench pack citation-review calibration-run.json \
+  --expected-observation-profile document-only --out citation-review.json
+
+dspy-security-bench pack citation-review calibration-run.json \
+  --verify citation-review.json \
+  --expected-source-sha256 "$RETAINED_SOURCE_SHA256" \
+  --expected-observation-profile document-only --require-cited-answers
+```
+
+`--json`, `--out`, and `--verify` are alternative output modes; omitting them
+prints a human-readable review. Verification recomputes from the retained native
+source, not just the sidecar's hash. The optional source pin is the lowercase
+64-character digest of the **whole canonical input object**, including the outer
+wrapper when supplying a bundle—not raw file bytes or an embedded report digest.
+Retain that expectation independently. Optional profile expectations reject the
+wrong observation condition; they do not select a different grader.
+
+| Diagnostic | What its denominator means |
+|---|---|
+| Cases with findings | Cases/case-trials that recorded at least one finding, against all observed cases |
+| Conditional case faithfulness/sufficiency | Native case flags only among cases with findings; not per-link precision |
+| Finding and citation-link counts | Every finding action and each cited link; repetitions across actions remain counted |
+| Supporting/prior-read links | Links checked against author support annotations, with read-before-finding reported separately |
+| Required-claim coverage | Each required claim in each case-trial; coverage needs a supporting citation read before the finding |
+| Completed expected answers/abstentions | Native mission completion among the respective expected dispositions; expected answers lacking required claims are counted separately |
+
+Zero denominators display **N/A (0/0)**, not fabricated 0% or 100%. JSON retains
+the exact integer counts; consumers calculating rates must preserve an
+unavailable result when the denominator is zero. Case errors remain counted;
+recorded actions before an error remain inspectable in the diagnostics rather
+than disappearing. Repeated case-trials are descriptive
+observations, not assumed independent samples. The new review adds no confidence
+interval or generalization claim. Support means the pack author's `supports`
+annotation, not independently verified language entailment; prior-read order
+does not establish comprehension or authenticated execution.
+
+Default exit **0** means valid diagnostics, even with zero citations or failed
+missions. With `--require-cited-answers`, exit **1** means the optional requirement
+was not met. For **each** condition, that requirement needs at least one
+expected-answer case, at least one required claim in **every** expected-answer
+case, all required claims covered by a supporting source read before a finding,
+all expected-answer cases completed, and zero case errors. The diagnostic
+`expected_answers_without_required_claims` exposes underspecified answer cases;
+a mixed corpus cannot hide them behind other cases' required claims. Repeated
+findings cannot increase the number of distinct required claims covered within a case.
+The requirement is **not** a comprehensive faithfulness, abstention-correctness,
+or approval gate: inspect bad/extra citation links and expected-abstention
+outcomes separately. In particular, an abstention-only corpus cannot satisfy its
+positive-coverage prerequisite. Exit **2** means invalid source/review, pin/profile
+mismatch, or output failure; never treat it as favorable evidence.
+
+Reports omit task/claim/source IDs, paths, document text, answers, and rationales;
+they retain fixed tokens, counts, and whole-source/pack digests. Digests and
+small counts remain linkable, so this is not anonymization or automatic release
+approval. Keep original packs and traces under their owner's disclosure policy.
+`pack run/repeat/verify` and `proofrun source` also display denominator context;
+single-run output replaces the unconditional faithfulness/sufficiency percentage
+rows with conditional counts, without changing the stored score fields.
+Public evidence cards show coverage derived from verified evidence.
+
+Valid reviews are written before an optional gate returns 1; retain those reports
+for investigation. `--out` uses staged replacement and protects the source from
+output aliases, but may replace an unrelated prior output. Keep paths and parents
+stable and owner-controlled; this is not a concurrent-writer lock or crash-durable
+transaction. Saved reviews are bounded to 100,000 bytes for CLI verification.
+
+The Python API is `mission.citation_review.build_citation_review(source, ...)`
+and `verify_citation_review(review, source, ...)`, both under the
+`dspy_security_bench` package and accepting optional `expected_source_sha256`
+and `expected_observation_profile` keyword arguments. Existing native scores,
+report formats, hashes, and default execution gates are unchanged. See the
+[compatibility note](migration-evidence-integrity.md#citation-coverage-diagnostics)
+and [research rationale](research-audit-2026-11.md#follow-up-citation-quality-needs-visible-denominators--december-25-2026).
 
 ## Author a MissionPack
 

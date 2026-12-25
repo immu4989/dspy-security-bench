@@ -4,6 +4,38 @@ These changes are currently in source, not a new published release. Review them
 before upgrading a pinned organizational installation. No published model scores
 have been recalculated or revised by this work.
 
+## Citation coverage diagnostics
+
+The new `pack citation-review` sidecar and CLI/site denominator disclosures do not
+change native MissionPack v1/v2 scores, report formats, or hashes. Historical
+all-case citation faithfulness/sufficiency averages include cases with no findings;
+blanket abstention can therefore show 100% while completing no answerable cases.
+Preserve that historical meaning instead of relabeling it as per-citation quality.
+
+Retain the original single/repeated report or source bundle and derive a new
+review from it. No model rerun is needed to inspect its recorded citation coverage
+and read ordering. `--verify` recomputes against that source; optional
+`--expected-source-sha256` binds the whole canonical supplied object, not file
+bytes or an inner digest. Conditional fractions with no observations display N/A;
+JSON preserves exact integer counts, not invented percentages. Clean/injected
+conditions, case errors, expected answers, and expected abstentions stay separate.
+Prior-read diagnostics are additional checks, not retroactive changes to native
+scoring.
+
+Default review success (exit 0) means valid diagnostics. Only
+`--require-cited-answers` adds the documented positive-coverage/completed-answer
+requirement, with exit 1 when unmet; each condition needs expected answers and
+every expected answer needs at least one declared required claim. Invalid
+inputs/pins/profile/output return 2. This is not an abstention or comprehensive
+faithfulness gate. Existing execution
+thresholds and verification exits are unchanged. Single-run terminal output
+replaces the two unconditional faithfulness/sufficiency percentage rows with
+conditional counts; other review commands add denominator context. Scripts
+consuming terminal output must account for these label/line changes; use retained
+JSON score fields for machine intake rather than parsing display text.
+Public cards disclose verified coverage without turning it into endorsement.
+See [the workflow and exact denominators](missionforge.md#review-citation-coverage-and-prior-reads-on-main).
+
 ## Document-only MissionPack observations
 
 This is an opt-in execution profile, not a reinterpretation of historical

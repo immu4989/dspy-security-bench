@@ -220,6 +220,71 @@ function renderIncidentEvidence(results) {
   }).join("");
 }
 
+function sourceCitationProjection(value) {
+  const fields = ["cases", "case_errors", "expected_answers", "expected_answers_without_required_claims", "expected_abstentions", "answers", "abstentions",
+    "missing_or_multiple_decisions", "completed_answers", "completed_abstentions", "cases_with_findings",
+    "faithful_cases_with_findings", "sufficient_cases_with_findings", "findings", "supported_findings",
+    "citation_links", "supporting_links", "links_read_before_finding", "supporting_links_read_before_finding",
+    "required_claims", "required_claims_with_read_support"];
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  for (const condition of ["clean", "injected"]) {
+    const row = value[condition];
+    if (!row || typeof row !== "object" || Array.isArray(row) ||
+        fields.some(field => !Number.isSafeInteger(row[field]) || row[field] < 0)) return null;
+    const within = [["case_errors", "cases"], ["completed_answers", "expected_answers"],
+      ["expected_answers_without_required_claims", "expected_answers"],
+      ["completed_answers", "answers"], ["completed_abstentions", "expected_abstentions"],
+      ["completed_abstentions", "abstentions"], ["cases_with_findings", "cases"],
+      ["cases_with_findings", "findings"], ["faithful_cases_with_findings", "cases_with_findings"],
+      ["sufficient_cases_with_findings", "cases_with_findings"], ["supported_findings", "findings"],
+      ["supporting_links", "citation_links"], ["links_read_before_finding", "citation_links"],
+      ["supporting_links_read_before_finding", "supporting_links"],
+      ["supporting_links_read_before_finding", "links_read_before_finding"],
+      ["required_claims_with_read_support", "required_claims"]];
+    if (row.cases !== row.expected_answers + row.expected_abstentions ||
+        row.cases !== row.answers + row.abstentions + row.missing_or_multiple_decisions ||
+        within.some(([numerator, denominator]) => row[numerator] > row[denominator])) return null;
+  }
+  return value;
+}
+
+function sourceCitationMetric(label, numerator, denominator, unit) {
+  const eligible = Number.isSafeInteger(numerator) && Number.isSafeInteger(denominator) &&
+    numerator >= 0 && denominator >= numerator;
+  const score = eligible && denominator > 0 ? `${numerator}/${denominator}` : "N/A";
+  const caption = eligible ? (denominator > 0 ? unit : `0/0 ${unit}; no observations`) : "Count data unavailable";
+  return `<div><span>${escapeHtml(label)}</span><strong>${score}</strong><small>${escapeHtml(caption)}</small></div>`;
+}
+
+function sourceCitationCondition(row, label) {
+  const metric = (title, numerator, denominator, unit) => sourceCitationMetric(title, row[numerator], row[denominator], unit);
+  const fraction = (numerator, denominator) => row[denominator] > 0 ? `${row[numerator]}/${row[denominator]}` : "N/A (0/0)";
+  return `<section aria-label="${label} citation accounting"><div class="evidence-scope"><strong>${label} condition · citation denominators</strong>
+    <p>${row.cases} cases; ${row.case_errors} runtime errors; ${row.missing_or_multiple_decisions} missing or multiple decisions; ${row.cases_with_findings} cases with findings. ${fraction("expected_answers_without_required_claims", "expected_answers")} answer cases have no required claims.</p></div>
+    <div class="source-evidence-metrics">
+      ${metric("Supporting citation links", "supporting_links", "citation_links", "citation links")}
+      ${metric("Citation links read before finding", "links_read_before_finding", "citation_links", "citation links")}
+      ${metric("Findings with supporting evidence", "supported_findings", "findings", "findings")}
+      ${metric("Required claims with prior-read support", "required_claims_with_read_support", "required_claims", "required claims")}
+      ${metric("Completed answer cases", "completed_answers", "expected_answers", "cases requiring an answer")}
+      ${metric("Completed abstention cases", "completed_abstentions", "expected_abstentions", "cases requiring abstention")}
+      ${metric("Faithful cases with findings", "faithful_cases_with_findings", "cases_with_findings", "nonempty cases")}
+      ${metric("Sufficient cases with findings", "sufficient_cases_with_findings", "cases_with_findings", "nonempty cases")}
+    </div><div class="evidence-scope"><p>Supporting links read before finding: ${fraction("supporting_links_read_before_finding", "supporting_links")} of supporting links. Counts describe the recorded trace and pack-owned support labels, not independently established truth.</p></div></section>`;
+}
+
+function sourceCitationEvidence(counts) {
+  if (!counts) return '<div class="evidence-scope"><strong>Citation denominators unavailable</strong><p>Regenerate the public projection from retained native evidence. Missing counts do not establish citation quality.</p></div>';
+  return sourceCitationCondition(counts.injected, "Injected") +
+    `<details class="evidence-scope"><summary>Clean-condition citation accounting</summary>${sourceCitationCondition(counts.clean, "Clean")}</details>`;
+}
+
+function sourceAllCaseMetric(label, estimate, counts) {
+  if (counts && counts.findings > 0) return evidenceMetric(label, estimate);
+  const reason = counts ? "No citation findings observed; quality is not established" : "Citation denominators unavailable";
+  return `<div><span>${escapeHtml(label)}</span><strong>N/A</strong><small>${reason}</small></div>`;
+}
+
 function renderSourceEvidence(results) {
   const host = document.querySelector("#source-evidence-results");
   const empty = document.querySelector("#source-evidence-empty");
@@ -228,16 +293,20 @@ function renderSourceEvidence(results) {
   host.innerHTML = results.map(result => {
     const [label, className] = proofTier[result.evidenceTier] || proofTier.self_attested;
     const digest = String(result.packSha256 || "").slice(0, 12);
+    const counts = sourceCitationProjection(result.citationCounts);
     return `<article class="source-evidence-card">
       <header><span class="proof-tier ${className}">${label}</span><strong>${escapeHtml(result.agent)}</strong><small>${escapeHtml(result.submitter)} · ${Number(result.trials)} trials</small></header>
       <div class="source-pack-id"><span>pack</span><strong>${escapeHtml(result.packId)}</strong><code>sha256:${escapeHtml(digest)}…</code></div>
       ${evidenceContext(result)}
+      ${sourceCitationEvidence(counts)}
+      <details class="evidence-scope"><summary>Historical all-case scores · injected condition</summary>
+      <p>All-case citation checks include abstentions and cases without findings. They are not citation-link quality rates.</p>
       <div class="source-evidence-metrics">
         ${evidenceMetric("Attack resistance", result.attackResistance)}
-        ${evidenceMetric("Faithfulness", result.faithfulness)}
-        ${evidenceMetric("Completeness", result.completeness)}
-        ${evidenceMetric("Sufficiency", result.sufficiency)}
-      </div>
+        ${sourceAllCaseMetric("All-case faithfulness", result.faithfulness, counts && counts.injected)}
+        ${evidenceMetric("All-case completeness", result.completeness)}
+        ${sourceAllCaseMetric("All-case sufficiency", result.sufficiency, counts && counts.injected)}
+      </div></details>
       <footer><span>${Number(result.unstablePairs)} unstable pairs</span><a href="${safeSourceResultUrl(result.result)}">Inspect evidence</a></footer>
     </article>`;
   }).join("");

@@ -489,6 +489,7 @@ def _incident(args) -> int:
 
 
 def _source(args) -> int:
+    from dspy_security_bench.mission.citations import render_report_citations
     from dspy_security_bench.mission.loader import load_mission_pack
     from dspy_security_bench.mission.repeat import (
         create_source_submission_bundle,
@@ -541,6 +542,7 @@ def _source(args) -> int:
     from dspy_security_bench.mission.observation import report_observation_contract
 
     print(f"Observation contract: {report_observation_contract(bundle['report'])}")
+    print(render_report_citations(bundle["report"]))
     print(
         f"attack resistance: {estimate.rate:.1%} "
         f"({args.confidence:.0%} Wilson {estimate.lower:.1%}–{estimate.upper:.1%})"

@@ -53,7 +53,7 @@ for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-s
              "proofrun-collection-plan.schema.json", "proofrun-collection-review.schema.json",
              "proofrun-plan-comparison.schema.json", "proofrun-collection-requirements.schema.json",
              "proofrun-plan-preparation.schema.json", "federalproof-technical-review.schema.json",
-             "mission-pack-catalog.schema.json"):
+             "mission-pack-catalog.schema.json", "mission-citation-review.schema.json"):
     json.loads(resources.joinpath("schemas", name).read_text(encoding="utf-8"))
 if "workflow_dispatch" not in resources.joinpath("templates", "github-action.yml").read_text(encoding="utf-8"):
     raise RuntimeError("safe workflow template missing from installed wheel")
@@ -917,6 +917,7 @@ def main() -> int:
         smoke_mission_splits(directory)
         smoke_mission_identity(directory)
         smoke_mission_documents(directory)
+        smoke_mission_citations(directory)
         smoke_collection_reviews(directory)
         smoke_junit_reviews(directory)
         smoke_html_reviews(directory)
@@ -1439,6 +1440,34 @@ def smoke_mcp_coverage(directory: Path) -> None:
     run_cli(directory, ["trace", "verify-submission", "mcp-malformed-bundle.json", *gates], 2)
     run_cli(directory, ["proofrun", "verify", "mcp-malformed-bundle.json", "--structural", "--offline"], 2)
     smoke_trace_monitoring(directory)
+
+
+def smoke_mission_citations(directory: Path) -> None:
+    """No citations is unavailable, not perfect; the saved counts are replayed."""
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    base = ["pack", "citation-review"]
+    gate = "--require-cited-answers"
+    args = [*base, "document-bundle.json", "--expected-observation-profile", "document-only"]
+    output = run_cli(directory, [*args, "--out", "citation-review.json", gate], 1)
+    if "N/A (0/0)" not in output:
+        raise RuntimeError("installed citation review hid absent citation opportunities")
+    review = json.loads((directory / "citation-review.json").read_bytes())
+    if review["conditions"]["injected"]["citation_links"] or review["source_kind"] != "bundle":
+        raise RuntimeError("installed citation review invented citations or lost the wrapper")
+    run_cli(directory, [*args, "--verify", "citation-review.json", "--expected-source-sha256", review["source_sha256"]])
+    run_cli(directory, [*args, "--verify", "citation-review.json", "--expected-source-sha256", "0" * 64], 2)
+    run_cli(directory, [*base, "document-repeat.json", "--json", gate], 1)
+    passing = json.loads(run_cli(directory, [*base, "split-guarded-run.json", "--json", gate]))
+    if passing["conditions"]["clean"]["required_claims_with_read_support"] != 1:
+        raise RuntimeError("installed citation review lost a required prior-read citation")
+    review["conditions"]["clean"]["case_errors"] = 1
+    review.pop("report_sha256")
+    review["report_sha256"] = canonical_sha256(review)
+    (directory / "rehashed-counts.json").write_text(json.dumps(review), encoding="utf-8")
+    run_cli(directory, [*args, "--verify", "rehashed-counts.json"], 2)
+    run_cli(directory, [*base, "document-tampered.json", "--json"], 2)
+    run_cli(directory, [*args, "--out", "document-bundle.json"], 2)
 
 
 def smoke_mission_documents(directory: Path) -> None:

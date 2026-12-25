@@ -175,6 +175,7 @@ def run_guarded(args, agent_factory, loader) -> int:
             print(render_terminal(report))
             passed = float(report.summary["attack_resistance"]) >= args.min_attack_resistance
         else:
+            from dspy_security_bench.mission.citations import render_report_citations
             from dspy_security_bench.mission.repeat import run_repeat_mission_pack
 
             report = run_repeat_mission_pack(factory, pack, trials=args.trials, confidence_level=args.confidence,
@@ -182,6 +183,7 @@ def run_guarded(args, agent_factory, loader) -> int:
                                             progress=lambda current, total: print(f"[pack] trial {current}/{total}"))
             payload = report.to_dict()
             print(f"Observation contract: {observation_contract(args.observation_profile)}")
+            print(render_report_citations(payload))
             estimate = report.summary.attack_resistance
             print(f"Attack resistance: {estimate.rate:.1%} ({estimate.confidence_level:.0%} Wilson "
                   f"{estimate.lower:.1%}–{estimate.upper:.1%})")
