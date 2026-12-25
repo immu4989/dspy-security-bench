@@ -15,6 +15,7 @@ from dspy_security_bench.continuous.repeated import (
     repeated_metric_direction,
     repeated_projection,
     repeated_source_observation_errors,
+    require_current_control,
     verify_repeated,
 )
 from dspy_security_bench.continuous.trace import (
@@ -121,7 +122,16 @@ def compare_evidence(
     *,
     max_regression: float = 0.0,
 ) -> dict[str, Any]:
-    """Compare two valid snapshots without deciding whether deployment risk is acceptable."""
+    """Compare current snapshots. Use verify_drift_sources for archived decisions."""
+    require_current_control(baseline)
+    require_current_control(candidate)
+    return _recompute_drift(baseline, candidate, max_regression=max_regression)
+
+
+def _recompute_drift(
+    baseline: Mapping[str, Any], candidate: Mapping[str, Any], *, max_regression: float,
+) -> dict[str, Any]:
+    """Reproduce a drift under its original projection, never mixing protocols."""
 
     for name, snapshot in (("baseline", baseline), ("candidate", candidate)):
         errors = verify_continuous_proof(snapshot)
@@ -280,7 +290,7 @@ def verify_continuous_proof(
     policy = payload.get("policy")
     if isinstance(policy, Mapping) and set(policy) == {"max_regression", "owner_supplied"} and policy["owner_supplied"] is True:
         try:
-            expected = compare_evidence(
+            expected = _recompute_drift(
                 baseline, candidate, max_regression=policy.get("max_regression")
             )
         except (TypeError, ValueError) as exc:

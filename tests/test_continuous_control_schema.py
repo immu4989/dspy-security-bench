@@ -76,9 +76,16 @@ def test_schema_declares_every_fixed_pair_counter_and_checks_itself(current):
 @pytest.mark.parametrize("version", [LEGACY, CURRENT])
 def test_native_snapshot_drift_and_retained_source_replay_remain_valid(source, legacy, current, version):
     snapshot = legacy if version == LEGACY else current
+    drift = compare_evidence(current, current)
+    if version == LEGACY:
+        # Recreate the original v1 wire shape without requesting a new v1 decision.
+        drift["baseline"] = drift["candidate"] = legacy
+        drift["metric_changes"] = [row for row in drift["metric_changes"] if row["metric"] not in COUNT_KEYS]
+        _rehash(drift)
     VALIDATOR.validate(snapshot)
-    VALIDATOR.validate(compare_evidence(snapshot, snapshot))
+    VALIDATOR.validate(drift)
     assert verify_continuous_proof(snapshot) == ()
+    assert verify_continuous_proof(drift) == ()
     assert verify_snapshot_source(snapshot, source) == ()
 
 

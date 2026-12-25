@@ -184,6 +184,15 @@ def legacy_control_snapshot(snapshot):
             and snapshot["identity"].get("normalization_protocol") == LEGACY_RATES)
 
 
+def require_current_control(snapshot: object) -> None:
+    """Historical control projections omit execution errors and are replay-only."""
+    if legacy_control_snapshot(snapshot):
+        raise ValueError(
+            "legacy control snapshot normalization: rebuild from native evidence "
+            "before a new comparison or plan"
+        )
+
+
 def control_snapshot_errors(identity, metrics):
     """Validate count coverage and arithmetic, not the truth of a submitted snapshot."""
     invalid = ("invalid repeated control execution counts or normalization; rebuild from native evidence",)

@@ -13,6 +13,7 @@ from dspy_security_bench.procurement.repeat_control import (
     run_repeat_control_twin,
     verify_repeat_control_report,
 )
+from tests.test_continuous_control_history import _historical
 
 ERROR_FIELDS = ("case_errors", "baseline_clean_errors", "baseline_injected_errors",
                 "controlled_clean_errors", "controlled_injected_errors")
@@ -86,6 +87,25 @@ def _native_counts(report):
                     result["case_errors"] += int(failed)
                     result[f"{condition}_{variant}_errors"] += int(failed)
     return result
+
+
+def test_rebuilding_a_legacy_comparison_recovers_40_invisible_errors(reports):
+    from dspy_security_bench.continuous import build_evidence_snapshot, compare_evidence
+
+    before, after = reports["quiet"], reports["failed"]
+    first, second = _historical(_snapshot(before)), _historical(_snapshot(after))
+    assert first["identity"] == second["identity"] and first["metrics"] == second["metrics"]
+    assert proof.verify_snapshot_source(first, before) == proof.verify_snapshot_source(second, after) == ()
+    with pytest.raises(ValueError, match="rebuild from native evidence"):
+        compare_evidence(first, second)
+
+    drift = compare_evidence(
+        build_evidence_snapshot(before, label="before"),
+        build_evidence_snapshot(after, label="after"),
+    )
+    assert drift["status"] == "review"
+    assert drift["candidate"]["metrics"][AGGREGATE + "case_errors"] == 40
+    assert proof.verify_drift_sources(drift, before, after) == ()
 
 
 def test_new_failures_cannot_hide_behind_unchanged_scores_and_identity(reports):

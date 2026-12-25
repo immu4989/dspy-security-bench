@@ -444,6 +444,30 @@ under their original projection; they do not acquire the new error coverage.
 control snapshot, even when both versions match. Rebuild **both** snapshots from
 retained native sources before a new comparison, preserving the old artifacts
 and revision. Other repeated evidence kinds keep their existing normalization.
+Python's `compare_evidence`, `build_plan` and `observe_plan` raise `ValueError`
+on the same inputs. One outdated baseline blocks the entire plan before the
+first source is loaded. To migrate, use the original native report objects,
+not the archived snapshots:
+
+```python
+from dspy_security_bench.continuous import (
+    build_evidence_snapshot, compare_evidence, verify_drift_sources,
+)
+
+
+def compare_controls(before, after):
+    baseline = build_evidence_snapshot(before, label="before")
+    candidate = build_evidence_snapshot(after, label="after")
+    drift = compare_evidence(baseline, candidate)
+    errors = verify_drift_sources(drift, before, after)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return drift  # Inspect drift["status"] separately from replay success.
+```
+
+To audit a previous decision, pass its original drift and both native reports
+to `verify_drift_sources` instead. Replaying that decision cannot retroactively
+establish how many attempts succeeded.
 See [migration guidance](migration-evidence-integrity.md#control-monitoring-execution-error-coverage).
 
 ### Retained agent scans (on main)

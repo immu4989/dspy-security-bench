@@ -11,11 +11,12 @@ from dspy_security_bench.continuous.proof import (
     SNAPSHOT_TYPE,
     _build_snapshot,
     _finite_number,
+    _recompute_drift,
     compare_evidence,
     snapshot_assessment_requires_review,
     verify_continuous_proof,
 )
-from dspy_security_bench.continuous.repeated import legacy_control_snapshot
+from dspy_security_bench.continuous.repeated import require_current_control
 from dspy_security_bench.mission.loader import canonical_sha256
 
 PLAN_TYPE = "dspy-security-bench-assurance-observation-plan"
@@ -79,9 +80,7 @@ def build_plan(
         "claim_boundary": DISCLAIMER,
     }
     plan["plan_sha256"] = canonical_sha256(plan)
-    errors = verify_plan(plan)
-    if errors:
-        raise ValueError("invalid observation plan: " + "; ".join(errors))
+    _require_valid_plan(plan)
     return plan
 
 
@@ -161,12 +160,22 @@ def observe_plan(
     return _observe_plan(plan, evidence_loader)
 
 
-def _observe_plan(plan, evidence_loader, *, replay=None):
+def _require_valid_plan(plan: Mapping[str, Any], *, replay: bool = False) -> None:
     errors = verify_plan(plan)
     if errors:
         raise ValueError("invalid observation plan: " + "; ".join(errors))
-    if replay is None and any(legacy_control_snapshot(job["baseline"]) for job in plan["jobs"]):
-        raise ValueError("legacy control baseline: rebuild the plan from retained native evidence")
+    if not replay:
+        # Reject the whole plan before loading even the first job's source.
+        for index, job in enumerate(plan["jobs"]):
+            try:
+                require_current_control(job["baseline"])
+            except ValueError as exc:
+                raise ValueError(f"jobs[{index}].baseline: {exc}") from exc
+
+
+def _observe_plan(plan, evidence_loader, *, replay=None):
+    _require_valid_plan(plan, replay=replay is not None)
+    compare = compare_evidence if replay is None else _recompute_drift
     observations = []
     for index, job in enumerate(plan["jobs"]):
         reasons: list[str] = []
@@ -184,7 +193,7 @@ def _observe_plan(plan, evidence_loader, *, replay=None):
             if snapshot["evidence_kind"] != job["expected_evidence_kind"]:
                 reasons.append("unexpected_evidence_kind")
             if job["baseline"] is not None:
-                drift = compare_evidence(
+                drift = compare(
                     job["baseline"], snapshot, max_regression=float(job["max_regression"])
                 )
                 if _change_review_required(drift):
@@ -368,7 +377,9 @@ def verify_observation_envelope(payload: Mapping[str, Any]) -> tuple[str, ...]:
                 reasons.append("unexpected_evidence_kind")
             if job["baseline"] is not None:
                 try:
-                    expected_drift = compare_evidence(job["baseline"], snapshot, max_regression=job["max_regression"])
+                    expected_drift = _recompute_drift(
+                        job["baseline"], snapshot, max_regression=job["max_regression"]
+                    )
                 except (TypeError, ValueError):
                     reasons.append("invalid_evidence")
                 else:

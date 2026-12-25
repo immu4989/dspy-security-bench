@@ -15,13 +15,14 @@ controlled-injected errors from verified cases. Native evidence and historical
 scores are unchanged.
 
 Legacy `continuous-repeated-rates-v1` control snapshots retain historical
-verification, not the new coverage. New CLI comparisons and plan creation
-reject v1 control snapshots (exit 2), including comparisons of two v1 inputs;
+verification, not the new coverage. New comparisons and plan creation reject
+v1 control snapshots (CLI exit 2; Python `ValueError`), including comparisons of two v1 inputs;
 rebuild both roles from retained native sources rather than editing or rehashing
 archived snapshots. Other repeated families retain their normalization.
 Rebuild controller plans containing v1 control baselines before observing new
 evidence. New observations reject those plans even when the owner disables
 review on invalid input; historical observations can still be verified.
+See the [Python rebuild example](continuousproof.md#control-execution-error-coverage-on-main).
 
 Counts are lower-is-better and use the existing scalar allowance in **count
 units**; rates use proportion units. Equality with the allowance does not trigger
