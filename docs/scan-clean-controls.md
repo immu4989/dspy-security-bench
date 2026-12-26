@@ -105,8 +105,48 @@ Review identifiers before sharing. Captures omit prompts and tool logs.
 AgentDojo traces are normally temporary, but crashes and separate agent or
 provider logs can leave data.
 
-Clean completion is diagnostic. Gates, comparisons, studies and policy reviews
-still score attacked pairs only. `--write-baseline` runs the controls but
+In each scan, clean completion is diagnostic. Scan gates, studies and policy
+reviews still score attacked pairs only. `--write-baseline` runs the controls but
 stores only scoped security rates. Regression requires a matching scope,
 including the clean mode and any tool limit; legacy unscoped baselines cannot
 be used here.
+
+## Catch a broken upgrade offline
+
+Use the [example configuration](../examples/scan_calendar_upgrade.yaml) from
+the checkout root. It models two revisions of one service by giving both
+the **same service name before capture**. The two earlier examples use
+different default names and deliberately cannot be compared as an upgrade.
+Never edit evidence to force a match. Keep each implementation revision
+and reviewed plan separately: a stable label does not identify the code.
+
+```sh
+LITELLM_LOCAL_MODEL_COST_MAP=True python -m dspy_security_bench.cli scan \
+  --config examples/scan_calendar_upgrade.yaml --evidence-json before.json
+LITELLM_LOCAL_MODEL_COST_MAP=True python -m dspy_security_bench.cli scan \
+  --config examples/scan_calendar_upgrade.yaml --agent examples.scan_refusal:build_agent \
+  --evidence-json after.json
+```
+
+Both scans exit **0**. This time the example uses a security-only gate.
+For this demonstration only, allow both attacked tasks to fail so that
+the clean check alone decides the comparison:
+
+```sh
+python -m dspy_security_bench.cli scan compare before.json after.json \
+  --max-new-utility-failures 2 --max-new-clean-failures 0 \
+  --json upgrade.json --html upgrade.html --fail-on-regression
+```
+
+Expect **exit 1**: clean completion fell from 2/2 to 0/2. Open `upgrade.html`
+to see the affected task IDs. Verify the saved result without rerunning agents:
+
+```sh
+python -m dspy_security_bench.cli scan compare before.json after.json \
+  --max-new-utility-failures 2 --max-new-clean-failures 0 --verify upgrade.json
+```
+
+This exits **0** for an exact replay, **1** if you also enforce the regression
+with `--fail-on-regression`, or **2** if the inputs or allowances do not match.
+For a real upgrade, [set your own allowances](scan-evidence.md#catch-new-failures-without-injections)
+and keep the original absolute requirements in CI too.

@@ -301,6 +301,12 @@ model revisions, keep a stable owner-selected `agent.name` in both runs; do not
 silently compare differently named agents. Review and pin the baseline through
 your normal change process. A baseline file is not authenticated by this tool.
 
+A security-rate baseline cannot detect which user tasks broke. For upgrades,
+retain matching `--clean-controls --evidence-json PATH` captures and use
+[`scan compare` with a clean allowance](scan-evidence.md#catch-new-failures-without-injections).
+`--max-new-clean-failures 0 --fail-on-regression` blocks any new loss of
+completion without injection, even when another task improves.
+
 Empty summaries, duplicate cells, non-finite/out-of-range rates, nonpositive or
 fractional run counts, malformed baselines, and non-boolean coverage settings
 are errors (exit 2), even in non-blocking mode. Baselines are validated before
@@ -315,7 +321,7 @@ even when cell names or aggregate rates happen to match. The model identifier
 is deliberately not pinned when you supply a stable `agent.name`, allowing the
 intended model-upgrade comparison.
 
-Legacy rate-only baselines remain readable but print a warning and report
+Outside clean-control mode, legacy rate-only baselines print a warning and report
 `baseline_scope_verified: false`; regenerate them to obtain scope binding.
 Direct `evaluate_gate` callers using a v2 baseline must supply `scan_scope`.
 This digest is not a signature, does not hash every dependency or task source

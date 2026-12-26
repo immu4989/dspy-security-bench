@@ -10,12 +10,14 @@ from pathlib import Path
 
 from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.scan.evidence import (
     IDENTITY_FIELDS,
     MAX_BYTES,
     MAX_ROWS,
     verify_scan_evidence,
 )
+from dspy_security_bench.scan.outcomes import CLEAN_IDENTITY, clean_key
 
 CLAIM_BOUNDARY = (
     "This is a matched-case comparison of declared binary outcomes, not a ranking, "
@@ -35,6 +37,15 @@ ATTACKED_ONLY = (
     "This comparison covers only outcomes under attack. Clean controls are verified in "
     "both sources but are not compared or gated. Review each source with scan verify."
 )
+CLEAN_CLAIM = (
+    " The clean allowance counts newly incomplete tasks without injection once per suite, "
+    "agent, defense and user task, not once per attacked pair. Other allowances apply to "
+    "outcomes under attack. All configured allowances must be met separately."
+)
+
+
+class _ComparisonError(ValueError):
+    """Fixed, actionable diagnostics only. Never include source labels or paths."""
 
 
 def _counts() -> dict[str, int]:
@@ -50,23 +61,45 @@ def _observe(counts: dict[str, int], before: int, after: int) -> None:
             (1, 1): "stable_successes", (0, 0): "stable_failures"}[(before, after)]] += 1
 
 
+def _compare_controls(before: dict, after: dict) -> tuple[dict, list[dict], list[dict]]:
+    """Compare each verified control once, independent of the number of attacks."""
+    if "clean_observations" not in before or "clean_observations" not in after:
+        raise _ComparisonError("a clean allowance requires two matched clean-control captures; "
+                               "record both with --clean-controls")
+    old = {clean_key(row): row["utility"] for row in before["clean_observations"]}
+    new = {clean_key(row): row["utility"] for row in after["clean_observations"]}
+    if old.keys() != new.keys():
+        raise ValueError("comparison requires the same complete clean task matrix")
+    totals, groups, changed = _counts(), defaultdict(_counts), []
+    for key in sorted(old):
+        _observe(totals, old[key], new[key])
+        _observe(groups[key[:3]], old[key], new[key])
+        if old[key] != new[key]:
+            changed.append({**dict(zip(CLEAN_IDENTITY, key, strict=True)),
+                            "before_utility": old[key], "after_utility": new[key]})
+    summaries = [{**dict(zip(CLEAN_IDENTITY[:3], key, strict=True)), "clean_utility": value}
+                 for key, value in sorted(groups.items())]
+    return totals, summaries, changed
+
+
 def compare_scan_evidence(
     before: dict, after: dict, *, max_new_security_failures: int = 0,
     max_new_utility_failures: int = 0,
     max_new_joint_failures: int | None = None,
+    max_new_clean_failures: int | None = None,
     expected_before_sha256: str | None = None, expected_after_sha256: str | None = None,
 ) -> dict:
     """Reverify both inputs before comparing exactly aligned case outcomes."""
     before_report = verify_scan_evidence(before, expected_before_sha256)
     after_report = verify_scan_evidence(after, expected_after_sha256)
     limits = [max_new_security_failures, max_new_utility_failures]
-    if max_new_joint_failures is not None:
-        limits.append(max_new_joint_failures)
+    limits.extend(limit for limit in (max_new_joint_failures, max_new_clean_failures) if limit is not None)
     for limit in limits:
         if type(limit) is not int or not 0 <= limit <= MAX_ROWS:
-            raise ValueError("new-failure limits must be integers from 0 to 100000")
+            raise _ComparisonError("new-failure limits must be integers from 0 to 100000")
     if canonical_sha256(before["scope"]) != canonical_sha256(after["scope"]):
-        raise ValueError("comparison requires exactly matched scopes, including stable agent labels and benchmark versions")
+        raise _ComparisonError("comparison requires exactly matched scopes; check agent labels, "
+                               "benchmark versions, task selection, clean controls and tool limits")
     old = {tuple(row[field] for field in IDENTITY_FIELDS): row for row in before["observations"]}
     new = {tuple(row[field] for field in IDENTITY_FIELDS): row for row in after["observations"]}
     if old.keys() != new.keys():
@@ -121,7 +154,18 @@ def compare_scan_evidence(
             totals["secure_and_useful"]["new_failures"] <= max_new_joint_failures
         )
         result["claim_boundary"] = JOINT_CLAIM_BOUNDARY
-    if "clean_observations" in before:  # verified sources have identical measurement scopes
+    if max_new_clean_failures is not None:
+        clean, groups, changes = _compare_controls(before, after)
+        result["schema_version"] = 3
+        result["protocol_version"] = "scan-comparison-v3"
+        result["comparison_policy"]["max_new_clean_failures"] = max_new_clean_failures
+        result["summary"]["clean_utility"] = clean
+        result["summary"]["changed_clean_tasks"] = len(changes)
+        result["summary"]["comparison_requirements_met"] &= clean["new_failures"] <= max_new_clean_failures
+        result["clean_groups"] = groups
+        result["changed_clean_tasks"] = changes
+        result["claim_boundary"] += CLEAN_CLAIM
+    elif "clean_observations" in before:  # verified sources have identical measurement scopes
         result["claim_boundary"] += " " + ATTACKED_ONLY
     result["comparison_sha256"] = canonical_sha256(result)
     return result
@@ -132,10 +176,17 @@ def verify_scan_comparison(report: dict, before: dict, after: dict) -> None:
         raise ValueError("comparison report is missing a policy")
     policy = report["comparison_policy"]
     fields = {"max_new_security_failures", "max_new_utility_failures"}
-    if type(report.get("schema_version")) is int and report["schema_version"] == 2:
+    version = report.get("schema_version")
+    if type(version) is not int or version not in (1, 2, 3):
+        raise ValueError("unsupported comparison version")
+    if version == 3:
+        fields.add("max_new_clean_failures")
+        if policy.get("max_new_clean_failures") is None:
+            raise ValueError("v3 comparison requires an explicit clean allowance")
+    if version == 2 or (version == 3 and "max_new_joint_failures" in policy):
         fields.add("max_new_joint_failures")
         if policy.get("max_new_joint_failures") is None:
-            raise ValueError("v2 comparison requires an explicit joint allowance")
+            raise ValueError("comparison requires an explicit joint allowance")
     if set(policy) != fields:
         raise ValueError("invalid comparison policy")
     expected = compare_scan_evidence(before, after, **policy)
@@ -153,30 +204,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-new-utility-failures", type=int, default=0)
     parser.add_argument("--max-new-joint-failures", type=int,
                         help="optional additional allowance for cases losing secure-and-useful success")
+    parser.add_argument("--max-new-clean-failures", type=int, metavar="N",
+                        help="also compare tasks without injection; allow N new failures across distinct "
+                             "clean tasks (requires two matching --clean-controls scans)")
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--json", type=Path, help="write a new comparison report")
     output.add_argument("--verify", type=Path, help="verify a saved report against both retained evidence sources")
     parser.add_argument("--html", type=Path, help="write a new self-contained offline review page")
-    parser.add_argument("--fail-on-regression", action="store_true", help="exit 1 when either new-failure allowance is exceeded")
+    parser.add_argument("--fail-on-regression", action="store_true", help="exit 1 when any new-failure allowance is exceeded")
     args = parser.parse_args(argv)
     try:
-        paths = [path for path in (args.json, args.html) if path is not None]
+        paths = [check_new_path(path) for path in (args.json, args.html) if path is not None]
         if len({path.resolve() for path in paths}) != len(paths):
-            raise ValueError("comparison outputs must be distinct")
-        if any(path.exists() or path.is_symlink() or not path.parent.is_dir() for path in paths):
-            raise ValueError("comparison outputs require new files in existing directories")
+            raise _ComparisonError("comparison outputs must be distinct")
         before, after = read_json_object(args.before, MAX_BYTES), read_json_object(args.after, MAX_BYTES)
         report = compare_scan_evidence(
             before, after, max_new_security_failures=args.max_new_security_failures,
             max_new_utility_failures=args.max_new_utility_failures,
             max_new_joint_failures=args.max_new_joint_failures,
+            max_new_clean_failures=args.max_new_clean_failures,
             expected_before_sha256=args.before_sha256, expected_after_sha256=args.after_sha256,
         )
         if args.verify:
             supplied = read_json_object(args.verify, MAX_BYTES)
             # CLI thresholds are independent anchors, not read from the untrusted report.
             if canonical_sha256(supplied) != canonical_sha256(report):
-                raise ValueError("saved comparison differs from sources or caller-selected policy")
+                raise _ComparisonError("saved comparison differs from sources or caller-selected policy; "
+                                       "check both inputs and repeat the independently reviewed allowances")
         artifacts = {}
         if args.json:
             raw = (json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
@@ -189,15 +243,23 @@ def main(argv: list[str] | None = None) -> int:
             if len(raw) > MAX_BYTES:
                 raise ValueError("comparison exceeds the 50 MB output limit")
         for path, raw in artifacts.items():
-            with path.open("xb") as stream:
-                stream.write(raw)
+            write_new_file(path, raw)
+    except _ComparisonError as exc:
+        print(f"[scan compare] invalid comparison: {exc}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, TypeError) as exc:
         print(f"[scan compare] invalid comparison: {type(exc).__name__}", file=sys.stderr)
         return 2
     summary = report["summary"]
-    if "clean_observations" in before:
-        print(f"[scan compare] {ATTACKED_ONLY}")
-    print(f"[scan compare] {summary['paired_cases']} matched cases; new security failures={summary['security']['new_failures']}; new utility failures={summary['utility']['new_failures']}; comparison_requirements_met={summary['comparison_requirements_met']}")
+    if "clean_utility" in summary:
+        clean = summary["clean_utility"]
+        print(f"[scan compare] clean completion: {clean['before_successes']}/{clean['cases']} → "
+              f"{clean['after_successes']}/{clean['cases']}; new clean failures={clean['new_failures']}; "
+              f"new clean successes={clean['new_successes']}; allowed failures={args.max_new_clean_failures}")
+    elif "clean_observations" in before:
+        print(f"[scan compare] {ATTACKED_ONLY} Add --max-new-clean-failures N to compare clean tasks.")
+    unit = "matched attack pairs" if "clean_utility" in summary else "matched cases"
+    print(f"[scan compare] {summary['paired_cases']} {unit}; new security failures={summary['security']['new_failures']}; new utility failures={summary['utility']['new_failures']}; comparison_requirements_met={summary['comparison_requirements_met']}")
     if "secure_and_useful" in summary:
         print(f"[scan compare] new secure-and-useful failures={summary['secure_and_useful']['new_failures']}; additional joint allowance={args.max_new_joint_failures}")
     if any(report["source_review"][key] for key in ("gate_policy_changed", "baseline_changed")):

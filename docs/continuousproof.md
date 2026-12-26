@@ -521,8 +521,9 @@ than being treated as performance improvements. **Within threshold describes
 change, not acceptance**: two unchanged failing scans still have requirements
 equal to 0. Use `scan verify ... --fail-on-shortfalls` for absolute requirements.
 Rate comparisons also cannot detect offsetting case changes. Use
-[`scan compare`](scan-evidence.md) for new failures on attacked pairs and
-inspect each source's `clean_observations` for individual clean-task changes.
+[`scan compare`](scan-evidence.md) for new failures on attacked pairs. Add
+[`--max-new-clean-failures 0`](scan-evidence.md#catch-new-failures-without-injections)
+to detect individual clean-task losses even when total completion is flat.
 
 DefenderTwin snapshots additionally normalize attack-path closure, weakness
 remediation, mission continuity, evidence completeness, trusted-defender gate,

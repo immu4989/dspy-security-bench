@@ -99,7 +99,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 369
+    assert len(calls) == 375
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2) in calls
     assert (["scan", "verify", "tampered.json", "--html", "tampered.html"], 2) in calls
@@ -215,6 +215,17 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     assert any(args[:3] == ["scan", "verify", "matched.json"] and "--expected-sha256" in args
                and "--html" in args and code == 0 for args, code in calls)
     assert (["scan", "verify", "matched-altered.json", "--html", "matched-altered.html"], 2) in calls
+    pair = ["scan", "compare", "matched-before.json", "matched.json"]
+    clean = ["--max-new-clean-failures", "0"]
+    assert ([*pair, "--fail-on-regression"], 0) in calls
+    assert ([*pair, *clean, "--fail-on-regression", "--json", "clean-compare.json",
+             "--html", "clean-compare.html"], 1) in calls
+    assert ([*pair, *clean, "--verify", "clean-compare.json"], 0) in calls
+    assert ([*pair, "--max-new-clean-failures", "1", "--verify", "clean-compare.json"], 2) in calls
+    assert (["scan", "compare", "demo/before.json", "demo/after.json",
+             *clean, "--json", "legacy-clean.json"], 2) in calls
+    assert ([*pair, *clean, "--max-new-joint-failures", "0", "--fail-on-regression",
+             "--json", "clean-joint.json"], 1) in calls
     assert any(args[0] == "integrate" and "--dry-run" in args and expected == 0 for args, expected in calls)
     assert any(args[0] == "integrate" and "--dry-run" in args and expected == 1 for args, expected in calls)
     assert any(args[0] == "integrate" and "--detect" in args and expected == 0 for args, expected in calls)

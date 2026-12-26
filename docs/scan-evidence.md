@@ -272,15 +272,14 @@ The comparator verifies both sources first and requires exactly matched scope
 and case identities. It does not silently drop unmatched cases, relabel agents,
 or compare a different benchmark version. Both source digests are bound into
 the result. Use `--before-sha256` and `--after-sha256` for independently retained
-pins. Use a new output filename; existing files are never overwritten.
+pins. Use new output filenames in existing, unlinked directories that you
+control. Existing outputs are never overwritten.
 
 For [matched clean controls](scan-clean-controls.md) (v4 evidence), comparison
-verifies both sources in full but compares **only outcomes under attack**.
-If clean completion falls from 2/2 to 0/2 while the attacked cases stay the
-same, the source digests differ but there are zero changed attack cases and
-no new regression failures. Use `scan verify FILE --html NEW_PAGE` on each
-source to inspect clean completion and its transitions separately. Both
-sources must have the same measurement protocol and tool budget.
+always verifies both sources in full but compares **only outcomes under attack**
+by default. [Add a clean allowance](#catch-new-failures-without-injections)
+to compare the uninjected tasks too. Both sources must have the same
+measurement protocol and tool budget.
 
 For **security and task utility separately**, every cell and the total report
 record newly failing, newly succeeding, still-successful, and still-failing
@@ -289,12 +288,38 @@ the prompts. For example, a 50% → 50% aggregate can conceal one newly failing
 case and one newly succeeding case. The new success does not erase the new
 failure. Likewise, improved injection resistance does not hide lost utility.
 
-`--fail-on-regression` exits 1 if either owner-selected allowance is exceeded:
+`--fail-on-regression` exits 1 if any owner-selected allowance is exceeded:
 `--max-new-security-failures` and `--max-new-utility-failures` both default to 0.
 Without that flag, a valid comparison exits 0; invalid evidence or scope exits 2.
 Failed comparisons are still saved for review. When verifying a saved report,
 supply the same explicit allowances; its embedded policy is not allowed to
 silently override the CLI's choices.
+
+### Catch new failures without injections
+
+Suppose an upgrade fixes calendar lookup but breaks document retrieval.
+Clean completion is still 1/2, yet a previously working task is broken.
+As in [LangSmith's per-example regression review](https://docs.langchain.com/langsmith/compare-experiment-results),
+check which individual results changed. Here the comparison runs offline
+from binary observations, without uploading prompts or agent outputs.
+
+```sh
+dspy-security-bench scan compare before.json after.json \
+  --max-new-clean-failures 0 --max-new-joint-failures 0 \
+  --json review.json --html review.html --fail-on-regression
+```
+
+`--max-new-clean-failures N` requires two matching v4 captures and an
+integer from 0 to 100,000. It counts a new failure once per suite, agent,
+defense and user task, even if that task has six attacked pairs. No new
+success cancels a loss. All configured allowances must hold independently.
+Always repeat your selected allowances when using `--verify`.
+
+The resulting **scan-comparison-v3** keeps `summary.clean_utility`,
+`clean_groups` and `changed_clean_tasks` separate from attack cases.
+The HTML preview prioritizes new clean failures. Use the JSON for the
+full list. With no clean allowance, v1/v2 comparison outputs are unchanged.
+[Try a complete upgrade with no provider](scan-clean-controls.md#catch-a-broken-upgrade-offline).
 
 ### Gate losses of secure-and-useful outcomes together
 
@@ -319,7 +344,7 @@ permits one loss. Improvements elsewhere cannot cancel those losses. Conversely,
 losing security on a case that was already not useful is not a new joint failure;
 the separate security gate still applies. All selected allowances must be met.
 
-Supplying `--max-new-joint-failures` produces **scan-comparison-v2**, with a third
+Without a clean allowance, `--max-new-joint-failures` produces **scan-comparison-v2**, with a third
 transition table in the summary and every cell, plus joint transitions in HTML.
 The flag accepts integers from 0 to 100,000. Omission preserves the original v1
 report and digest exactly; there is no implicit joint gate. Both versions replay

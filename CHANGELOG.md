@@ -17,6 +17,10 @@ several of them changed published numbers.
   upgrading does not remove old files.
 
 ### Measurement improvements
+- **Catch upgrade regressions hidden by equal scores:** compare two matched
+  captures with `scan compare --max-new-clean-failures 0 --fail-on-regression`.
+  A new success does not cancel a newly broken task. The offline review
+  lists clean failures first. [Try the scripted upgrade](docs/scan-clean-controls.md#catch-a-broken-upgrade-offline).
 - **Measure clean-task completion:** opt in with `scan --clean-controls` to
   run the same user tasks without injections and see which completions were
   retained, lost or gained. Plans include the extra work and request a fresh

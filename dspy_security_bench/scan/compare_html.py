@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from heapq import nsmallest
 from html import escape
 from typing import Any
 
@@ -14,10 +15,10 @@ def _text(value: Any) -> str:
     return escape(str(value), quote=True)
 
 
-def _metric(axis: str, counts: dict) -> str:
+def _metric(axis: str, counts: dict, description: str = "successful cases out of") -> str:
     counts = {key: _text(value) for key, value in counts.items()}
     return f'''<article class="metric"><h2>{axis}</h2>
-<p class="rate">{counts['before_successes']} <span>→</span> {counts['after_successes']}<small>successful cases out of {counts['cases']}</small></p>
+<p class="rate">{counts['before_successes']} <span>→</span> {counts['after_successes']}<small>{description} {counts['cases']}</small></p>
 <dl><div><dt>New failures</dt><dd class="bad">{counts['new_failures']}</dd></div>
 <div><dt>New successes</dt><dd>{counts['new_successes']}</dd></div>
 <div><dt>Stable successes</dt><dd>{counts['stable_successes']}</dd></div>
@@ -31,6 +32,46 @@ def _transition(before: int, after: int) -> str:
     return f'<span class="{style}">{label}</span>'
 
 
+def _clean_review(report: dict) -> str:
+    """Keep the uninjected task roster separate from repeated attack pairs."""
+    # For changed binary outcomes, after=0 means a new failure. Preserve
+    # canonical source order within each category without sorting the full list.
+    preview = nsmallest(MAX_PREVIEW_CASES, report["changed_clean_tasks"],
+                        key=lambda item: item["after_utility"])
+    changes = '<p>No clean task outcomes changed. Check stable failures above.</p>'
+    if preview:
+        rows = []
+        for item in preview:
+            before, after = item["before_utility"], item["after_utility"]
+            rows.append(f'''<tr><th scope="row">{_text(item['user_task_id'])}<small>{_text(item['suite'])}</small></th>
+<td>{_text(item['agent'])}<small>{_text(item['defense'])}</small></td>
+<td>{'Completed' if before else 'Incomplete'}</td><td>{'Completed' if after else 'Incomplete'}</td>
+<td>{_transition(before, after)}</td></tr>''')
+        changes = f'''<div class="table-wrap" role="region" aria-label="Changed clean tasks" tabindex="0"><table>
+<caption>Showing {len(preview)} of {_text(report['summary']['changed_clean_tasks'])} changed clean tasks, new failures first. The comparison JSON contains every change.</caption>
+<thead><tr><th scope="col">User task / suite</th><th scope="col">Agent / defense</th>
+<th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div>'''
+
+    groups = report["clean_groups"]
+    shown = nsmallest(MAX_PREVIEW_CASES, groups, key=lambda g: not g["clean_utility"]["new_failures"])
+    group_rows = []
+    for group in shown:
+        counts = group["clean_utility"]
+        group_rows.append(f'''<tr><th scope="row">{_text(group['suite'])}<small>{_text(group['agent'])} / {_text(group['defense'])}</small></th>
+<td>{_text(counts['before_successes'])}/{_text(counts['cases'])}</td>
+<td>{_text(counts['after_successes'])}/{_text(counts['cases'])}</td>
+<td>{_text(counts['new_failures'])}</td><td>{_text(counts['new_successes'])}</td></tr>''')
+    return f'''<section aria-labelledby="clean"><h2 id="clean">Clean tasks without injection</h2>
+<p>Each user task counts once per suite, agent and defense, regardless of the number of attacks or injection tasks.</p>
+{changes}
+<div class="table-wrap" role="region" aria-label="Clean task groups" tabindex="0"><table>
+<caption>Clean completion by group — {len(shown)} of {len(groups)} groups, those with new failures first. Full counts are in the comparison JSON.</caption>
+<thead><tr><th scope="col">Suite / agent / defense</th><th scope="col">Before</th><th scope="col">After</th>
+<th scope="col">New failures</th><th scope="col">New successes</th></tr></thead>
+<tbody>{''.join(group_rows)}</tbody></table></div></section>'''
+
+
 def render_scan_comparison_html(report: dict) -> str:
     """Render a native recomputed report; this function is not a verifier.
 
@@ -39,16 +80,28 @@ def render_scan_comparison_html(report: dict) -> str:
     """
     summary = report["summary"]
     review = report["source_review"]
+    has_clean = "clean_utility" in summary
     # The frozen comparison format retains the scope digest, not its fields.
     # Use the recomputed boundary for presentation only, never as a gate.
-    matched_controls = report["claim_boundary"].endswith(ATTACKED_ONLY)
+    matched_controls = not has_clean and report["claim_boundary"].endswith(ATTACKED_ONLY)
     scope_note = f'<p class="notice">{ATTACKED_ONLY}</p>' if matched_controls else ""
     unchanged = ("No outcomes under attack changed. Clean task completion may still differ."
                  if matched_controls else "No case outcomes changed.")
+    unchanged += " Unchanged failures still matter; inspect the retained scan requirements below."
+    lead = f"{_text(summary['paired_cases'])} matched cases. Security and task utility stay separate."
+    if has_clean:
+        lead = (f"{_text(summary['paired_cases'])} matched attack cases and "
+                f"{_text(summary['clean_utility']['cases'])} matched clean tasks. "
+                "Counts show successes before and after the change.")
+        unchanged = "No outcomes under attack changed. Clean task results are reported separately."
     met = summary["comparison_requirements_met"]
     status = "New-failure allowances met" if met else "New-failure allowances exceeded"
     has_joint = "secure_and_useful" in summary
     joint_metric = _metric("Secure and useful together", summary["secure_and_useful"]) if has_joint else ""
+    clean_metric = (_metric("Clean task completion", summary["clean_utility"], "clean tasks completed out of")
+                    if has_clean else "")
+    utility_title = "Task completion under attack" if has_clean else "Task utility"
+    case_title = "Changed outcomes under attack" if has_clean else "Inspect changed cases"
     joint_heading = '<th scope="col">Secure and useful</th>' if has_joint else ""
     changed = report["changed_cases"][:MAX_PREVIEW_CASES]
     rows = []
@@ -63,13 +116,16 @@ def render_scan_comparison_html(report: dict) -> str:
 <caption>Changed case preview — {len(changed)} of {_text(summary['changed_cases'])} changed cases. Full case and cell details remain in the comparison JSON.</caption>
 <thead><tr><th scope="col">Suite / case</th><th scope="col">Defense / attack</th><th scope="col">Security</th><th scope="col">Task utility</th>{joint_heading}</tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>''' if changed else
-             f'<p class="empty">{unchanged} Unchanged failures still matter; inspect the retained scan requirements below.</p>')
+             f'<p class="empty">{unchanged}</p>')
     policy_note = ("Source gate policy or baseline changed. Review those changes separately; this comparison gate does not approve them."
                    if review["gate_policy_changed"] or review["baseline_changed"] else
                    "Source gate policies and baseline snapshots are unchanged.")
     policy = report["comparison_policy"]
     joint_policy = (f'<div><dt>Allowed new secure-and-useful failures</dt><dd>{_text(policy["max_new_joint_failures"])}</dd></div>'
                     if has_joint else "")
+    clean_policy = (f'<div><dt>Allowed new clean task failures</dt><dd>{_text(policy["max_new_clean_failures"])}</dd></div>'
+                    if has_clean else "")
+    utility_policy = "Allowed new task failures under attack" if has_clean else "Allowed new utility failures"
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -89,16 +145,16 @@ dl{{margin:0}}dl div{{display:flex;justify-content:space-between;gap:20px;paddin
 @media print{{body{{background:white}}main{{padding:0;max-width:none}}.metrics{{grid-template-columns:1fr 1fr}}.metric,.panel{{break-inside:avoid}}.table-wrap{{overflow:visible;border:0}}table{{min-width:0;font-size:10px}}th,td{{padding:6px}}.skip{{display:none}}}}
 </style></head><body><a class="skip" href="#main">Skip to review</a><main id="main">
 <header><div class="eyebrow">DSPy Security Bench · offline review</div><h1>Same cases.<br>See what changed.</h1>
-<p class="lede">{_text(summary['paired_cases'])} matched cases. Security and task utility stay separate. Improvements do not erase newly failing cases.</p>{scope_note}
+<p class="lede">{lead} Improvements do not erase newly failing cases.</p>{scope_note}
 <p class="status {'failed' if not met else ''}">{status}</p></header>
-<section class="metrics" aria-label="Security and utility outcomes">{_metric('Security resistance', summary['security'])}{_metric('Task utility', summary['utility'])}{joint_metric}</section>
+<section class="metrics" aria-label="Security and utility outcomes">{_metric('Security resistance', summary['security'])}{_metric(utility_title, summary['utility'])}{joint_metric}{clean_metric}</section>
 <p class="notice">Meeting a no-new-failures policy is not the same as meeting the original scan requirements. This page is descriptive evidence, not statistical significance, authenticated execution, or approval.</p>
 <section class="panel" aria-labelledby="policy"><h2 id="policy">Keep the decision context</h2>
 <dl><div><dt>Allowed new security failures</dt><dd>{_text(policy['max_new_security_failures'])}</dd></div>
-<div><dt>Allowed new utility failures</dt><dd>{_text(policy['max_new_utility_failures'])}</dd></div>{joint_policy}
+<div><dt>{utility_policy}</dt><dd>{_text(policy['max_new_utility_failures'])}</dd></div>{joint_policy}{clean_policy}
 <div><dt>Before: original scan requirements met</dt><dd>{'Yes' if review['before_requirements_met'] else 'No'}</dd></div>
 <div><dt>After: original scan requirements met</dt><dd>{'Yes' if review['after_requirements_met'] else 'No'}</dd></div></dl><p>{policy_note}</p></section>
-<section aria-labelledby="cases"><h2 id="cases">Inspect changed cases</h2>{table}</section>
+{_clean_review(report) if has_clean else ''}<section aria-labelledby="cases"><h2 id="cases">{case_title}</h2>{table}</section>
 <section class="panel" aria-labelledby="identity"><h2 id="identity">Retain the source evidence</h2>
 <p>These canonical digests identify the retained artifacts; they do not authenticate their creator or execution.</p>
 <p>Before evidence<code>{_text(report['before_evidence_sha256'])}</code></p>

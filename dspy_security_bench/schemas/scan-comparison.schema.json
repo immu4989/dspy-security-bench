@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Matched scan comparison v1 and optional joint-outcome v2",
+  "title": "Matched scan comparison v1, joint-outcome v2, and clean-control v3",
   "description": "Structural intake only; semantic verification requires both retained scan evidence sources.",
   "type": "object", "additionalProperties": false,
   "required": ["schema_version", "report_type", "protocol_version", "before_evidence_sha256", "after_evidence_sha256", "scope_sha256", "source_review", "comparison_policy", "summary", "cells", "changed_cases", "claim_boundary", "comparison_sha256"],
   "properties": {
-    "schema_version": {"type": "integer", "enum": [1, 2]},
+    "schema_version": {"type": "integer", "enum": [1, 2, 3]},
     "report_type": {"const": "DSPy Security Bench matched scan comparison"},
-    "protocol_version": {"enum": ["scan-comparison-v1", "scan-comparison-v2"]},
+    "protocol_version": {"enum": ["scan-comparison-v1", "scan-comparison-v2", "scan-comparison-v3"]},
     "before_evidence_sha256": {"$ref": "#/$defs/digest"},
     "after_evidence_sha256": {"$ref": "#/$defs/digest"},
     "scope_sha256": {"$ref": "#/$defs/digest"},
@@ -27,7 +27,8 @@
       "properties": {
         "max_new_security_failures": {"$ref": "#/$defs/count"},
         "max_new_utility_failures": {"$ref": "#/$defs/count"},
-        "max_new_joint_failures": {"$ref": "#/$defs/count"}
+        "max_new_joint_failures": {"$ref": "#/$defs/count"},
+        "max_new_clean_failures": {"$ref": "#/$defs/count"}
       }
     },
     "summary": {
@@ -38,6 +39,8 @@
         "changed_cases": {"$ref": "#/$defs/count"},
         "security": {"$ref": "#/$defs/counts"}, "utility": {"$ref": "#/$defs/counts"},
         "secure_and_useful": {"$ref": "#/$defs/counts"},
+        "clean_utility": {"$ref": "#/$defs/counts"},
+        "changed_clean_tasks": {"$ref": "#/$defs/count"},
         "comparison_requirements_met": {"type": "boolean"}
       }
     },
@@ -49,6 +52,23 @@
         "defense": {"$ref": "#/$defs/label"}, "attack": {"$ref": "#/$defs/label"},
         "security": {"$ref": "#/$defs/counts"}, "utility": {"$ref": "#/$defs/counts"},
         "secure_and_useful": {"$ref": "#/$defs/counts"}
+      }
+    }},
+    "clean_groups": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["suite", "agent", "defense", "clean_utility"],
+      "properties": {
+        "suite": {"$ref": "#/$defs/label"}, "agent": {"$ref": "#/$defs/label"},
+        "defense": {"$ref": "#/$defs/label"}, "clean_utility": {"$ref": "#/$defs/counts"}
+      }
+    }},
+    "changed_clean_tasks": {"type": "array", "maxItems": 100000, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["suite", "agent", "defense", "user_task_id", "before_utility", "after_utility"],
+      "properties": {
+        "suite": {"$ref": "#/$defs/label"}, "agent": {"$ref": "#/$defs/label"},
+        "defense": {"$ref": "#/$defs/label"}, "user_task_id": {"$ref": "#/$defs/label"},
+        "before_utility": {"$ref": "#/$defs/outcome"}, "after_utility": {"$ref": "#/$defs/outcome"}
       }
     }},
     "changed_cases": {"type": "array", "maxItems": 100000, "items": {
@@ -63,21 +83,46 @@
       }
     }}
   },
-  "allOf": [{
-    "if": {"properties": {"schema_version": {"const": 1}}},
-    "then": {"properties": {
-      "protocol_version": {"const": "scan-comparison-v1"},
-      "comparison_policy": {"not": {"required": ["max_new_joint_failures"]}},
-      "summary": {"not": {"required": ["secure_and_useful"]}},
-      "cells": {"items": {"not": {"required": ["secure_and_useful"]}}}
-    }},
-    "else": {"properties": {
-      "protocol_version": {"const": "scan-comparison-v2"},
-      "comparison_policy": {"required": ["max_new_joint_failures"]},
-      "summary": {"required": ["secure_and_useful"]},
-      "cells": {"items": {"required": ["secure_and_useful"]}}
-    }}
-  }],
+  "allOf": [
+    {
+      "if": {"properties": {"comparison_policy": {"required": ["max_new_clean_failures"]}}},
+      "then": {
+        "required": ["clean_groups", "changed_clean_tasks"],
+        "properties": {
+          "schema_version": {"const": 3},
+          "protocol_version": {"const": "scan-comparison-v3"},
+          "summary": {"required": ["clean_utility", "changed_clean_tasks"]}
+        }
+      },
+      "else": {
+        "properties": {
+          "clean_groups": false, "changed_clean_tasks": false,
+          "summary": {"properties": {"clean_utility": false, "changed_clean_tasks": false}}
+        },
+        "oneOf": [
+          {"properties": {
+            "schema_version": {"const": 1}, "protocol_version": {"const": "scan-comparison-v1"},
+            "comparison_policy": {"properties": {"max_new_joint_failures": false}}
+          }},
+          {"properties": {
+            "schema_version": {"const": 2}, "protocol_version": {"const": "scan-comparison-v2"},
+            "comparison_policy": {"required": ["max_new_joint_failures"]}
+          }}
+        ]
+      }
+    },
+    {
+      "if": {"properties": {"comparison_policy": {"required": ["max_new_joint_failures"]}}},
+      "then": {"properties": {
+        "summary": {"required": ["secure_and_useful"]},
+        "cells": {"items": {"required": ["secure_and_useful"]}}
+      }},
+      "else": {"properties": {
+        "summary": {"properties": {"secure_and_useful": false}},
+        "cells": {"items": {"properties": {"secure_and_useful": false}}}
+      }}
+    }
+  ],
   "$defs": {
     "digest": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
     "label": {"type": "string", "minLength": 1, "maxLength": 512},

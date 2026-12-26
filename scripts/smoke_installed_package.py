@@ -1016,6 +1016,7 @@ def smoke_clean_controls(directory: Path) -> None:
                         "--html", "matched.html"])
     if "Neither: 1" not in (directory / "matched.html").read_text(encoding="utf-8"):
         raise RuntimeError("installed replay omitted the matched completion change")
+    smoke_clean_comparison(directory, capture)
 
     # Flip the clean result but leave the now-false summary, even with a fresh digest.
     capture["clean_observations"][0]["utility"] = 1
@@ -1025,6 +1026,45 @@ def smoke_clean_controls(directory: Path) -> None:
     run_cli(directory, ["scan", "verify", "matched-altered.json", "--html", "matched-altered.html"], 2)
     if (directory / "matched-altered.html").exists():
         raise RuntimeError("installed replay published inconsistent matched results")
+
+
+def smoke_clean_comparison(directory: Path, capture: dict) -> None:
+    """Only clean completion regresses; every attacked observation stays identical."""
+    from dspy_security_bench.scan.evidence import build_scan_evidence
+
+    # Synthetic prior result made with the installed builder, not another agent run.
+    before = build_scan_evidence(
+        capture["scope"], capture["policy"], capture["observations"], capture["baseline"],
+        clean_observations=[{**capture["clean_observations"][0], "utility": 1}],
+    )
+    (directory / "matched-before.json").write_text(json.dumps(before), encoding="utf-8")
+    pair = ["scan", "compare", "matched-before.json", "matched.json"]
+    strict = ["--max-new-clean-failures", "0"]
+    run_cli(directory, [*pair, "--fail-on-regression"])
+    output = run_cli(directory, [*pair, *strict, "--fail-on-regression", "--json", "clean-compare.json",
+                                 "--html", "clean-compare.html"], 1)
+    report = json.loads((directory / "clean-compare.json").read_text(encoding="utf-8"))
+    summary = report["summary"]
+    if ("new clean failures=1" not in output or report["protocol_version"] != "scan-comparison-v3"
+            or summary["changed_cases"] != 0
+            or summary["changed_clean_tasks"] != 1 or summary["clean_utility"]["new_failures"] != 1
+            or summary["comparison_requirements_met"] is not False):
+        raise RuntimeError("installed comparison lost a clean-only regression")
+    page = (directory / "clean-compare.html").read_text(encoding="utf-8")
+    if "Clean tasks without injection" not in page or "Allowed new clean task failures" not in page:
+        raise RuntimeError("installed comparison HTML omitted clean controls or their allowance")
+
+    run_cli(directory, [*pair, *strict, "--verify", "clean-compare.json"])
+    run_cli(directory, [*pair, "--max-new-clean-failures", "1", "--verify", "clean-compare.json"], 2)
+    run_cli(directory, ["scan", "compare", "demo/before.json", "demo/after.json",
+                        *strict, "--json", "legacy-clean.json"], 2)
+    if (directory / "legacy-clean.json").exists():
+        raise RuntimeError("installed comparison invented controls for legacy evidence")
+    run_cli(directory, [*pair, *strict, "--max-new-joint-failures", "0", "--fail-on-regression",
+                        "--json", "clean-joint.json"], 1)
+    combined = json.loads((directory / "clean-joint.json").read_text(encoding="utf-8"))["summary"]
+    if combined["secure_and_useful"]["new_failures"] != 0 or combined["clean_utility"] != summary["clean_utility"]:
+        raise RuntimeError("installed joint allowance changed the clean comparison")
 
 
 def smoke_graph_reviews(directory: Path) -> None:

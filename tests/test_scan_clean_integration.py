@@ -19,6 +19,28 @@ MATRIX = [
 ]
 
 
+@pytest.mark.filterwarnings("ignore:Not all injection tasks were solved:UserWarning")
+def test_calendar_upgrade_guide_uses_one_scope_but_two_separate_plans(tmp_path, capsys):
+    config = Path(__file__).resolve().parents[1] / "examples/scan_calendar_upgrade.yaml"
+    plans, captures = [], []
+    for label, options in (("before", []), ("after", ["--agent", "examples.scan_refusal:build_agent"])):
+        args = ["scan", "--config", str(config), *options]
+        plan = tmp_path / f"{label}-plan.json"
+        assert main([*args, "--plan-json", str(plan)]) == 0
+        plans.append(json.loads(plan.read_text(encoding="utf-8")))
+        path = tmp_path / f"{label}.json"
+        captures.append(str(path))
+        assert main([*args, "--expected-plan-sha256", plans[-1]["report_sha256"],
+                     "--evidence-json", str(path)]) == 0
+    assert plans[0]["scope_sha256"] == plans[1]["scope_sha256"]
+    assert plans[0]["report_sha256"] != plans[1]["report_sha256"]
+    args = ["scan", "compare", *captures, "--max-new-utility-failures", "2"]
+    assert main([*args, "--fail-on-regression"]) == 0
+    capsys.readouterr()
+    assert main([*args, "--max-new-clean-failures", "0", "--fail-on-regression"]) == 1
+    assert "new clean failures=2" in capsys.readouterr().out
+
+
 @pytest.fixture(autouse=True)
 def offline_workspace(tmp_path, monkeypatch):
     def offline(*args, **kwargs):
