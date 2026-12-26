@@ -358,9 +358,14 @@ dspy-security-bench scan --config .dspy-security-bench.yaml \
 ```
 
 This command exits without constructing an agent, even without `--plan`. It
-requires a new output file and an existing parent directory. The JSON binds the
+requires a new output file under existing directories without symlinks. The JSON binds the
 scope and gate settings, records scored, auxiliary and optional clean counts separately, and labels
 itself as a plan rather than executed evidence. Review labels before sharing.
+Run the scan with the reviewed `--expected-plan-sha256` and `--evidence-json`
+to record the matched digest. A downstream CI job can [check the plan and
+capture together](scan-evidence.md#check-the-reviewed-plan-offline) without
+provider access. Keep independent pins outside the job that supplies the files.
+
 Normal scan output paths are checked before execution: JSON and SARIF cannot
 share a file, alias each other, be symbolic links, or overwrite the input config
 or comparison baseline. Explicit `--write-baseline` remains the intentional

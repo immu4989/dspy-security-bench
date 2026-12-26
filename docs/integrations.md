@@ -104,9 +104,16 @@ dspy-security-bench doctor --root . &&
 Expect the scan to **exit 1** and save evidence: the callback resists the
 injection but completes neither the clean nor the attacked task. It fails the
 secure-and-useful requirement. The auxiliary check isn't a second attacked
-pair. Review the result offline with
-`dspy-security-bench scan verify refusal.json --html refusal.html`. Use fresh
-output paths when repeating the exercise.
+pair. Check the report against the original plan without importing the callback again:
+
+```bash
+dspy-security-bench scan verify refusal.json --reviewed-plan plan.json \
+  --expected-plan-sha256 "$REVIEWED_PLAN_SHA256" --html refusal.html
+```
+
+This exits 0 for a matching capture, despite its unmet requirement. To also
+check the identity of the results, add `--expected-sha256` with the separately
+retained evidence digest. Use fresh output paths when repeating the exercise.
 
 ### What the plan binds
 

@@ -82,6 +82,10 @@ def validate_study_plan(plan: dict, expected_sha256: str | None = None) -> set[t
     version = plan.get("schema_version") if isinstance(plan, dict) else None
     if type(version) is not int or version not in (1, 2):
         raise ValueError("invalid scan study plan")
+    if "scan_plan_sha256" in plan:
+        fields.add("scan_plan_sha256")
+        if not _digest(plan["scan_plan_sha256"]):
+            raise _StudyOptionError("scan_plan_sha256 must be a lowercase SHA-256 digest")
     if version == 2:
         fields.update(("include_clean_controls", "min_clean_consistency"))
     if (set(plan) != fields or plan["protocol_version"] != f"scan-study-plan-v{version}"
@@ -102,6 +106,8 @@ def validate_study_plan(plan: dict, expected_sha256: str | None = None) -> set[t
     if canonical_sha256({k: v for k, v in plan.items() if k != "plan_sha256"}) != plan["plan_sha256"]:
         raise ValueError("study plan digest does not recompute")
     if expected_sha256 is not None and (not _digest(expected_sha256) or expected_sha256 != plan["plan_sha256"]):
+        if expected_sha256 == plan.get("scan_plan_sha256"):
+            raise _StudyOptionError("study commands require the study plan_sha256, not the scan preflight digest")
         raise ValueError("study plan differs from the independently retained pin")
     keys = expected_observation_keys(plan["scope"])
     planned = len(keys) * len(trials)
@@ -132,6 +138,8 @@ def build_study_plan(evidence: dict, study_id: str, trial_count: int, *,
             "policy_sha256": canonical_sha256(evidence["policy"]),
             "baseline_sha256": canonical_sha256(evidence["baseline"]),
             "trial_ids": [f"trial-{i:03d}" for i in range(1, trial_count + 1)]}
+    if "scan_plan_sha256" in evidence:
+        plan["scan_plan_sha256"] = evidence["scan_plan_sha256"]
     if include_clean_controls:
         plan.update(schema_version=2, protocol_version="scan-study-plan-v2",
                     include_clean_controls=True, min_clean_consistency=min_clean_consistency)
@@ -217,6 +225,11 @@ def build_scan_study(plan: dict, trials: list, evidence_by_trial: dict,
         if trial["status"] == "complete":
             evidence = evidence_by_trial[trial_id]
             verified = verify_scan_evidence(evidence, trial["evidence_sha256"])
+            if evidence.get("scan_plan_sha256") != plan.get("scan_plan_sha256"):
+                raise _StudyOptionError(
+                    "scan plan mismatch: every complete trial must match the pilot's scan_plan_sha256. "
+                    "Do not mix pinned and unpinned evidence; start a new study for a different scan plan."
+                )
             if (canonical_sha256(evidence["scope"]) != canonical_sha256(plan["scope"])
                     or canonical_sha256(evidence["policy"]) != plan["policy_sha256"]
                     or canonical_sha256(evidence["baseline"]) != plan["baseline_sha256"]):
@@ -485,6 +498,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "init":
         print(f"[scan study] unexecuted plan {plan['plan_sha256']}; retain independently before collecting trials")
+        if "scan_plan_sha256" in plan:
+            print(f"[scan study] required scan preflight digest for each trial: {plan['scan_plan_sha256']}")
         return 0
     summary = report["summary"]
     print(f"[scan study] {summary['complete_trials']}/{summary['planned_trials']} complete; "

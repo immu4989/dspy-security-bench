@@ -13,6 +13,7 @@ from dspy_security_bench.scan.study import (
     MAX_BYTES,
     MAX_TRIALS,
     _digest,
+    _StudyOptionError,
     build_scan_study,
     describe_controls,
     has_clean_controls,
@@ -127,6 +128,9 @@ def main(argv: list[str]) -> int:
                 if len(raw) > MAX_BYTES:
                     raise ValueError("bundle HTML exceeds 50 MB")
                 write_new_file(args.html, raw)
+    except _StudyOptionError as exc:
+        print(f"[scan study bundle] {exc}", file=sys.stderr)
+        return 2
     except (OSError, TypeError, ValueError) as exc:
         print(f"[scan study bundle] invalid input or output ({type(exc).__name__}); no verified bundle", file=sys.stderr)
         return 2

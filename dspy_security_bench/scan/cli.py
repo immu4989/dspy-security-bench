@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.scan.config import ScanConfig
 from dspy_security_bench.scan.gate import evaluate_scan_summaries
 from dspy_security_bench.scan.report import emit
@@ -322,6 +323,8 @@ def build_gate_feasibility(cfg: ScanConfig, plan: list[dict]) -> dict:
 
 
 def _validate_output_paths(cfg: ScanConfig, args, project_inputs: tuple[Path, ...] = ()) -> None:
+    if args.plan_json == "" or args.evidence_json == "":
+        raise ValueError("plan and evidence exports require a nonempty output path")
     if args.expected_plan_sha256 is not None and not re.fullmatch("[0-9a-f]{64}", args.expected_plan_sha256):
         raise ValueError("expected plan digest must be 64 lowercase hexadecimal characters")
     if args.evidence_json and (args.plan or args.plan_json or args.write_baseline):
@@ -352,10 +355,8 @@ def _validate_output_paths(cfg: ScanConfig, args, project_inputs: tuple[Path, ..
         for other in [*outputs[:index], *inputs]:
             if path.resolve() == other.resolve() or (path.exists() and other.exists() and path.samefile(other)):
                 raise ValueError("outputs must be distinct and must not overwrite input configuration or baseline")
-    if args.plan_json and outputs[0].exists():
-        raise ValueError("plan output already exists; use a new path")
-    if args.evidence_json and Path(args.evidence_json).exists():
-        raise ValueError("evidence output already exists; use a new path")
+    if args.plan_json or args.evidence_json:
+        check_new_path(Path(args.plan_json or args.evidence_json))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -384,7 +385,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     s.add_argument("--plan", action="store_true", help="show the exact run matrix without LM calls")
     s.add_argument("--plan-json", metavar="PATH", help="write a new JSON preflight plan and exit without model calls")
-    s.add_argument("--expected-plan-sha256", metavar="SHA256", help="require an independently retained v2 plan digest before agent construction")
+    s.add_argument("--expected-plan-sha256", metavar="SHA256",
+                   help="check an independently retained v2 plan digest before agent construction "
+                        "and record the matched digest in exported evidence")
     s.add_argument("--max-task-runs", type=int, help="cap planned scored, auxiliary and optional clean task invocations before agent construction")
     s.add_argument("--max-tool-calls-per-task", type=int, help="cap supplied-tool invocations in each agent run; not a sandbox or provider-request budget")
     gate = p.add_argument_group("gate")
@@ -500,13 +503,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.plan or args.plan_json:
         if args.plan_json:
             try:
-                payload = plan_report
-                with Path(args.plan_json).open("x", encoding="utf-8") as stream:
-                    stream.write(json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n")
+                from dspy_security_bench.scan.evidence import MAX_BYTES
+
+                raw = (json.dumps(plan_report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+                if len(raw) > MAX_BYTES:
+                    raise ValueError("preflight plan exceeds the 50 MB replay limit; reduce the scope")
+                write_new_file(Path(args.plan_json), raw)
             except (OSError, ValueError) as e:
                 print(f"[scan] plan output failed: {e}", file=sys.stderr)
                 return 2
             print(f"[scan] wrote preflight plan → {args.plan_json}")
+            print(f"[scan] preflight digest {plan_report['report_sha256']}; review and retain independently")
         print(render_scan_plan(cfg, plan))
         if project is not None:
             print("[scan] local integration inspected without importing target code; runner resolution: "
@@ -526,18 +533,22 @@ def main(argv: list[str] | None = None) -> int:
         print("[scan] infeasible gate: review task scope, minimum observations, and Wilson threshold using --plan-json before invoking an agent", file=sys.stderr)
         return 2
 
+    # Preserve the digest checked before execution. Do not reread mutable
+    # configuration, source files or the baseline after running the agent.
+    matched_pin = plan_report["report_sha256"] if plan_report is not None else None
     if project is None:
-        return _execute(cfg, args, plan, scan_scope, baseline_document)
+        return _execute(cfg, args, plan, scan_scope, baseline_document, matched_pin)
     try:
         with project.imports():
-            return _execute(cfg, args, plan, scan_scope, baseline_document)
+            return _execute(cfg, args, plan, scan_scope, baseline_document, matched_pin)
     except ValueError:
         print("[scan] integration could not run; use a fresh process and distinct local module names. "
               "Exception details withheld.", file=sys.stderr)
         return 2
 
 
-def _execute(cfg: ScanConfig, args, plan: list[dict], scan_scope: dict, baseline_document: dict | None) -> int:
+def _execute(cfg: ScanConfig, args, plan: list[dict], scan_scope: dict, baseline_document: dict | None,
+             matched_pin: str | None) -> int:
     from dspy_security_bench.runner import evaluate_agents, summarize
 
     agent_name = cfg.agent.resolved_name()
@@ -641,7 +652,10 @@ def _execute(cfg: ScanConfig, args, plan: list[dict], scan_scope: dict, baseline
             policy = evidence_policy(cfg.gate, cfg.fail_on)
             if args.evidence_json:
                 payload = write_scan_evidence(Path(args.evidence_json), scan_scope, policy, all_observations,
-                                              baseline_document, clean_observations=clean)
+                                              baseline_document, clean_observations=clean,
+                                              scan_plan_sha256=matched_pin)
+                if matched_pin:
+                    print(f"[scan] recorded preflight plan {matched_pin}")
                 print(f"[scan] retained evidence {payload['evidence_sha256']} → {args.evidence_json}")
             else:
                 payload = build_scan_evidence(scan_scope, policy, all_observations, baseline_document,

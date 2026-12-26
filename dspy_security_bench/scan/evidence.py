@@ -53,6 +53,18 @@ MATCHED_CLAIM = (
     "attack pairs. Transitions describe task completion, not a causal effect, independent trials, "
     "proof of isolation from external state, or an additional policy requirement."
 )
+PLAN_CLAIM = (
+    " The preflight digest identifies the referenced scan plan. It does not authenticate "
+    "execution, approval, implementation identity or the origin of the observations."
+)
+
+
+class _PlanPinError(ValueError):
+    """Safe to display: messages must not expose user input."""
+
+
+def _is_digest(value: Any) -> bool:
+    return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
 
 
 def _label(value: Any) -> bool:
@@ -214,7 +226,10 @@ def validate_clean_observations(scope: dict, clean: list[dict] | None) -> list[d
 
 
 def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], baseline: dict | None = None,
-                        *, clean_observations: list[dict] | None = None) -> dict:
+                        *, clean_observations: list[dict] | None = None,
+                        scan_plan_sha256: str | None = None) -> dict:
+    if scan_plan_sha256 is not None and not _is_digest(scan_plan_sha256):
+        raise _PlanPinError("scan plan digest must be lowercase SHA-256")
     expected = expected_observation_keys(scope)
     gate = _gate(policy, baseline)
     if not isinstance(observations, list) or len(observations) != len(expected):
@@ -266,13 +281,18 @@ def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], bas
     if matched:
         payload["clean_observations"] = clean
         payload["clean_summary"] = matched_outcomes(ordered, clean)
+    if scan_plan_sha256 is not None:
+        payload["scan_plan_sha256"] = scan_plan_sha256
+        payload["claim_boundary"] += PLAN_CLAIM
     payload["evidence_sha256"] = canonical_sha256(payload)
     return payload
 
 
 def write_scan_evidence(path: Path, scope: dict, policy: dict, observations: list[dict], baseline: dict | None = None,
-                        *, clean_observations: list[dict] | None = None) -> dict:
-    payload = build_scan_evidence(scope, policy, observations, baseline, clean_observations=clean_observations)
+                        *, clean_observations: list[dict] | None = None,
+                        scan_plan_sha256: str | None = None) -> dict:
+    payload = build_scan_evidence(scope, policy, observations, baseline, clean_observations=clean_observations,
+                                  scan_plan_sha256=scan_plan_sha256)
     raw = (json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
     if len(raw) > MAX_BYTES:
         raise ValueError("scan evidence exceeds 50 MB")
@@ -280,17 +300,30 @@ def write_scan_evidence(path: Path, scope: dict, policy: dict, observations: lis
     return payload
 
 
-def verify_scan_evidence(payload: dict, expected_sha256: str | None = None) -> dict:
+def verify_scan_evidence(payload: dict, expected_sha256: str | None = None, *,
+                         expected_plan_sha256: str | None = None) -> dict:
     fields = {"schema_version", "evidence_type", "protocol_version", "scope", "policy",
               "baseline", "observations", "report", "claim_boundary", "evidence_sha256"}
     if isinstance(payload, dict) and payload.get("schema_version") == 4:
         fields.update(("clean_observations", "clean_summary"))
+    if isinstance(payload, dict) and "scan_plan_sha256" in payload:
+        fields.add("scan_plan_sha256")
+        if not _is_digest(payload["scan_plan_sha256"]):
+            raise _PlanPinError("invalid recorded scan plan digest")
     if not isinstance(payload, dict) or set(payload) != fields:
         raise ValueError("evidence has missing or unknown fields")
-    if expected_sha256 is not None and (not isinstance(expected_sha256, str) or not re.fullmatch("[0-9a-f]{64}", expected_sha256)):
+    if expected_sha256 is not None and not _is_digest(expected_sha256):
         raise ValueError("expected evidence digest must be lowercase SHA-256")
+    if expected_plan_sha256 is not None:
+        if not _is_digest(expected_plan_sha256):
+            raise _PlanPinError("expected scan plan digest must be lowercase SHA-256")
+        if "scan_plan_sha256" not in payload:
+            raise _PlanPinError("no scan plan was recorded; a pinned capture is required")
+        if payload["scan_plan_sha256"] != expected_plan_sha256:
+            raise _PlanPinError("recorded scan plan differs from the independently retained pin")
     rebuilt = build_scan_evidence(payload["scope"], payload["policy"], payload["observations"], payload["baseline"],
-                                  clean_observations=payload.get("clean_observations"))
+                                  clean_observations=payload.get("clean_observations"),
+                                  scan_plan_sha256=payload.get("scan_plan_sha256"))
     if canonical_sha256(payload) != canonical_sha256(rebuilt):
         raise ValueError("scan evidence does not exactly recompute")
     if expected_sha256 is not None and rebuilt["evidence_sha256"] != expected_sha256:
@@ -302,16 +335,41 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dspy-security-bench scan verify", description=__doc__)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--expected-sha256", help="independently retained canonical evidence digest")
+    parser.add_argument("--expected-plan-sha256", metavar="SHA256",
+                        help="require the recorded scan plan reference to match this independent pin")
+    parser.add_argument("--reviewed-plan", type=Path, metavar="FILE",
+                        help="also check the v2 preflight file, scope, gate and baseline against the capture; "
+                             "requires --expected-plan-sha256")
     parser.add_argument("--html", type=Path, metavar="NEW_PATH",
                         help="write an offline review of verified outcomes and recorded requirements")
     parser.add_argument("--fail-on-shortfalls", action="store_true", help="exit 1 for unmet requirements even when the recorded enforcement was non-blocking")
     args = parser.parse_args(argv)
+    if args.reviewed_plan is not None and args.expected_plan_sha256 is None:
+        print("[scan verify] --reviewed-plan requires --expected-plan-sha256 from independent review",
+              file=sys.stderr)
+        return 2
     try:
         payload = read_json_object(args.evidence, MAX_BYTES)
-        report = verify_scan_evidence(payload, args.expected_sha256)
+        report = verify_scan_evidence(payload, args.expected_sha256, expected_plan_sha256=args.expected_plan_sha256)
+    except _PlanPinError as exc:
+        print(f"[scan verify] {exc}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, TypeError) as exc:
         print(f"[scan verify] invalid evidence: {type(exc).__name__}", file=sys.stderr)
         return 2
+    plan_status = "Recorded reference only; no independent plan pin supplied"
+    if args.expected_plan_sha256 is not None:
+        plan_status = "Plan digest matched; plan file not checked"
+    if args.reviewed_plan is not None:
+        from dspy_security_bench.scan.plan_reference import verify_reviewed_plan
+
+        try:
+            verify_reviewed_plan(read_json_object(args.reviewed_plan, MAX_BYTES), payload, args.expected_plan_sha256)
+        except (OSError, ValueError, TypeError):
+            print("[scan verify] could not match the reviewed plan file, scope, gate and baseline to the "
+                  "pinned capture; check the original v2 preflight file", file=sys.stderr)
+            return 2
+        plan_status = "Plan digest, file, scope, gate and baseline matched"
     counts = PairCounts.from_rows(payload["observations"])
     if args.html is not None:
         from dspy_security_bench.outputio import check_new_path
@@ -319,7 +377,8 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             output = check_new_path(args.html)
-            html = render_verified_scan_html(payload, report, counts, pinned=args.expected_sha256 is not None)
+            html = render_verified_scan_html(payload, report, counts, pinned=args.expected_sha256 is not None,
+                                             plan_status=plan_status)
             write_new_file(output, html.encode("utf-8"))
         except (OSError, ValueError, TypeError) as exc:
             print(f"[scan verify] HTML export failed: {type(exc).__name__}; use a new file "
@@ -327,6 +386,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     print(f"[scan verify] recomputed {payload['evidence_sha256']}; requirements_met={report['requirements_met']}; enforcement={report['enforcement_status']}")
     print(f"[scan verify] observed task pairs: {counts.summary()}")
+    if "scan_plan_sha256" in payload:
+        print(f"[scan verify] preflight {payload['scan_plan_sha256']}: {plan_status}")
     if "clean_summary" in payload:
         print(describe_matched(payload["clean_summary"]))
     if "min_joint_success" not in payload["policy"]:

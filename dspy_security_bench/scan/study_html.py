@@ -85,6 +85,8 @@ def _clean_review(report: dict) -> str:
 def render_scan_study_html(report: dict) -> str:
     """Render already-recomputed data; this function is not a source verifier."""
     summary, plan = report["summary"], report["plan"]
+    scan_pin = (f"<p>Required scan preflight plan<code>{_text(plan['scan_plan_sha256'])}</code></p>"
+                if "scan_plan_sha256" in plan else "")
     clean = plan.get("include_clean_controls") is True
     scope_note = f'<p class="notice">{ATTACKED_ONLY}</p>' if not clean and has_clean_controls(plan) else ""
     if clean and plan["scope"]["agentdojo_distribution_version"] == "fictional-demo-not-executed":
@@ -150,6 +152,6 @@ def render_scan_study_html(report: dict) -> str:
 <div class="table-wrap" tabindex="0" role="region" aria-label="Case outcome table"><table><caption>Successes / complete trials for each fixed case</caption><thead><tr><th scope="col">Case identity</th><th scope="col">Security</th><th scope="col">Utility</th><th scope="col">Both together</th></tr></thead><tbody>{''.join(case_rows)}</tbody></table></div></section>
 <section class="panel" aria-labelledby="repeated"><h2 id="repeated">Repeated evidence identity</h2><p>Identical digests may mean identical outcomes or reused evidence. They are not proof of separate, independent executions.</p>{repeated}</section>
 <section class="panel" aria-labelledby="retain"><h2 id="retain">Keep the review anchors</h2><p>Retain the manifest and every complete source. These digests identify content, not when a plan was made or whether observations are true.</p>
-<p>Study plan<code>{_text(plan['plan_sha256'])}</code></p><p>Study report<code>{_text(report['study_sha256'])}</code></p></section>
+<p>Study plan<code>{_text(plan['plan_sha256'])}</code></p>{scan_pin}<p>Study report<code>{_text(report['study_sha256'])}</code></p></section>
 <footer><p>{_text(report['claim_boundary'])}</p><p>No scripts, remote assets, analytics, or automatic approval. This page is a presentation, not a verifier; use the native CLI and retained sources to recompute it.</p></footer>
 </main></body></html>'''

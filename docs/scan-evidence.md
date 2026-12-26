@@ -64,13 +64,17 @@ an export error exits 2. A write error can leave a partial file. With
 
 ## Capture and verify
 
-For an owner-reviewed run, first retain a v2 preflight plan:
+Two revisions can use the same agent name and get identical scores. To tell
+which plan a capture references, first save a v2 preflight plan without
+running the agent. Review it and authorize the model, tools and budget before
+the **second** command:
 
 ```bash
 dspy-security-bench scan --config .dspy-security-bench.yaml --plan-json reviewed-plan.json
 # Independently retain report_sha256 from the reviewed plan, then supply it:
 dspy-security-bench scan --config .dspy-security-bench.yaml \
-  --expected-plan-sha256 "$REVIEWED_PLAN_SHA256" --evidence-json scan-evidence.json
+  --expected-plan-sha256 "$REVIEWED_PLAN_SHA256" \
+  --evidence-json scan-evidence.json --json scan-report.json
 ```
 
 The optional pin rejects changed scope, gate settings, baseline snapshot, or
@@ -86,17 +90,43 @@ provider-side model changes, or network inputs. Pin those separately. A digest
 of a guessable identifier is not a confidentiality guarantee, and reading the
 pin from an unreviewed plan in the same job defeats the independent review.
 
-After reviewing the scan plan and authorizing its model/tool use:
+### Check the reviewed plan offline
+
+Keep the plan's `report_sha256` and the resulting capture's `evidence_sha256`
+in a trusted location separate from the files. Those are **two different
+canonical digests**, not file-byte hashes. A recipient can now check both,
+without the project, an agent import or a model call:
 
 ```bash
-dspy-security-bench scan --config .dspy-security-bench.yaml \
-  --evidence-json scan-evidence.json --json scan-report.json
-
-dspy-security-bench scan verify scan-evidence.json
-dspy-security-bench scan verify scan-evidence.json --fail-on-shortfalls
+dspy-security-bench scan verify scan-evidence.json \
+  --expected-sha256 "$RETAINED_EVIDENCE_SHA256" \
+  --expected-plan-sha256 "$REVIEWED_PLAN_SHA256" \
+  --reviewed-plan reviewed-plan.json --html verified-review.html
 ```
 
-Evidence export requires a new file, bounded by 50 MB and 100,000 scored cases.
+| Verification option | What it adds to ordinary evidence replay |
+| --- | --- |
+| `--expected-sha256` | Checks the entire capture against the retained evidence digest. |
+| `--expected-plan-sha256` | Requires a recorded plan reference matching the retained plan digest. A reference alone cannot show whether the capture's policy matches the plan. |
+| `--reviewed-plan FILE` | Requires the plan pin. Recomputes the v2 plan and checks the matrix, scope, gate, feasibility, baseline and any task budget against the retained inputs. Rejects a copied reference on a different policy or scope. |
+
+Missing or mismatched required pins, unreadable files and inconsistent plans
+return **2** without publishing a review. Add `--fail-on-shortfalls` if a
+valid but nonpassing scan should also fail CI. Plan replay uses the stored
+selection and optional project digests. It cannot tell whether the named
+agent actually produced the results, or whether the local files changed later.
+Retain execution records separately.
+
+Like [Inspect's exported run configurations](https://inspect.aisi.org.uk/eval-logs.html#exporting-run-config),
+this workflow separates the settings used for a run from its scores. Here
+the capture stores a reference, **not** a runnable configuration. No plan
+file, source code or credential is copied into it. Digests can still link
+records across reviews.
+
+### Capture limits and exit codes
+
+Plan and evidence exports require new files under existing directories
+without symlinks, each bounded by 50 MB. Evidence allows 100,000 scored cases.
 Before constructing an agent, the scanner rejects exports whose required rows
 alone exceed 50 MB, including JSON-escaped labels and any clean rows. This
 is a lower bound: the final size check includes the report and baseline too.
@@ -121,6 +151,9 @@ never constructs an agent, resolves a provider, or invokes a model.
 - With [clean controls](scan-clean-controls.md), one binary utility outcome per
   suite, agent, defense and user task, without an attack or injection ID.
 - Gate thresholds, sample minimum, uncertainty setting, and enforcement policy.
+- For scans run with `--expected-plan-sha256`, the matched preflight
+  `scan_plan_sha256` is part of the evidence digest. Unpinned scans and
+  earlier captures have no reference; they still replay without a plan pin.
 - The baseline snapshot loaded before execution, if this is a regression scan.
   The local baseline filename is not retained.
 - The recomputed report, explicit limitations, and canonical evidence digest.
@@ -278,6 +311,12 @@ or compare a different benchmark version. Both source digests are bound into
 the result. Use `--before-sha256` and `--after-sha256` for independently retained
 pins. Use new output filenames in existing, unlinked directories that you
 control. Existing outputs are never overwritten.
+
+If either capture references a preflight, the comparison lists both
+references under `source_review.scan_plan_references` (`null` when absent).
+Different plans are expected for upgrades. They do not change the outcome
+gate. Check each plan separately before relying on its identity. For
+[repeated trials](scan-studies.md), the referenced plan must stay fixed.
 
 For [matched clean controls](scan-clean-controls.md) (v4 evidence), comparison
 always verifies both sources in full but compares **only outcomes under attack**

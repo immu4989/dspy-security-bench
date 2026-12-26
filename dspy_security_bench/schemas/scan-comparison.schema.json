@@ -18,7 +18,15 @@
       "required": ["gate_policy_changed", "baseline_changed", "before_requirements_met", "after_requirements_met"],
       "properties": {
         "gate_policy_changed": {"type": "boolean"}, "baseline_changed": {"type": "boolean"},
-        "before_requirements_met": {"type": "boolean"}, "after_requirements_met": {"type": "boolean"}
+        "before_requirements_met": {"type": "boolean"}, "after_requirements_met": {"type": "boolean"},
+        "scan_plan_references": {
+          "type": "object", "additionalProperties": false, "required": ["before", "after"],
+          "properties": {
+            "before": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]},
+            "after": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]}
+          },
+          "not": {"properties": {"before": {"type": "null"}, "after": {"type": "null"}}}
+        }
       }
     },
     "comparison_policy": {

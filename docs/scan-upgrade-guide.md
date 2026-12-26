@@ -18,6 +18,14 @@ A v1 evidence file can contain the new measurement protocol. Conversely, changin
 an evidence version string does not upgrade the quality of its observations.
 Never edit protocol labels or rehash historical files to make them comparable.
 
+**Upgrade readers before generating pinned evidence.** A new scan using
+`--expected-plan-sha256` now includes the matched `scan_plan_sha256` in
+exported evidence (v1–v4). Old strict readers may reject that optional field
+and the related study or comparison metadata. Unpinned captures keep their
+original format; a historical file cannot establish which plan was checked.
+Do not backfill a digest. Keep old studies intact and start a new pinned study
+when needed. [Verify a pinned capture offline](scan-evidence.md#check-the-reviewed-plan-offline).
+
 ## Before authorizing a new run
 
 1. Replay retained evidence with `scan verify`. Success means the report

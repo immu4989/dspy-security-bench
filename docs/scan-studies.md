@@ -89,6 +89,23 @@ and stopping rules, and independently retain the printed `plan_sha256` before
 collecting outcomes. A digest alone does not prove when a plan was created;
 use your own timestamped change-review/provenance system where needed.
 
+Keep the two plan digests separate:
+
+- On a live `scan`, `--expected-plan-sha256` takes the **scan preflight**
+  `report_sha256`. When the pilot records this as `scan_plan_sha256`, both
+  v1 and v2 study plans bind it. Supply the same scan pin for every trial.
+- On `scan study record`, `review`, `bundle` and `verify-bundle`,
+  `--expected-plan-sha256` takes the **study** `plan_sha256`. It also binds
+  the trial roster and any clean consistency requirement.
+
+Every complete trial must match the pilot, including whether the scan pin
+is present. Older unpinned studies still replay with unpinned evidence.
+Start a new study when adopting pins or changing the scan plan. For an
+upgrade under the same measurement scope, use
+[`scan compare`](scan-evidence.md#compare-an-upgrade-case-by-case).
+A matching digest does not authenticate execution or prove which code ran.
+Retain both reviewed plans and the evidence digests independently.
+
 Collect each trial in a separate, owner-authorized execution with the same
 scope, gate policy, and baseline. Keep fresh evidence under the manifest's
 directory. Record one outcome into a **new manifest revision**:

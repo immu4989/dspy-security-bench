@@ -539,6 +539,11 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
         },
+        "scan_plan_sha256": {
+          "description": "Optional scan preflight digest from the pilot, required unchanged on all complete trials when present.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        },
         "baseline_sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}(?![\\s\\S])"

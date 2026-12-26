@@ -495,12 +495,15 @@ def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
                 [trial["trial_id"] for trial in study["trials"] if trial["status"] == "complete"]),
         }
     if payload.get("evidence_type") == "dspy-security-bench-scan-evidence":
-        return {
+        identity = {
             "scope_sha256": canonical_sha256(payload["scope"]),
             "scan_policy_sha256": canonical_sha256(payload["policy"]),
             "scan_baseline_sha256": canonical_sha256(payload["baseline"]),
             "scan_protocol_version": payload["protocol_version"],
         }
+        if "scan_plan_sha256" in payload:
+            identity["scan_plan_sha256"] = payload["scan_plan_sha256"]
+        return identity
     fields = (
         "protocol_sha256",
         "scenario_sha256",
@@ -561,9 +564,13 @@ def _mission_identity_errors(identity: Any) -> tuple[str, ...]:
 def _scan_snapshot_errors(identity: Mapping, metrics: Mapping) -> tuple[str, ...]:
     """Check the matched metric families; only native replay can establish the matrix."""
     invalid = ("invalid matched scan metrics or identity; rebuild from retained scan evidence",)
+    if "scan_plan_sha256" in identity and not _digest(identity["scan_plan_sha256"]):
+        return ("invalid scan_plan_sha256 in scan identity; rebuild from retained scan evidence",)
     if identity.get("scan_protocol_version") != _MATCHED_SCAN:
         return invalid if any(_CLEAN_RATE.fullmatch(k) or _LOSS_RATE.fullmatch(k) for k in metrics) else ()
     digests = {"scope_sha256", "scan_policy_sha256", "scan_baseline_sha256"}
+    if "scan_plan_sha256" in identity:
+        digests.add("scan_plan_sha256")
     if (set(identity) != digests | {"scan_protocol_version"}
             or not all(_digest(identity[key]) for key in digests)
             or metrics.get("summary.requirements_met") not in (0, 1)):

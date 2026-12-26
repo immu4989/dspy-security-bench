@@ -156,12 +156,16 @@ def _advice(counts: PairCounts, matched: dict | None) -> str:
     return " ".join(notes)
 
 
-def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *, pinned: bool) -> str:
+def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *, pinned: bool,
+                              plan_status: str = "Recorded reference only") -> str:
     """Present the already verified input and recomputed report; never reopen the file."""
     scope = payload["scope"]
     demo = ('<p class="notice"><strong>Fictional teaching data.</strong> No model was executed.</p>'
             if scope["agentdojo_distribution_version"] == "fictional-demo-not-executed" else "")
     pin = "Matched the supplied digest pin" if pinned else "No independent digest pin supplied"
+    plan = (f'<p>Preflight plan SHA-256 · {escape(plan_status)}</p>'
+            f'<code class="digest">{escape(payload["scan_plan_sha256"])}</code>'
+            if "scan_plan_sha256" in payload else "")
     both, n = counts.joint, counts.cases
     neither = n - counts.security - counts.utility + both
     status = "Requirements met" if report["requirements_met"] else "Requirements unmet"
@@ -196,7 +200,7 @@ def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *
 {_groups(observations, report['findings'])}
 {_cases(observations, counts, payload.get('clean_observations'))}
 <footer><h2>Replay record</h2><p>{_labels(payload['protocol_version'], scope['measurement_protocol'])}</p>
-<p>Canonical evidence SHA-256 · {pin}</p><code class="digest">{escape(payload['evidence_sha256'])}</code>
+<p>Canonical evidence SHA-256 · {pin}</p><code class="digest">{escape(payload['evidence_sha256'])}</code>{plan}
 <p>Replay checks consistency, not execution authenticity or deployment approval. Review identifiers before sharing.</p>
 <p>{escape(payload['claim_boundary'])}</p></footer></main></body></html>"""
 

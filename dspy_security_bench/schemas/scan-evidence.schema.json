@@ -83,6 +83,11 @@
       "type": "string",
       "minLength": 1
     },
+    "scan_plan_sha256": {
+      "description": "Optional v2 preflight plan reference. Compare to an independently retained pin; not authenticated execution.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+    },
     "evidence_sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}(?![\\s\\S])"

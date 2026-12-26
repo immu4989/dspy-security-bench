@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Agent onboarding
+- **Verify which preflight a scan references.** Pinned scans now retain the
+  plan digest. [Replay the original plan and results offline](docs/scan-evidence.md#check-the-reviewed-plan-offline)
+  with `scan verify --expected-plan-sha256 SHA --reviewed-plan FILE`. Studies
+  reject mixed plan identities, monitoring flags changes, and upgrade comparisons
+  display both references. [Update strict readers first](docs/scan-upgrade-guide.md);
+  unpinned archives still replay unchanged. This does not attest execution.
 - **Scan a generated adapter from outside its directory.** Select it with
   `scan --integration-root DIR`. Plans bind the manifest, local target, local
   callback and their package initializers without importing the target.

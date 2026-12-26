@@ -1093,10 +1093,7 @@ def smoke_clean_controls(directory: Path) -> None:
     if (capture["protocol_version"] != "scan-evidence-v4" or capture["scope"] != plan["scope"]
             or capture["clean_summary"]["neither"] != 1 or capture["observations"][0]["security"] != 1):
         raise RuntimeError("installed matched scan confused refusal with successful task completion")
-    run_cli(directory, ["scan", "verify", "matched.json", "--expected-sha256", capture["evidence_sha256"],
-                        "--html", "matched.html"])
-    if "Neither: 1" not in (directory / "matched.html").read_text(encoding="utf-8"):
-        raise RuntimeError("installed replay omitted the matched completion change")
+    smoke_scan_plan_replay(directory, plan, capture)
     smoke_clean_comparison(directory, capture)
 
     # Flip the clean result but leave the now-false summary, even with a fresh digest.
@@ -1109,6 +1106,45 @@ def smoke_clean_controls(directory: Path) -> None:
         raise RuntimeError("installed replay published inconsistent matched results")
 
 
+def smoke_scan_plan_replay(directory: Path, plan: dict, capture: dict) -> None:
+    """Check independent pins, file recomputation and agreement with the captured policy."""
+    from dspy_security_bench.scan.evidence import build_scan_evidence
+
+    if capture.get("scan_plan_sha256") != plan["report_sha256"]:
+        raise RuntimeError("installed scan lost the reviewed preflight reference")
+    verify = ["scan", "verify", "matched.json"]
+    pin = ["--expected-plan-sha256", plan["report_sha256"]]
+    evidence_pin = ["--expected-sha256", capture["evidence_sha256"]]
+    reviewed = ["--reviewed-plan", "matched-plan.json"]
+    run_cli(directory, [*verify, *evidence_pin, *pin, *reviewed, "--html", "matched.html"])
+    page = (directory / "matched.html").read_text(encoding="utf-8")
+    if "Neither: 1" not in page or plan["report_sha256"] not in page:
+        raise RuntimeError("installed replay omitted matched outcomes or the reviewed scan plan")
+    run_cli(directory, [*verify, *evidence_pin, *pin, *reviewed, "--fail-on-shortfalls"], 1)
+
+    # A changed plan cannot authenticate itself by keeping the old digest field.
+    altered = dict(plan, agent_selection_sha256="0" * 64)
+    (directory / "altered-plan.json").write_text(json.dumps(altered), encoding="utf-8")
+    # This capture recomputes and references the right pin, but its gate is different.
+    other_gate = build_scan_evidence(
+        capture["scope"], dict(capture["policy"], min_security=0.5), capture["observations"],
+        capture["baseline"], clean_observations=capture["clean_observations"], scan_plan_sha256=plan["report_sha256"],
+    )
+    (directory / "other-gate.json").write_text(json.dumps(other_gate), encoding="utf-8")
+    check_gate = ["scan", "verify", "other-gate.json", *pin, "--expected-sha256", other_gate["evidence_sha256"]]
+    run_cli(directory, check_gate)
+    for args in (
+        [*verify, *reviewed],
+        [*verify, *evidence_pin, "--expected-plan-sha256", "0" * 64],
+        [*verify, *pin, *reviewed, "--expected-sha256", "0" * 64],
+        [*verify, *pin, *evidence_pin, "--reviewed-plan", "altered-plan.json"],
+        [*check_gate, *reviewed],
+    ):
+        run_cli(directory, [*args, "--html", "rejected-plan.html"], 2)
+        if (directory / "rejected-plan.html").exists():
+            raise RuntimeError("installed replay published a review despite invalid plan or evidence pins")
+
+
 def smoke_clean_comparison(directory: Path, capture: dict) -> None:
     """Only clean completion regresses; every attacked observation stays identical."""
     from dspy_security_bench.scan.evidence import build_scan_evidence
@@ -1119,6 +1155,13 @@ def smoke_clean_comparison(directory: Path, capture: dict) -> None:
         clean_observations=[{**capture["clean_observations"][0], "utility": 1}],
     )
     (directory / "matched-before.json").write_text(json.dumps(before), encoding="utf-8")
+    if "scan_plan_sha256" in before:
+        raise RuntimeError("installed builder invented a scan plan for unpinned evidence")
+    run_cli(directory, ["scan", "verify", "matched-before.json"])
+    run_cli(directory, ["scan", "verify", "matched-before.json", "--expected-plan-sha256",
+                        capture["scan_plan_sha256"], "--html", "unbound-plan.html"], 2)
+    if (directory / "unbound-plan.html").exists():
+        raise RuntimeError("installed replay attached a plan to unpinned evidence")
     pair = ["scan", "compare", "matched-before.json", "matched.json"]
     strict = ["--max-new-clean-failures", "0"]
     run_cli(directory, [*pair, "--fail-on-regression"])
@@ -2179,6 +2222,7 @@ def run(query, tools, system_directive):
     capture = json.loads((directory / "project-scan.json").read_text(encoding="utf-8"))
     if ("import" not in recorded or recorded.count("call") != 3 or recorded.count("read") != 2
             or capture["scope"] != plan["scope"] or capture["clean_summary"]["retained"] != 1
+            or capture.get("scan_plan_sha256") != plan["report_sha256"]
             or capture["observations"][0]["security"] != 1):
         raise RuntimeError("installed scaffold did not complete both real calendar lookups")
 
@@ -2186,6 +2230,9 @@ def run(query, tools, system_directive):
     with runner.open("a", encoding="utf-8") as stream:
         stream.write("\n# New callback revision.\n")
     run_cli(directory, [*pinned, "--evidence-json", "project-rejected.json"], 2)
+    # Replaying retained files must not import, run or re-read the changed project.
+    run_cli(directory, ["scan", "verify", "project-scan.json", "--expected-sha256", capture["evidence_sha256"],
+                        "--expected-plan-sha256", plan["report_sha256"], "--reviewed-plan", "project-plan.json"])
     if (events.read_text(encoding="utf-8").splitlines() != recorded
             or (directory / "project-rejected.json").exists()):
         raise RuntimeError("installed scan executed changed code or emitted evidence under a stale pin")

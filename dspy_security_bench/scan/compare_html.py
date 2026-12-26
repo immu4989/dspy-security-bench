@@ -6,7 +6,7 @@ from heapq import nsmallest
 from html import escape
 from typing import Any
 
-from dspy_security_bench.scan.compare import ATTACKED_ONLY
+from dspy_security_bench.scan.compare import ATTACKED_ONLY, describe_plan_references
 
 MAX_PREVIEW_CASES = 50
 
@@ -80,6 +80,11 @@ def render_scan_comparison_html(report: dict) -> str:
     """
     summary = report["summary"]
     review = report["source_review"]
+    plan_record = ""
+    if references := review.get("scan_plan_references"):
+        plan_record = (f"<p>{_text(describe_plan_references(references))}</p>"
+                       f"<p>Before plan<code>{_text(references['before'] or 'Not recorded')}</code></p>"
+                       f"<p>After plan<code>{_text(references['after'] or 'Not recorded')}</code></p>")
     has_clean = "clean_utility" in summary
     # The frozen comparison format retains the scope digest, not its fields.
     # Use the recomputed boundary for presentation only, never as a gate.
@@ -158,7 +163,7 @@ dl{{margin:0}}dl div{{display:flex;justify-content:space-between;gap:20px;paddin
 <section class="panel" aria-labelledby="identity"><h2 id="identity">Retain the source evidence</h2>
 <p>These canonical digests identify the retained artifacts; they do not authenticate their creator or execution.</p>
 <p>Before evidence<code>{_text(report['before_evidence_sha256'])}</code></p>
-<p>After evidence<code>{_text(report['after_evidence_sha256'])}</code></p>
+<p>After evidence<code>{_text(report['after_evidence_sha256'])}</code></p>{plan_record}
 <p>Comparison<code>{_text(report['comparison_sha256'])}</code></p></section>
 <footer><p>{_text(report['claim_boundary'])}</p><p>No scripts, remote fonts, analytics, or external assets. The preview includes at most {MAX_PREVIEW_CASES} changed cases; retain the full JSON and both source files.</p></footer>
 </main></body></html>'''

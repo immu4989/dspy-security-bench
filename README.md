@@ -1119,7 +1119,9 @@ dspy-security-bench scan --integration-root . --plan
 
 These checks inspect the manifest, parsed workflow and scan plan without
 importing the target. [Run a local callback without credentials](docs/integrations.md#scan-a-generated-target-locally-on-main)
-and learn how to pin the reviewed adapter and task budget. Normal `doctor` imports
+and learn how to pin the reviewed adapter and task budget. A reviewer can
+[check the saved plan against the results](docs/scan-evidence.md#check-the-reviewed-plan-offline)
+without running the agent again. Normal `doctor` imports
 trusted code and constructs two agents; it does not sandbox their side effects.
 See the [preflight trust boundary](docs/integrations.md#inspect-before-executing-target-code).
 

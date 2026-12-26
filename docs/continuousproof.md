@@ -475,10 +475,10 @@ See [migration guidance](migration-evidence-integrity.md#control-monitoring-exec
 Portable [scan study bundles](scan-studies.md#share-a-self-contained-replayable-bundle)
 are also supported as evidence kind `scan-study`. Native replay requires every
 embedded complete source. Snapshots separate coverage and execution errors
-from outcome rates. They bind the fixed plan (including any clean consistency
-floor) and the IDs of completed trials. Changing either requires review, even
-with identical rates. If metric coverage changes, compare the native reports
-separately and retain a new baseline.
+from outcome rates. They bind the fixed study plan (including any scan preflight
+pin and clean consistency floor) and the IDs of completed trials. Changing
+either requires review, even with identical rates. If metric coverage changes,
+compare the native reports separately and retain a new baseline.
 
 V1 studies measure attacked pairs only, even with matched captures. Opting
 into `--include-clean-controls` when planning a v2 study adds these metrics
@@ -516,6 +516,13 @@ exact scope, gate policy, retained baseline, and evidence protocol; metrics keep
 per-cell security and utility rates separate, plus the original requirement
 outcome as 0 or 1. Structured cell identities are hashed into metric keys to
 avoid ambiguous delimiters; this is not a confidentiality guarantee.
+
+When a capture records `scan_plan_sha256`, the snapshot also retains that
+scan preflight digest in its identity. Adding, removing or changing it requires
+review even with unchanged metrics and a generous regression allowance.
+Older snapshots do not acquire a pin. A matching digest is not proof of
+execution or approval. Use [`scan compare`](scan-evidence.md#compare-an-upgrade-case-by-case)
+to measure outcome changes across reviewed plans with the same task scope.
 
 Joint-gated v3 and all v4 captures retain the fraction of attacked pairs
 that were both secure and useful (`joint_success_rate`), even if v4 has no

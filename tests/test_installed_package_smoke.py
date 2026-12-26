@@ -114,7 +114,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 388
+    assert len(calls) == 398
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2) in calls
     assert (["scan", "verify", "tampered.json", "--html", "tampered.html"], 2) in calls
@@ -236,8 +236,25 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
         ("3", 0), ("2", 2), ("3", 1),
     ]
     assert "--expected-plan-sha256" in matched[-1][0]
-    assert any(args[:3] == ["scan", "verify", "matched.json"] and "--expected-sha256" in args
-               and "--html" in args and code == 0 for args, code in calls)
+    scan_reviews = [(args, code) for args, code in calls if args[:2] == ["scan", "verify"]]
+    for capture, plan, status in (("project-scan.json", "project-plan.json", 0),
+                                  ("matched.json", "matched-plan.json", 0),
+                                  ("matched.json", "matched-plan.json", 1),
+                                  ("matched.json", "altered-plan.json", 2),
+                                  ("other-gate.json", "matched-plan.json", 2)):
+        assert any(args[2] == capture and plan in args and code == status
+                   and {"--expected-sha256", "--expected-plan-sha256", "--reviewed-plan"} <= set(args)
+                   for args, code in scan_reviews)
+    assert any(args[2] == "matched.json" and "--html" in args and code == 0 for args, code in scan_reviews)
+    assert any(args[2] == "other-gate.json" and "--expected-plan-sha256" in args
+               and "--reviewed-plan" not in args and code == 0 for args, code in scan_reviews)
+    rejected = [args for args, code in scan_reviews if code == 2 and "rejected-plan.html" in args]
+    assert len(rejected) == 5
+    assert any("--reviewed-plan" in args and "--expected-plan-sha256" not in args for args in rejected)
+    for option in ("--expected-plan-sha256", "--expected-sha256"):
+        assert any(option in args and args[args.index(option) + 1] == "0" * 64 for args in rejected)
+    assert [("--expected-plan-sha256" in args, code) for args, code in scan_reviews
+            if args[2] == "matched-before.json"] == [(False, 0), (True, 2)]
     assert (["scan", "verify", "matched-altered.json", "--html", "matched-altered.html"], 2) in calls
     pair = ["scan", "compare", "matched-before.json", "matched.json"]
     clean = ["--max-new-clean-failures", "0"]

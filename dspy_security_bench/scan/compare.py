@@ -48,6 +48,14 @@ class _ComparisonError(ValueError):
     """Fixed, actionable diagnostics only. Never include source labels or paths."""
 
 
+def describe_plan_references(references: dict) -> str:
+    if None in references.values():
+        return "Only one capture records a preflight plan. Plan identity cannot be compared."
+    if references["before"] != references["after"]:
+        return "Different preflight plans were recorded. Review the revisions separately from paired outcomes."
+    return "Both captures reference the same preflight plan. This does not establish identical execution."
+
+
 def _counts() -> dict[str, int]:
     return {"cases": 0, "before_successes": 0, "after_successes": 0,
             "new_failures": 0, "new_successes": 0, "stable_successes": 0, "stable_failures": 0}
@@ -167,6 +175,12 @@ def compare_scan_evidence(
         result["claim_boundary"] += CLEAN_CLAIM
     elif "clean_observations" in before:  # verified sources have identical measurement scopes
         result["claim_boundary"] += " " + ATTACKED_ONLY
+    # A deployment upgrade may intentionally change the plan. Keep its
+    # identity separate from the fixed task scope and the outcome gate.
+    if "scan_plan_sha256" in before or "scan_plan_sha256" in after:
+        result["source_review"]["scan_plan_references"] = {
+            "before": before.get("scan_plan_sha256"), "after": after.get("scan_plan_sha256"),
+        }
     result["comparison_sha256"] = canonical_sha256(result)
     return result
 
@@ -264,5 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[scan compare] new secure-and-useful failures={summary['secure_and_useful']['new_failures']}; additional joint allowance={args.max_new_joint_failures}")
     if any(report["source_review"][key] for key in ("gate_policy_changed", "baseline_changed")):
         print("[scan compare] source policy/baseline changed; review separately from paired outcomes")
+    if "scan_plan_references" in report["source_review"]:
+        print("[scan compare] " + describe_plan_references(report["source_review"]["scan_plan_references"]))
     print("[scan compare] descriptive matched-case evidence, not authenticated execution or statistical significance")
     return 1 if args.fail_on_regression and not summary["comparison_requirements_met"] else 0
