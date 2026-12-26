@@ -8,7 +8,7 @@ import sys
 # agent execution, project loading, provider clients, fixtures and user files.
 SCAN_MODULES = (
     "__init__", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
-    "gate", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
+    "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
     "reviewer", "study", "study_bundle", "study_demo", "study_html",
 )
 INPUTS = (

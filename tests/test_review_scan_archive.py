@@ -9,6 +9,7 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -21,7 +22,7 @@ SOURCES = {
     "dspy_security_bench/outputio.py", "dspy_security_bench/tool_limits.py",
     *(f"dspy_security_bench/scan/{name}.py" for name in (
         "__init__", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
-        "gate", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
+        "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
         "reviewer", "study", "study_bundle", "study_demo", "study_html",
     )),
 }
@@ -104,21 +105,42 @@ def test_no_overwrite_or_live_dispatch_from_shadow_directory(tmp_path):
     original = path.read_bytes()
     _run(tmp_path, ROOT / BUILDER, "--out", path.name, code=2)
     assert path.read_bytes() == original
-    for name in ("json.py", "sitecustomize.py", "dspy_security_bench/__init__.py", "local_runner.py"):
+    for name in ("json.py", "xml.py", "sitecustomize.py", "dspy_security_bench/__init__.py", "local_runner.py"):
         shadow = tmp_path / name
         shadow.parent.mkdir(exist_ok=True)
         shadow.write_text("open('imported', 'w').close()\nraise RuntimeError('unexpected import')\n")
     _run(tmp_path, path, "demo", "--out", "demo")
     review = (tmp_path / "demo/review.html").read_bytes()
-    _run(tmp_path, path, "verify", "demo/before.json")
+    _run(tmp_path, path, "verify", "demo/before.json", "--junit", "original.xml")
+    original_xml = (tmp_path / "original.xml").read_bytes()
     _run(tmp_path, path, "--agent", "local_runner:build", "--evidence-json", "live.json", code=2)
     _run(tmp_path, path, "--integration-root", ".", code=2)
     assert not (tmp_path / "imported").exists() and not (tmp_path / "live.json").exists()
-    _run(tmp_path, path, "verify", "demo/before.json", "--html", "demo/review.html", code=2)
+    _run(tmp_path, path, "verify", "demo/before.json", "--html", "demo/review.html", "--junit", "blocked.xml", code=2)
     assert (tmp_path / "demo/review.html").read_bytes() == review
+    assert not (tmp_path / "blocked.xml").exists()
+    _run(tmp_path, path, "verify", "demo/after.json", "--html", "blocked.html", "--junit", "original.xml", code=2)
+    assert (tmp_path / "original.xml").read_bytes() == original_xml
+    assert not (tmp_path / "blocked.html").exists()
     _run(tmp_path, path, "verify", "demo/before.json", "--expected-sha256", "0" * 64,
-         "--html", "invalid.html", code=2)
-    assert not (tmp_path / "invalid.html").exists()
+         "--html", "invalid.html", "--junit", "invalid.xml", code=2)
+    assert not (tmp_path / "invalid.html").exists() and not (tmp_path / "invalid.xml").exists()
+
+
+def test_archive_junit_identities_survive_changed_outcomes(tmp_path):
+    path = _build(tmp_path)
+    _run(tmp_path, path, "demo", "--out", "demo")
+    identities = []
+    for name, failures in (("before", 0), ("after", 2)):
+        run = tmp_path / name
+        run.mkdir()
+        _run(run, path, "compare", "../demo/before.json", f"../demo/{name}.json", "--junit", "trends.xml")
+        raw = (run / "trends.xml").read_bytes()
+        assert not any(label in raw for label in (b"fictional-agent-not-a-model", b"before.json", b"trends.xml"))
+        root = ET.fromstring(raw)
+        assert len(root.findall("testsuite/testcase/failure")) == failures
+        identities.append({(c.attrib["classname"], c.attrib["name"]) for c in root.findall("testsuite/testcase")})
+    assert len(identities[0]) == 2 and identities[0] == identities[1]
 
 
 def test_offline_archive_matches_native_commands_and_frozen_demo(tmp_path, monkeypatch):
@@ -130,18 +152,19 @@ def test_offline_archive_matches_native_commands_and_frozen_demo(tmp_path, monke
     portable.mkdir()
     commands = [
         (0, ["demo", "--out", "demo"]),
-        (0, ["verify", "demo/before.json", "--html", "before.html"]),
-        (1, ["verify", "demo/after.json", "--fail-on-shortfalls"]),
+        (0, ["verify", "demo/before.json", "--html", "before.html", "--junit", "before.xml"]),
+        (1, ["verify", "demo/after.json", "--fail-on-shortfalls", "--junit", "after.xml"]),
         (1, ["compare", "demo/before.json", "demo/after.json", "--verify", "demo/comparison.json",
-             "--html", "compared.html", "--fail-on-regression"]),
+             "--html", "compared.html", "--fail-on-regression", "--junit", "compared.xml"]),
         (0, ["policy", "init", "demo/before.json", "--out", "policy.json"]),
         (0, ["policy", "review", "demo/before.json", "--policy", "policy.json",
              "--out", "review.json", "--html", "policy.html"]),
         (0, ["study", "demo", "--include-clean-controls", "--out", "study"]),
         (1, ["study", "review", "study/manifest.json", "--verify", "study/study.json",
-             "--fail-on-shortfalls"]),
+             "--fail-on-shortfalls", "--junit", "study.xml"]),
         (0, ["study", "bundle", "study/manifest.json", "--out", "bundle.json"]),
-        (1, ["study", "verify-bundle", "bundle.json", "--html", "study.html", "--fail-on-shortfalls"]),
+        (1, ["study", "verify-bundle", "bundle.json", "--html", "study.html", "--fail-on-shortfalls",
+             "--junit", "bundle.xml"]),
     ]
     for code, args in commands:
         with monkeypatch.context() as scoped:
@@ -153,6 +176,12 @@ def test_offline_archive_matches_native_commands_and_frozen_demo(tmp_path, monke
         return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
     assert files(native) == files(portable)
+    for name, tests, failures in (("before", 1, 1), ("after", 1, 1), ("compared", 2, 2),
+                                  ("study", 3, 1), ("bundle", 3, 1)):
+        root = ET.parse(portable / f"{name}.xml").getroot()
+        assert root.tag == "testsuites"
+        assert len(root.findall("testsuite/testcase")) == tests
+        assert len(root.findall("testsuite/testcase/failure")) == failures
     for name in ("before.json", "after.json", "comparison.json"):
         assert (portable / "demo" / name).read_text(encoding="utf-8") == (
             ROOT / "site/scan-review" / name

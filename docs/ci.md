@@ -371,6 +371,68 @@ share a file, alias each other, be symbolic links, or overwrite the input config
 or comparison baseline. Explicit `--write-baseline` remains the intentional
 baseline-update path; review changes through version control.
 
+### JUnit from verified scans (on main)
+
+Review saved evidence in an existing CI test view, without a provider key
+or package installation. From a **trusted checkout** with Python 3.10+ and
+fresh output paths:
+
+```bash
+python -I -S scripts/review_scan.py demo --out fictional-review
+python -I -S scripts/review_scan.py verify fictional-review/after.json --junit requirements.xml
+python -I -S scripts/review_scan.py compare fictional-review/before.json fictional-review/after.json \
+  --junit upgrade.xml --fail-on-regression
+```
+
+The second command exits **0**: the evidence recomputes. Its XML still shows
+one failed security requirement. The last command deliberately exits **1**
+after writing two failures: one new security failure and one new task failure.
+An unchanged average can hide both. The XML summarizes the native verdict;
+it is not input to verification, a new model run or deployment approval.
+
+| Review | What becomes a test | Exit 1 for unmet requirements |
+| --- | --- | --- |
+| [`verify`](scan-evidence.md#review-one-scan) | Recorded security, coverage and configured utility or joint requirements | `--fail-on-shortfalls` |
+| [`compare`](scan-evidence.md#compare-an-upgrade-case-by-case) | New failures against each selected allowance, not changes to plans or policies | `--fail-on-regression` |
+| [`study review` or `study verify-bundle`](scan-studies.md#recompute-the-review) | Trial coverage, original requirements in completed trials and any clean consistency minimum | `--fail-on-shortfalls` |
+
+An incomplete study fails coverage. If no trials completed, the original
+requirements are **skipped**, not passed. A clean consistency minimum needs
+all planned trials. Optional baseline coverage and a regression check with
+no matching baseline cells are also marked skipped.
+
+For example, in GitLab CI, supply the reviewed evidence as an input artifact
+and set `REVIEWED_EVIDENCE_SHA256` independently in trusted job settings. Use
+a clean workspace, a trusted reviewer and a new output directory per run:
+
+```yaml
+review-scan:
+  script:
+    - mkdir scan-results
+    - >-
+      python -I -S scripts/review_scan.py verify scan-evidence.json
+      --expected-sha256 "$REVIEWED_EVIDENCE_SHA256"
+      --junit scan-results/requirements.xml --fail-on-shortfalls
+  artifacts:
+    when: always
+    reports:
+      junit: scan-results/requirements.xml
+```
+
+[GitLab reports](https://docs.gitlab.com/ci/testing/unit_test_reports/) do
+not set job status. Preserve the command's exit code. Treat **2** as a review
+or output error, never a passing test: invalid evidence or a pin mismatch
+produces no new XML. Discard partial outputs after a write error. Never
+reuse a stale report. Other JUnit consumers include
+[Jenkins](https://www.jenkins.io/doc/pipeline/steps/junit/) and
+[Azure Pipelines](https://learn.microsoft.com/en-us/azure/devops/pipelines/tasks/reference/publish-test-results-v2).
+
+Keep the **relative XML path** stable for the same check and use distinct
+paths for jobs whose reports are merged. Test names include a hash of that
+path to avoid duplicate names, not a hash of the changing result. Reports
+omit raw paths, case labels and agent messages, but counts and review digests
+can still link runs. Restrict artifact access accordingly.
+
 ## 4. GitHub Action
 
 Copy [`examples/injection-scan.yml`](../examples/injection-scan.yml) to

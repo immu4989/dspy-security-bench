@@ -115,9 +115,12 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
     assert len(calls) == 398
-    assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1) in calls
-    assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2) in calls
-    assert (["scan", "verify", "tampered.json", "--html", "tampered.html"], 2) in calls
+    assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html",
+             "--junit", "outcomes.xml"], 1) in calls
+    assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html", "--junit", "blocked.xml"], 2) in calls
+    assert (["scan", "verify", "tampered.json", "--html", "tampered.html", "--junit", "tampered.xml"], 2) in calls
+    assert (["scan", "compare", "demo/before.json", "demo/after.json", "--fail-on-regression",
+             "--junit", "comparison.xml"], 1) in calls
     assert any("failed-snapshot.json" in args and code == 0 for args, code in calls)
     assert (["impact", "control-card", "control-bundle.json", "--out", "control-bundle.json"], 2) in calls
     assert any("broken-control.svg" in args and code == 1 for args, code in calls)
@@ -246,7 +249,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
                    and {"--expected-sha256", "--expected-plan-sha256", "--reviewed-plan"} <= set(args)
                    for args, code in scan_reviews)
     assert any(args[2] == "matched.json" and "--html" in args and code == 0 for args, code in scan_reviews)
-    assert any(args[2] == "other-gate.json" and "--expected-plan-sha256" in args
+    assert any(args[2] == "other-gate.json" and "--expected-plan-sha256" in args and "--junit" in args
                and "--reviewed-plan" not in args and code == 0 for args, code in scan_reviews)
     rejected = [args for args, code in scan_reviews if code == 2 and "rejected-plan.html" in args]
     assert len(rejected) == 5
@@ -266,7 +269,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     assert (["scan", "compare", "demo/before.json", "demo/after.json",
              *clean, "--json", "legacy-clean.json"], 2) in calls
     assert ([*pair, *clean, "--max-new-joint-failures", "0", "--fail-on-regression",
-             "--json", "clean-joint.json"], 1) in calls
+             "--json", "clean-joint.json", "--junit", "clean-joint.xml"], 1) in calls
     assert any(args[0] == "integrate" and "--dry-run" in args and expected == 0 for args, expected in calls)
     assert any(args[0] == "integrate" and "--dry-run" in args and expected == 1 for args, expected in calls)
     assert any(args[0] == "integrate" and "--detect" in args and expected == 0 for args, expected in calls)
@@ -282,7 +285,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     for code in (0, 1, 2):
         assert any(args[:2] == ["proofrun", "compare-plans"] and expected == code for args, expected in calls)
     for code in (0, 1, 2):
-        assert any("--junit" in args and expected == code for args, expected in calls)
+        assert any(args[0] == "proofrun" and "--junit" in args and expected == code for args, expected in calls)
         assert any("--report-dir" in args and expected == code for args, expected in calls)
         assert any(args[:2] == ["proofrun", "verify"] and "--html" in args and expected == code
                    for args, expected in calls)
@@ -315,11 +318,12 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     assert [args[args.index("--trial") + 1] for args, code in calls if args[:3] == ["scan", "study", "record"]
             and "--expected-plan-sha256" in args and code == 0] == ["trial-001", "trial-002"]
     assert any(args[:3] == ["scan", "study", "review"] and "clean-study/study.json" in args
-               and "--fail-on-shortfalls" in args and "--html" in args and code == 1 for args, code in calls)
+               and {"--fail-on-shortfalls", "--html", "--junit"} <= set(args) and code == 1 for args, code in calls)
     assert any(args[:4] == ["scan", "study", "verify-bundle", "clean-bundle.json"]
                and "--expected-bundle-sha256" in args and "--expected-plan-sha256" in args
-               and "--html" in args and code == 0 for args, code in calls)
+               and "--html" in args and "--junit" in args and code == 0 for args, code in calls)
     assert any(args[:4] == ["scan", "study", "verify-bundle", "altered-clean-bundle.json"]
-               and "--expected-bundle-sha256" not in args and "--html" in args and code == 2 for args, code in calls)
+               and "--expected-bundle-sha256" not in args and "--html" in args and "--junit" in args
+               and code == 2 for args, code in calls)
     assert any(args[:3] == ["watch", "baseline", "clean-bundle.json"] and code == 0 for args, code in calls)
     assert any("--expected-review-sha256" in args and expected == 2 for args, expected in calls)

@@ -8,11 +8,13 @@ from pathlib import Path
 
 from dspy_security_bench.jsonio import canonical_sha256, read_json_object
 from dspy_security_bench.outputio import check_new_path, write_new_file
+from dspy_security_bench.scan.evidence import _check_review_outputs
 from dspy_security_bench.scan.study import (
     MAX_BYTES,
     MAX_TRIALS,
     _digest,
     _StudyOptionError,
+    _write_study_outputs,
     build_scan_study,
     describe_controls,
     has_clean_controls,
@@ -103,6 +105,7 @@ def main(argv: list[str]) -> int:
     else:
         parser.add_argument("--expected-bundle-sha256")
         parser.add_argument("--html", type=Path, help="new script-free page rendered only after native verification")
+        parser.add_argument("--junit", type=Path, metavar="NEW.xml", help="new JUnit XML of verified study requirements")
     parser.add_argument("--fail-on-shortfalls", action="store_true")
     args = parser.parse_args(argv[1:])
     try:
@@ -116,17 +119,10 @@ def main(argv: list[str]) -> int:
             summary = verify_study_bundle(bundle, args.expected_plan_sha256)
             write_new_file(args.out, raw)
         else:
-            if args.html:
-                check_new_path(args.html)
+            _check_review_outputs(args.html, args.junit)
             bundle = read_json_object(args.path, MAX_BYTES)
             summary = verify_study_bundle(bundle, args.expected_plan_sha256, args.expected_bundle_sha256)
-            if args.html:
-                from dspy_security_bench.scan.study_html import render_scan_study_html
-
-                raw = render_scan_study_html(bundle["study"]).encode("utf-8")
-                if len(raw) > MAX_BYTES:
-                    raise ValueError("bundle HTML exceeds 50 MB")
-                write_new_file(args.html, raw)
+            _write_study_outputs(bundle["study"], html=args.html, junit=args.junit)
     except _StudyOptionError as exc:
         print(f"[scan study bundle] {exc}", file=sys.stderr)
         return 2

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from dspy_security_bench.scan.config import GateSpec
-from dspy_security_bench.scan.demo import build_demo_artifacts
+from dspy_security_bench.scan.demo import OFFLINE_REVIEW_NOTE, build_demo_artifacts
 from dspy_security_bench.scan.evidence import build_scan_evidence, evidence_policy
 from dspy_security_bench.scan.outcomes import CLEAN_IDENTITY, MATCHED_PROTOCOL
 from dspy_security_bench.scan.study import build_scan_study, build_study_plan
@@ -52,7 +52,7 @@ From this directory, compare valid replay (exit 0) with enforcement (exit 1):
 
 Keep both trial files and the manifest. These are scripted teaching data,
 not measured agent performance or independent trials.
-"""
+""" + OFFLINE_REVIEW_NOTE
     return artifacts
 
 
@@ -93,5 +93,5 @@ dspy-security-bench scan study review manifest.json --verify study.json --fail-o
 Expected exit codes: 0 (valid recomputation), then 1 (incomplete/unmet requirements).
 Do not present these invented outcomes as model results or use them as an
 operational baseline. Retain the manifest and both sources for native replay.
-"""
+""" + OFFLINE_REVIEW_NOTE
     return artifacts

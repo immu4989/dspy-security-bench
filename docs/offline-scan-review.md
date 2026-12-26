@@ -86,6 +86,10 @@ Subcommand flags, JSON formats and exit codes stay the same.
 | Check a planned roster, repeated clean tasks or portable bundle | [study](scan-studies.md) |
 | Practice with fictional files | `demo` or `study demo --include-clean-controls` |
 
+For CI, add [`--junit requirements.xml`](ci.md#junit-from-verified-scans-on-main)
+to `verify`, `compare`, `study review` or `study verify-bundle`. The XML reports
+unmet requirements even without a strict exit flag.
+
 This is a **scan** reviewer. For live scans, agent integrations, monitoring
 or other evidence families, use the [full package](../README.md#try-a-local-evidence-review).
 Neither path proves real execution, completeness of disclosure, or fitness

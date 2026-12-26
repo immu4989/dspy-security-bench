@@ -164,6 +164,10 @@ review; this tool cannot detect attempts that were never disclosed.
 
 ## Recompute the review
 
+For a CI test view, add [`--junit NEW.xml`](ci.md#junit-from-verified-scans-on-main)
+to `study review` or `study verify-bundle`. Missing and errored trials fail
+coverage even when every completed trial passed.
+
 ```sh
 dspy-security-bench scan study review study-manifest.json \
   --expected-plan-sha256 "$REVIEWED_STUDY_PLAN_SHA256" \

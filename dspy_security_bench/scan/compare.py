@@ -9,11 +9,12 @@ from collections import defaultdict
 from pathlib import Path
 
 from dspy_security_bench.jsonio import canonical_sha256, read_json_object
-from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.scan.evidence import (
     IDENTITY_FIELDS,
     MAX_BYTES,
     MAX_ROWS,
+    _check_review_outputs,
+    _write_review_outputs,
     verify_scan_evidence,
 )
 from dspy_security_bench.scan.outcomes import CLEAN_IDENTITY, clean_key
@@ -224,12 +225,16 @@ def main(argv: list[str] | None = None) -> int:
     output.add_argument("--json", type=Path, help="write a new comparison report")
     output.add_argument("--verify", type=Path, help="verify a saved report against both retained evidence sources")
     parser.add_argument("--html", type=Path, help="write a new self-contained offline review page")
+    parser.add_argument("--junit", type=Path, metavar="NEW.xml",
+                        help="write JUnit XML for the caller-selected new-failure allowances")
     parser.add_argument("--fail-on-regression", action="store_true", help="exit 1 when any new-failure allowance is exceeded")
     args = parser.parse_args(argv)
     try:
-        paths = [check_new_path(path) for path in (args.json, args.html) if path is not None]
-        if len({path.resolve() for path in paths}) != len(paths):
-            raise _ComparisonError("comparison outputs must be distinct")
+        _check_review_outputs(args.json, args.html, args.junit)
+    except (OSError, ValueError, TypeError):
+        print("[scan compare] use distinct new output files under existing unlinked directories", file=sys.stderr)
+        return 2
+    try:
         before, after = read_json_object(args.before, MAX_BYTES), read_json_object(args.after, MAX_BYTES)
         report = compare_scan_evidence(
             before, after, max_new_security_failures=args.max_new_security_failures,
@@ -252,11 +257,11 @@ def main(argv: list[str] | None = None) -> int:
             from dspy_security_bench.scan.compare_html import render_scan_comparison_html
 
             artifacts[args.html] = render_scan_comparison_html(report).encode("utf-8")
-        for raw in artifacts.values():
-            if len(raw) > MAX_BYTES:
-                raise ValueError("comparison exceeds the 50 MB output limit")
-        for path, raw in artifacts.items():
-            write_new_file(path, raw)
+        if args.junit:
+            from dspy_security_bench.scan.junit import render_comparison_junit
+
+            artifacts[args.junit] = render_comparison_junit(report, scope=str(args.junit))
+        _write_review_outputs(artifacts)
     except _ComparisonError as exc:
         print(f"[scan compare] invalid comparison: {exc}", file=sys.stderr)
         return 2
@@ -279,5 +284,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[scan compare] source policy/baseline changed; review separately from paired outcomes")
     if "scan_plan_references" in report["source_review"]:
         print("[scan compare] " + describe_plan_references(report["source_review"]["scan_plan_references"]))
+    if args.junit is not None:
+        print("[scan compare] wrote JUnit XML for new-failure allowances")
     print("[scan compare] descriptive matched-case evidence, not authenticated execution or statistical significance")
     return 1 if args.fail_on_regression and not summary["comparison_requirements_met"] else 0

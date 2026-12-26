@@ -75,6 +75,27 @@ def parity(tmp_path, monkeypatch):
     return run, reference, offline
 
 
+@pytest.mark.parametrize("command,expected", [
+    (["demo"], [0, 1, 0, 1]),
+    (["study", "demo"], [0, 1]),
+    (["study", "demo", "--include-clean-controls"], [0, 1]),
+])
+def test_generated_readme_commands_work_from_an_offline_handoff(tmp_path, command, expected):
+    _run(tmp_path, *command, "--out", "handoff")
+    folder = tmp_path / "handoff"
+    guide = (folder / "README.md").read_text(encoding="utf-8")
+    assert "python -I -S /trusted/reviewer.pyz" in guide
+    assert "python -I -S /trusted/checkout/scripts/review_scan.py" in guide
+    prefix = "dspy-security-bench scan "
+    examples = [line.strip().removeprefix(prefix).split() for line in guide.splitlines()
+                if line.strip().startswith(prefix)]
+    assert len(examples) == len(expected)
+    for index, (args, code) in enumerate(zip(examples, expected, strict=True)):
+        output = f"results-{index}.xml"
+        _run(folder, *args, "--junit", output, expected=code, guarded=True)
+        assert (folder / output).read_bytes().startswith(b"<?xml")
+
+
 def test_demo_verify_and_comparison_match_the_full_cli_and_archived_bytes(parity):
     run, _, root = parity
     run("demo", "--out", "demo")

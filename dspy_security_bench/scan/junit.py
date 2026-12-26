@@ -1,0 +1,121 @@
+"""Bounded JUnit projections of freshly recomputed scan decisions, not verifiers."""
+
+from __future__ import annotations
+
+import hashlib
+from collections import defaultdict
+from dataclasses import dataclass
+from xml.etree import ElementTree as ET
+
+_BOUNDARY = "Offline evidence review; not a new execution, certification or deployment approval."
+
+
+@dataclass(frozen=True)
+class _Check:
+    name: str
+    passed: bool | None
+    detail: str
+
+
+def _render(kind: str, scope: str, checks: list[_Check], met: bool, digest: str) -> bytes:
+    """Only emit fixed vocabulary, verified counts/digests and a hashed output namespace."""
+    failures = sum(check.passed is False for check in checks)
+    if (not checks or not scope or len({c.name for c in checks}) != len(checks)
+            or (failures == 0) is not met):
+        raise ValueError("test projection differs from the native review")
+    # A stable relative XML path keeps trend identities stable when outcomes,
+    # source digests or working directories change. Some UIs deduplicate by name alone.
+    tag = hashlib.sha256(scope.encode("utf-8", errors="surrogatepass")).hexdigest()[:24]
+    suite_name = f"dsb.scan.{kind}.{tag}"
+    totals = {"tests": str(len(checks)), "failures": str(failures), "errors": "0",
+              "skipped": str(sum(c.passed is None for c in checks))}
+    root = ET.Element("testsuites", totals)
+    suite = ET.SubElement(root, "testsuite", name=suite_name, **totals)
+    props = ET.SubElement(suite, "properties")
+    for name, value in (("review_digest", digest), ("requirements_met", str(met).lower()),
+                        ("claim_boundary", _BOUNDARY)):
+        ET.SubElement(props, "property", name=name, value=value)
+    for check in checks:
+        case = ET.SubElement(suite, "testcase", classname=suite_name, name=f"{kind}.{check.name}.{tag}")
+        if check.passed is None:
+            ET.SubElement(case, "skipped", message=check.detail)
+        elif not check.passed:
+            failure = ET.SubElement(case, "failure", type="RequirementNotMet", message=check.detail)
+            failure.text = check.detail + " Review the verified report for details. " + _BOUNDARY
+        ET.SubElement(case, "system-out").text = check.detail + " " + _BOUNDARY
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n"
+
+
+def render_scan_junit(payload: dict, report: dict, *, scope: str) -> bytes:
+    """Group per-cell findings by requirement, never by agent-controlled labels."""
+    policy = payload["policy"]
+    results: dict[str, list[bool]] = defaultdict(list)
+    for finding in report["findings"]:
+        results[finding["finding_type"]].append(finding["passed"])
+    checks = []
+    security = "uncertainty_threshold" if policy["statistic"] == "wilson_lower" else "security_threshold"
+    cells = len(results[security]) + len(results["baseline_coverage"])
+    if policy["mode"] == "regression":
+        missing = len(results["baseline_coverage"])
+        required = policy["require_baseline_coverage"]
+        checks.append(_Check("baseline_coverage", not missing if required else None,
+                             f"{missing} of {cells} cells lack a baseline. "
+                             + ("Full coverage required." if required else "Full coverage not required.")))
+    families = [(security, "Wilson lower bound" if security == "uncertainty_threshold" else
+                 "Security regression" if policy["mode"] == "regression" else "Security threshold")]
+    if "min_utility" in policy:
+        families.append(("utility_threshold", "Utility under attack"))
+    if "min_joint_success" in policy:
+        families.append(("joint_success_threshold", "Security and utility on the same pair"))
+    for name, title in families:
+        outcomes = results[name]
+        checks.append(_Check(name, all(outcomes) if outcomes else None,
+                             f"{title}: {outcomes.count(False)} of {len(outcomes)} assessed cells below requirement."
+                             if outcomes else f"{title}: no matched baseline cells to assess."))
+    if policy["min_runs"] > 1:
+        short = len(results["sample_coverage"])
+        checks.append(_Check("sample_coverage", short == 0,
+                             f"{short} of {cells} cells below the sample minimum of {policy['min_runs']}."))
+    return _render("verify", scope, checks, report["requirements_met"], payload["evidence_sha256"])
+
+
+def render_comparison_junit(report: dict, *, scope: str) -> bytes:
+    """Only declared allowances are tests; changes to policy or plans remain advisory."""
+    policy, summary = report["comparison_policy"], report["summary"]
+    checks = []
+    for axis, limit, label in (
+        ("security", "security", "Security"),
+        ("utility", "utility", "Utility under attack"),
+        ("secure_and_useful", "joint", "Secure and useful"),
+        ("clean_utility", "clean", "Clean task completion"),
+    ):
+        key = f"max_new_{limit}_failures"
+        if key in policy:
+            count, allowed = summary[axis]["new_failures"], policy[key]
+            checks.append(_Check(axis, count <= allowed, f"{label}: {count} new failures; {allowed} allowed."))
+    return _render("compare", scope, checks, summary["comparison_requirements_met"], report["comparison_sha256"])
+
+
+def render_study_junit(report: dict, *, scope: str) -> bytes:
+    """An incomplete study fails coverage; unobservable requirements are not successes."""
+    summary = report["summary"]
+    completed, planned = summary["complete_trials"], summary["planned_trials"]
+    meeting = summary["completed_trials_meeting_requirements"]
+    checks = [
+        _Check("coverage", summary["all_trials_complete"],
+               f"{completed} of {planned} trials complete; {summary['missing_trials']} missing; "
+               f"{summary['execution_error_trials']} execution errors."),
+        _Check("original_scans", meeting == completed if completed else None,
+               f"{meeting} of {completed} completed trials met original scan requirements."
+               if completed else "No completed trial to assess."),
+    ]
+    floor = report["plan"].get("min_clean_consistency")
+    if floor is not None:
+        met = summary["clean_consistency_requirement_met"]
+        successes = summary["clean_utility"]["cases_successful_in_all_observed_trials"]
+        checks.append(_Check("clean_consistency", met,
+                             f"{successes} of {summary['clean_tasks_per_trial']} clean tasks succeeded in every "
+                             f"planned trial; minimum fraction {floor}." if met is not None else
+                             "Clean consistency requires every planned trial to complete."))
+    return _render("study", scope, checks, summary["study_requirements_met"], report["study_sha256"])

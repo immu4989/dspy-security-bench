@@ -21,6 +21,8 @@ from dspy_security_bench.scan.evidence import (
     IDENTITY_FIELDS,
     MAX_BYTES,
     MAX_ROWS,
+    _check_review_outputs,
+    _write_review_outputs,
     declared_clean_keys,
     expected_observation_keys,
     required_row_bytes,
@@ -394,6 +396,23 @@ def describe_controls(plan: dict, summary: dict | None = None) -> str:
             f"completed in every planned trial={consistent}; {policy}.")
 
 
+def _write_study_outputs(report: dict, *, json_path: Path | None = None,
+                         html: Path | None = None, junit: Path | None = None) -> None:
+    """Render and bound every requested artifact before creating any files."""
+    artifacts = {}
+    if json_path is not None:
+        artifacts[json_path] = (json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
+    if html is not None:
+        from dspy_security_bench.scan.study_html import render_scan_study_html
+
+        artifacts[html] = render_scan_study_html(report).encode("utf-8")
+    if junit is not None:
+        from dspy_security_bench.scan.junit import render_study_junit
+
+        artifacts[junit] = render_study_junit(report, scope=str(junit))
+    _write_review_outputs(artifacts)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("bundle", "verify-bundle"):
@@ -432,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
     output.add_argument("--json", type=Path, help="new report file")
     output.add_argument("--verify", type=Path, help="retained report to recompute")
     review.add_argument("--html", type=Path, help="new self-contained offline review page")
+    review.add_argument("--junit", type=Path, metavar="NEW.xml", help="new JUnit XML of verified study requirements")
     review.add_argument("--fail-on-shortfalls", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -447,10 +467,10 @@ def main(argv: list[str] | None = None) -> int:
                 write_new_file(args.out / name, content.encode("utf-8"))
             print("[scan study] fictional teaching files created; open review.html. No model was executed.")
             return 0
-        destination = args.out if args.command in ("init", "record") else args.json
-        paths = [path for path in (destination, args.html if args.command == "review" else None) if path]
-        if len({check_new_path(path).resolve() for path in paths}) != len(paths):
-            raise ValueError("study outputs must be distinct")
+        if args.command == "review":
+            _check_review_outputs(args.json, args.html, args.junit)
+        else:
+            check_new_path(args.out)
         if args.command == "record":
             if args.out.parent.resolve() != args.manifest.resolve().parent:
                 raise ValueError("recorded manifest must stay alongside its original source references")
@@ -472,18 +492,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.verify:
                 if canonical_sha256(read_json_object(args.verify, MAX_BYTES)) != canonical_sha256(report):
                     raise ValueError("saved study differs from the retained inputs and plan")
-        artifacts = {}
-        if destination:
-            artifacts[destination] = (json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
-        if args.command == "review" and args.html:
-            from dspy_security_bench.scan.study_html import render_scan_study_html
-
-            artifacts[args.html] = render_scan_study_html(report).encode("utf-8")
-        for raw in artifacts.values():
-            if len(raw) > MAX_BYTES:
-                raise ValueError("study output exceeds 50 MB")
-        for path, raw in artifacts.items():
-            write_new_file(path, raw)
+        if args.command == "review":
+            _write_study_outputs(report, json_path=args.json, html=args.html, junit=args.junit)
+        else:
+            _write_study_outputs(report, json_path=args.out)
     except _StudyOptionError as exc:
         print(f"[scan study] {exc}", file=sys.stderr)
         return 2

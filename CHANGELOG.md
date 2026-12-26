@@ -10,6 +10,10 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Offline review
+- **See scan requirements in your CI test view.** [Export JUnit XML](docs/ci.md#junit-from-verified-scans-on-main)
+  from verified scans, upgrade comparisons, repeated studies and portable
+  study bundles. Unmet requirements remain visible even in reporting-only
+  jobs. Reports omit case names, source paths and raw agent messages.
 - **Review scans with standard Python 3.10+**, without installing the model
   stack. Run `python -I -S scripts/review_scan.py demo --out first-review`
   from a trusted checkout, or [build one portable reviewer](docs/offline-scan-review.md).

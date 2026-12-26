@@ -12,6 +12,15 @@ from dspy_security_bench.scan.compare_html import render_scan_comparison_html
 from dspy_security_bench.scan.config import GateSpec
 from dspy_security_bench.scan.evidence import build_scan_evidence, evidence_policy
 
+OFFLINE_REVIEW_NOTE = """
+**Without installing the package:** use Python 3.10+ and a trusted reviewer
+kept separately from these files. In the commands above, replace
+`dspy-security-bench scan` with `python -I -S /trusted/reviewer.pyz` or
+`python -I -S /trusted/checkout/scripts/review_scan.py`, using your actual
+trusted path. To see the requirements in CI, append `--junit results.xml`
+to one command. Choose a fresh output file each time.
+"""
+
 
 def build_demo_artifacts() -> dict[str, str]:
     """Return deterministic teaching artifacts, never measured model results."""
@@ -64,7 +73,7 @@ but each axis has one newly failing case. Improvements elsewhere do not cancel i
 
 All identifiers and outcomes are fictional. Digests demonstrate reproducibility,
 not execution authenticity. Do not submit these files as measured public results.
-"""
+""" + OFFLINE_REVIEW_NOTE
     return artifacts
 
 

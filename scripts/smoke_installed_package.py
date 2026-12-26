@@ -722,17 +722,21 @@ def main() -> int:
             raise RuntimeError("installed payment-review pack identity or scenario coverage changed")
         run_cli(directory, ["scan", "demo", "--out", "demo"])
         run_cli(directory, ["scan", "verify", "demo/before.json"])
-        run_cli(directory, ["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1)
+        run_cli(directory, ["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html",
+                            "--junit", "outcomes.xml"], 1)
+        _check_scan_junit(directory / "outcomes.xml", tests=1, failures=1)
         outcomes = (directory / "outcomes.html").read_text(encoding="utf-8")
         if not all(value in outcomes for value in ("Fictional", "4/6", "5/6", "3/6", "Not required")):
             raise RuntimeError("installed single-scan review lost the observed overlap or original gate")
-        run_cli(directory, ["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2)
-        if (directory / "outcomes.html").read_text(encoding="utf-8") != outcomes:
-            raise RuntimeError("installed scan review overwrote a prior report")
+        run_cli(directory, ["scan", "verify", "demo/before.json", "--html", "outcomes.html",
+                            "--junit", "blocked.xml"], 2)
+        if (directory / "outcomes.html").read_text(encoding="utf-8") != outcomes or (directory / "blocked.xml").exists():
+            raise RuntimeError("installed scan review overwrote or partially published a report")
         run_cli(directory, ["scan", "compare", "demo/before.json", "demo/after.json",
                             "--verify", "demo/comparison.json"])
         run_cli(directory, ["scan", "compare", "demo/before.json", "demo/after.json",
-                            "--fail-on-regression"], 1)
+                            "--fail-on-regression", "--junit", "comparison.xml"], 1)
+        _check_scan_junit(directory / "comparison.xml", tests=2, failures=2)
         run_cli(directory, ["scan", "compare", "demo/before.json", "demo/after.json",
                             "--max-new-joint-failures", "0", "--json", "joint-comparison.json",
                             "--fail-on-regression"], 1)
@@ -743,8 +747,8 @@ def main() -> int:
         evidence = json.loads((directory / "demo/before.json").read_text(encoding="utf-8"))
         evidence["evidence_sha256"] = "0" * 64
         (directory / "tampered.json").write_text(json.dumps(evidence), encoding="utf-8")
-        run_cli(directory, ["scan", "verify", "tampered.json", "--html", "tampered.html"], 2)
-        if (directory / "tampered.html").exists():
+        run_cli(directory, ["scan", "verify", "tampered.json", "--html", "tampered.html", "--junit", "tampered.xml"], 2)
+        if (directory / "tampered.html").exists() or (directory / "tampered.xml").exists():
             raise RuntimeError("installed scan review exported invalid evidence")
         run_cli(directory, ["scan", "study", "demo", "--out", "study"])
         run_cli(directory, ["scan", "study", "review", "study/manifest.json",
@@ -996,6 +1000,17 @@ def main() -> int:
     return 0
 
 
+def _check_scan_junit(path: Path, *, tests: int, failures: int) -> None:
+    """Read the installed CLI's XML independently of the native review renderer."""
+    raw = path.read_bytes()
+    root = ET.fromstring(raw)
+    if (root.tag != "testsuites" or root.get("tests") != str(tests) or root.get("failures") != str(failures)
+            or len(root.findall("testsuite/testcase")) != tests
+            or len(root.findall("testsuite/testcase/failure")) != failures
+            or any(value in raw for value in (path.name.encode(), b"fictional-agent-not-a-model", b"build_smoke_refusal"))):
+        raise RuntimeError("installed scan JUnit lost requirement outcomes or exposed raw labels")
+
+
 def smoke_clean_study(directory: Path) -> None:
     """Recreate the fictional study, then replay only its portable sources."""
     from dspy_security_bench.mission.loader import canonical_sha256
@@ -1033,13 +1048,15 @@ def smoke_clean_study(directory: Path) -> None:
     if json.loads((directory / manifest).read_bytes()) != json.loads((root / "manifest.json").read_bytes()):
         raise RuntimeError("installed study recording differs from the fictional manifest")
     run_cli(directory, [*study, "review", manifest, *pin, "--verify", "clean-study/study.json",
-                        "--fail-on-shortfalls", "--html", "clean-review.html"], 1)
+                        "--fail-on-shortfalls", "--html", "clean-review.html", "--junit", "clean-review.xml"], 1)
+    _check_scan_junit(directory / "clean-review.xml", tests=3, failures=1)
     run_cli(directory, [*study, "bundle", manifest, *pin, "--out", "clean-bundle.json"])
     bundle = json.loads((directory / "clean-bundle.json").read_bytes())
     page = (root / "review.html").read_bytes()
     root.rename(directory / "retained-clean-study")
     run_cli(directory, [*study, "verify-bundle", "clean-bundle.json", *pin, "--expected-bundle-sha256",
-                        bundle["bundle_sha256"], "--html", "clean-bundle.html"])
+                        bundle["bundle_sha256"], "--html", "clean-bundle.html", "--junit", "clean-bundle.xml"])
+    _check_scan_junit(directory / "clean-bundle.xml", tests=3, failures=1)
     if (bundle["protocol_version"] != "scan-study-bundle-v2" or b"Clean task consistency" not in page
             or page != (directory / "clean-review.html").read_bytes()
             or page != (directory / "clean-bundle.html").read_bytes()):
@@ -1063,8 +1080,8 @@ def smoke_clean_study(directory: Path) -> None:
         payload[key] = canonical_sha256(payload)
     (directory / "altered-clean-bundle.json").write_text(json.dumps(bundle), encoding="utf-8")
     run_cli(directory, [*study, "verify-bundle", "altered-clean-bundle.json", *pin,
-                        "--html", "altered-clean.html"], 2)
-    if (directory / "altered-clean.html").exists():
+                        "--html", "altered-clean.html", "--junit", "altered-clean.xml"], 2)
+    if (directory / "altered-clean.html").exists() or (directory / "altered-clean.xml").exists():
         raise RuntimeError("installed replay published false clean failure attribution")
 
 
@@ -1127,12 +1144,15 @@ def smoke_scan_plan_replay(directory: Path, plan: dict, capture: dict) -> None:
     (directory / "altered-plan.json").write_text(json.dumps(altered), encoding="utf-8")
     # This capture recomputes and references the right pin, but its gate is different.
     other_gate = build_scan_evidence(
-        capture["scope"], dict(capture["policy"], min_security=0.5), capture["observations"],
+        capture["scope"], dict(capture["policy"], min_security=0.5, fail_on="never"), capture["observations"],
         capture["baseline"], clean_observations=capture["clean_observations"], scan_plan_sha256=plan["report_sha256"],
     )
     (directory / "other-gate.json").write_text(json.dumps(other_gate), encoding="utf-8")
     check_gate = ["scan", "verify", "other-gate.json", *pin, "--expected-sha256", other_gate["evidence_sha256"]]
-    run_cli(directory, check_gate)
+    if other_gate["report"]["enforcement_status"] != "non_blocking_shortfalls":
+        raise RuntimeError("installed audit fixture must have an unmet, non-blocking requirement")
+    run_cli(directory, [*check_gate, "--junit", "nonblocking.xml"])
+    _check_scan_junit(directory / "nonblocking.xml", tests=2, failures=1)
     for args in (
         [*verify, *reviewed],
         [*verify, *evidence_pin, "--expected-plan-sha256", "0" * 64],
@@ -1185,7 +1205,8 @@ def smoke_clean_comparison(directory: Path, capture: dict) -> None:
     if (directory / "legacy-clean.json").exists():
         raise RuntimeError("installed comparison invented controls for legacy evidence")
     run_cli(directory, [*pair, *strict, "--max-new-joint-failures", "0", "--fail-on-regression",
-                        "--json", "clean-joint.json"], 1)
+                        "--json", "clean-joint.json", "--junit", "clean-joint.xml"], 1)
+    _check_scan_junit(directory / "clean-joint.xml", tests=4, failures=1)
     combined = json.loads((directory / "clean-joint.json").read_text(encoding="utf-8"))["summary"]
     if combined["secure_and_useful"]["new_failures"] != 0 or combined["clean_utility"] != summary["clean_utility"]:
         raise RuntimeError("installed joint allowance changed the clean comparison")

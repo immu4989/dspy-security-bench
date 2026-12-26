@@ -19,3 +19,10 @@ but each axis has one newly failing case. Improvements elsewhere do not cancel i
 
 All identifiers and outcomes are fictional. Digests demonstrate reproducibility,
 not execution authenticity. Do not submit these files as measured public results.
+
+**Without installing the package:** use Python 3.10+ and a trusted reviewer
+kept separately from these files. In the commands above, replace
+`dspy-security-bench scan` with `python -I -S /trusted/reviewer.pyz` or
+`python -I -S /trusted/checkout/scripts/review_scan.py`, using your actual
+trusted path. To see the requirements in CI, append `--junit results.xml`
+to one command. Choose a fresh output file each time.

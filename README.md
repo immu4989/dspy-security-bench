@@ -120,7 +120,8 @@ Open **`outcomes.html`**. Of six fictional cases, four resisted the injection
 and five completed the task, but only **three did both**. Open
 `fictional-scan-review/review.html` to see which cases changed between runs.
 The original security requirement was missed; verification succeeds because
-the evidence recomputes. [Learn how to read the report](docs/scan-evidence.md#review-one-scan).
+the evidence recomputes. [Read the report](docs/scan-evidence.md#review-one-scan)
+or [send the same requirements to CI as JUnit XML](docs/ci.md#junit-from-verified-scans-on-main).
 
 [Build a single-file offline reviewer](docs/offline-scan-review.md) to check
 saved scans, plans, upgrades and studies without the checkout. For **live

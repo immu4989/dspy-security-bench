@@ -148,6 +148,11 @@ were not met; it exits **2 for invalid/unreadable evidence**. Add
 regardless of the scan's original non-blocking enforcement choice. Verification
 never constructs an agent, resolves a provider, or invokes a model.
 
+Both `verify` and `compare` accept [`--junit NEW.xml`](ci.md#junit-from-verified-scans-on-main)
+alongside HTML. The former reports the original requirements; the latter
+reports only the comparison allowances. Use the corresponding strict exit
+flag when the result should block CI.
+
 ## What is retained?
 
 - Frozen declared scope: suite/task/attack/defense identities, stable agent label,
