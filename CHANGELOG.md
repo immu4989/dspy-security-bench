@@ -9,6 +9,14 @@ several of them changed published numbers.
 
 ## [Unreleased]
 
+### Offline review
+- **Review scans with standard Python 3.10+**, without installing the model
+  stack. Run `python -I -S scripts/review_scan.py demo --out first-review`
+  from a trusted checkout, or [build one portable reviewer](docs/offline-scan-review.md).
+  It shares the package's scoring and replay logic for scan evidence, preflight
+  checks, comparisons, policy reviews and studies. Live scans still require
+  the full installation.
+
 ### Agent onboarding
 - **Verify which preflight a scan references.** Pinned scans now retain the
   plan digest. [Replay the original plan and results offline](docs/scan-evidence.md#check-the-reviewed-plan-offline)

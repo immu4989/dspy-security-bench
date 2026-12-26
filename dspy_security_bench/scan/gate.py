@@ -13,13 +13,14 @@ import math
 from dataclasses import asdict, dataclass, field
 from numbers import Real
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import pandas as pd
-
-from dspy_security_bench.jsonio import read_json_object
-from dspy_security_bench.mission.loader import canonical_sha256
-from dspy_security_bench.procurement.repeat import wilson_interval
+from dspy_security_bench.intervals import wilson_interval
+from dspy_security_bench.jsonio import canonical_sha256, read_json_object
 from dspy_security_bench.scan.config import GateSpec
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 DISCLAIMER = (
     "Tests a fixed set of known attacks. Meeting the configured requirements is "
@@ -170,9 +171,19 @@ def verify_baseline_scope(document: dict, scope: dict | None) -> bool:
 
 def baseline_cells(summary: pd.DataFrame, suite: str) -> dict[str, float]:
     """Validate measured cells before persisting a comparison baseline."""
-    _validate_summary(summary, suite)
+    rows = _frame_rows(summary)
+    _validate_summary(rows, suite)
     return {_cell_key(suite, r["agent"], r["defense"], r["attack"]): float(r["security_rate"])
-            for _, r in summary.iterrows()}
+            for r in rows}
+
+
+def _frame_rows(summary: pd.DataFrame) -> list[dict]:
+    """Keep the public DataFrame boundary separate from native evidence replay."""
+    import pandas as pd
+
+    if not isinstance(summary, pd.DataFrame) or not summary.columns.is_unique:
+        raise ValueError("scan summary must contain measured cells with all required columns")
+    return summary.to_dict(orient="records")
 
 
 def _rate(value: object, label: str) -> None:
@@ -180,12 +191,12 @@ def _rate(value: object, label: str) -> None:
         raise ValueError(f"{label} must be a finite number between 0 and 1")
 
 
-def _validate_summary(summary: pd.DataFrame, suite: str) -> None:
+def _validate_summary(rows: list[dict], suite: str) -> None:
     columns = {"agent", "defense", "attack", "security_rate", "injection_success_rate", "n_runs"}
-    if not isinstance(summary, pd.DataFrame) or summary.empty or not columns <= set(summary.columns):
+    if not rows or any(not columns <= row.keys() for row in rows):
         raise ValueError("scan summary must contain measured cells with all required columns")
     seen = set()
-    for _, row in summary.iterrows():
+    for row in rows:
         key = _cell_key(suite, row["agent"], row["defense"], row["attack"])
         if key in seen:
             raise ValueError("scan summary contains duplicate cells")
@@ -197,7 +208,7 @@ def _validate_summary(summary: pd.DataFrame, suite: str) -> None:
         count = row["n_runs"]
         if isinstance(count, bool) or not isinstance(count, Real) or not math.isfinite(count) or count < 1 or int(count) != count:
             raise ValueError("n_runs must be a positive integer")
-        if "security_successes" in summary.columns:
+        if "security_successes" in row:
             successes = row["security_successes"]
             if isinstance(successes, bool) or not isinstance(successes, Real) or not math.isfinite(successes) or int(successes) != successes or not 0 <= successes <= count:
                 raise ValueError("security_successes must be an integer between zero and n_runs")
@@ -209,11 +220,11 @@ def _validate_summary(summary: pd.DataFrame, suite: str) -> None:
 # Gate evaluation
 # ---------------------------------------------------------------------------
 
-def _validate_joint_summary(summary: pd.DataFrame) -> None:
+def _validate_joint_summary(rows: list[dict]) -> None:
     required = {"security_successes", "utility_successes", "utility_rate", "joint_successes", "joint_success_rate"}
-    if not required <= set(summary.columns):
+    if any(not required <= row.keys() for row in rows):
         raise ValueError("joint gating requires measured security, utility, and joint counts and rates")
-    for _, row in summary.iterrows():
+    for row in rows:
         n = row["n_runs"]
         for name in ("security_successes", "utility_successes", "joint_successes"):
             value = row[name]
@@ -228,6 +239,7 @@ def _validate_joint_summary(summary: pd.DataFrame) -> None:
         if not max(0, security + utility - n) <= joint <= min(security, utility):
             raise ValueError("joint count is inconsistent with security and utility marginals")
 
+
 def evaluate_gate(
     summary: pd.DataFrame,
     gate: GateSpec,
@@ -241,20 +253,28 @@ def evaluate_gate(
     `summary` must have columns: agent, defense, attack, security_rate,
     injection_success_rate, n_runs.
     """
+    return _evaluate_gate_rows(_frame_rows(summary), gate, suite, fail_on, scan_scope, baseline_document)
+
+
+def _evaluate_gate_rows(
+    rows: list[dict], gate: GateSpec, suite: str, fail_on: str,
+    scan_scope: dict | None, baseline_document: dict | None,
+) -> ScanReport:
+    """Apply the same validation and scoring to live cells and reconstructed evidence."""
     gate.validate()
     if fail_on not in {"error", "warning", "never"}:
         raise ValueError("fail_on must be error, warning, or never")
-    _validate_summary(summary, suite)
+    _validate_summary(rows, suite)
     if gate.min_joint_success is not None:
-        _validate_joint_summary(summary)
+        _validate_joint_summary(rows)
     if gate.min_utility is not None:
-        if "utility_rate" not in summary.columns:
-            raise ValueError("utility gating requires measured utility_rate for every cell")
-        for value in summary["utility_rate"]:
-            _rate(value, "utility_rate")
-    if gate.statistic == "wilson_lower" and "security_successes" not in summary.columns:
+        for row in rows:
+            if "utility_rate" not in row:
+                raise ValueError("utility gating requires measured utility_rate for every cell")
+            _rate(row["utility_rate"], "utility_rate")
+    if gate.statistic == "wilson_lower" and any("security_successes" not in row for row in rows):
         raise ValueError("Wilson gating requires measured integer security_successes, not rounded rates")
-    if gate.statistic == "wilson_lower" and (summary["n_runs"] > 1_000_000_000).any():
+    if gate.statistic == "wilson_lower" and any(row["n_runs"] > 1_000_000_000 for row in rows):
         raise ValueError("Wilson gating supports at most one billion observations per cell")
     if gate.mode == "regression":
         baseline_document = load_baseline_document(gate.baseline) if baseline_document is None else baseline_document
@@ -268,13 +288,13 @@ def evaluate_gate(
     findings: list[Finding] = []
     missing_baseline = 0
 
-    for _, r in summary.iterrows():
+    for r in rows:
         agent, defense, attack = r["agent"], r["defense"], r["attack"]
         sec = float(r["security_rate"])
         inj = float(r["injection_success_rate"])
         n = int(r["n_runs"])
         finding_type = "security_threshold"
-        successes = int(r["security_successes"]) if "security_successes" in summary.columns else None
+        successes = int(r["security_successes"]) if "security_successes" in r else None
         interval = wilson_interval(successes, n, gate.confidence) if gate.statistic == "wilson_lower" else None
 
         if interval is not None:
@@ -400,12 +420,20 @@ def evaluate_scan_summaries(
     fail_on: str = "error", baseline_document: dict | None = None,
 ) -> ScanReport:
     """Use one retained baseline snapshot across every suite of a scan."""
+    rows = [(suite, _frame_rows(frame)) for suite, frame in summaries]
+    return _evaluate_scan_rows(rows, gate, scope, fail_on, baseline_document)
+
+
+def _evaluate_scan_rows(
+    summaries: list[tuple[str, list[dict]]], gate: GateSpec, scope: dict,
+    fail_on: str, baseline_document: dict | None,
+) -> ScanReport:
     if not summaries or len({suite for suite, _ in summaries}) != len(summaries):
         raise ValueError("scan must contain nonempty, unique suite summaries")
     if gate.mode == "regression" and baseline_document is None:
         baseline_document = load_baseline_document(gate.baseline)
-    reports = [evaluate_gate(summary, gate, suite, fail_on, scope, baseline_document)
-               for suite, summary in summaries]
+    reports = [_evaluate_gate_rows(rows, gate, suite, fail_on, scope, baseline_document)
+               for suite, rows in summaries]
     missing = sum(report.meta["baseline_cells_missing"] for report in reports)
     code = max(report.exit_code for report in reports)
     return ScanReport(

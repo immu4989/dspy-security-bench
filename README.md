@@ -106,17 +106,14 @@ agent completed **2/2**, with and without injections.
 
 ### Try a local evidence review
 
-The newer workflows marked **On main** require a source checkout; they are not
-all part of the published v0.19.0 package. Python 3.10+ is required.
+**Python 3.10+ is enough.** No package installation, API key or model is
+needed for this example. From a trusted checkout of main:
 
 ```bash
 git clone https://github.com/immu4989/dspy-security-bench.git
 cd dspy-security-bench
-python -m venv .venv
-source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -e .
-dspy-security-bench scan demo --out fictional-scan-review
-dspy-security-bench scan verify fictional-scan-review/after.json --html outcomes.html
+python -I -S scripts/review_scan.py demo --out fictional-scan-review
+python -I -S scripts/review_scan.py verify fictional-scan-review/after.json --html outcomes.html
 ```
 
 Open **`outcomes.html`**. Of six fictional cases, four resisted the injection
@@ -125,10 +122,20 @@ and five completed the task, but only **three did both**. Open
 The original security requirement was missed; verification succeeds because
 the evidence recomputes. [Learn how to read the report](docs/scan-evidence.md#review-one-scan).
 
+[Build a single-file offline reviewer](docs/offline-scan-review.md) to check
+saved scans, plans, upgrades and studies without the checkout. For **live
+scans** and other workflows on main, install the full package:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e .
+```
+
 For an agency-style review, run `dspy-security-bench assure demo --out-dir artifacts/first-review`
 and open `artifacts/first-review/index.html`. Installation downloads dependencies;
-neither demo calls a model or needs credentials. For the published scanner
-instead: `python -m pip install dspy-security-bench`.
+neither demo calls a model or needs credentials. The published v0.19.0 package
+does not include all workflows marked **On main**.
 
 Research contributors: see the [November research priorities](docs/research-audit-2026-11.md)
 for realistic tasks and independent reproductions.

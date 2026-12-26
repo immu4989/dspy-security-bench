@@ -6,8 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from dspy_security_bench.jsonio import read_json_object
-from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.jsonio import canonical_sha256, read_json_object
 from dspy_security_bench.scan.evidence import MAX_BYTES, build_scan_evidence, verify_scan_evidence
 
 REVIEW_TYPE = "dspy-security-bench-scan-policy-review"

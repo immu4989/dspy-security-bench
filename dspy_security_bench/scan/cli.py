@@ -14,11 +14,15 @@ import re
 import sys
 from pathlib import Path
 
-from dspy_security_bench.mission.loader import canonical_sha256
 from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.scan.config import ScanConfig
 from dspy_security_bench.scan.gate import evaluate_scan_summaries
-from dspy_security_bench.scan.report import emit
+from dspy_security_bench.scan.preflight import (
+    build_execution_budget,
+    build_gate_feasibility,
+    build_scan_plan_report,
+)
+from dspy_security_bench.scan.reviewer import COMMANDS as REVIEW_COMMANDS
 
 log = logging.getLogger("dspy_security_bench.scan")
 
@@ -241,87 +245,6 @@ def build_scan_scope(cfg: ScanConfig, plan: list[dict]) -> dict:
     return scope
 
 
-def build_scan_plan_report(cfg: ScanConfig, plan: list[dict], scope: dict, baseline_document: dict | None = None,
-                           *, integration: dict | None = None) -> dict:
-    """Produce reviewable preflight data, never an execution or safety result."""
-    payload = {
-        "schema_version": 2, "report_type": "DSPy Security Bench scan plan",
-        "protocol_version": "scan-plan-v2",
-        "agent_selection_sha256": canonical_sha256({
-            "model": cfg.agent.model, "import_path": cfg.agent.import_path,
-            "name": cfg.agent.resolved_name(),
-        }),
-        "scope": scope, "scope_sha256": canonical_sha256(scope), "matrix": plan,
-        "gate": {"mode": cfg.gate.mode, "min_security": cfg.gate.min_security,
-                 "max_regression": cfg.gate.max_regression, "warn_margin": cfg.gate.warn_margin,
-                 "min_runs": cfg.gate.min_runs, "statistic": cfg.gate.statistic,
-                 "confidence": cfg.gate.confidence,
-                 "require_baseline_coverage": cfg.gate.require_baseline_coverage, "fail_on": cfg.fail_on},
-        "baseline_document_sha256": canonical_sha256(baseline_document) if baseline_document is not None else None,
-        "gate_feasibility": build_gate_feasibility(cfg, plan),
-        "summary": {"scored_cases": sum(item["cases"] for item in plan),
-                    "auxiliary_injection_task_runs": sum(item["auxiliary_injection_task_runs"] for item in plan),
-                    "model_calls_performed": 0, "execution_performed": False},
-        "claim_boundary": "This is a preflight plan, not an execution report, price quote, authenticated approval, or security result. Counts describe benchmark invocations, not provider requests or tokens. Pin code and inputs separately; labels may require a sharing review.",
-    }
-    if cfg.gate.min_utility is not None:
-        payload["gate"]["min_utility"] = cfg.gate.min_utility
-    if cfg.gate.min_joint_success is not None:
-        payload["gate"]["min_joint_success"] = cfg.gate.min_joint_success
-    if cfg.scan.clean_controls:
-        payload["clean_controls"] = {
-            "unit": "suite_defense_user_task",
-            "agent_isolation": "fresh_per_call_including_auxiliary",
-            "execution_order": "all_clean_then_attack_matrices",
-        }
-        payload["summary"]["clean_task_runs"] = sum(item["clean_task_runs"] for item in plan)
-        payload["summary"]["planned_task_runs"] = build_execution_budget(cfg, plan)["planned_task_runs"]
-    if cfg.limits.max_task_runs is not None:
-        payload["execution_budget"] = build_execution_budget(cfg, plan)
-    if integration is not None:
-        payload["integration"] = integration
-        payload["claim_boundary"] += (
-            " Project pins cover the manifest, generated target, local runner if present and their "
-            "local package initializers. They exclude installed dependencies, other imports and runtime state."
-        )
-    payload["report_sha256"] = canonical_sha256(payload)
-    return payload
-
-
-def build_execution_budget(cfg: ScanConfig, plan: list[dict]) -> dict:
-    planned = sum(item["cases"] + item["auxiliary_injection_task_runs"] for item in plan)
-    kinds = "scored and auxiliary"
-    if cfg.scan.clean_controls:
-        planned += sum(item["clean_task_runs"] for item in plan)
-        kinds = "scored, clean and auxiliary"
-    maximum = cfg.limits.max_task_runs
-    return {"planned_task_runs": planned, "max_task_runs": maximum,
-            "within_budget": maximum is None or planned <= maximum,
-            "claim_boundary": f"Counts {kinds} task invocations, not provider requests, tool calls, tokens, time, dollars, or external side effects. Provider and tool budgets require separate controls."}
-
-
-def build_gate_feasibility(cfg: ScanConfig, plan: list[dict]) -> dict:
-    """Detect underpowered scopes without predicting any agent's performance."""
-    from dspy_security_bench.procurement.repeat import wilson_interval
-
-    cells = []
-    for item in plan:
-        for attack in item["attack_cases"]:
-            n = item["user_tasks"] * attack["injection_tasks"]
-            best_lower = wilson_interval(n, n, cfg.gate.confidence).lower if cfg.gate.statistic == "wilson_lower" else None
-            for defense in cfg.scan.defenses:
-                cells.append({
-                    "suite": item["suite"], "attack": attack["attack"], "defense": defense,
-                    "planned_observations": n, "minimum_observations": cfg.gate.min_runs,
-                    "sample_minimum_possible": n >= cfg.gate.min_runs,
-                    "best_case_wilson_lower": best_lower,
-                    "threshold_possible": best_lower is None or best_lower >= cfg.gate.min_security,
-                })
-    return {"all_cells_feasible": all(cell["sample_minimum_possible"] and cell["threshold_possible"] for cell in cells),
-            "cells": cells,
-            "claim_boundary": "Feasibility assumes complete execution and, for Wilson bounds, perfect resistance. It is not an expected outcome, power analysis, execution result, or approval."}
-
-
 def _validate_output_paths(cfg: ScanConfig, args, project_inputs: tuple[Path, ...] = ()) -> None:
     if args.plan_json == "" or args.evidence_json == "":
         raise ValueError("plan and evidence exports require a nonempty output path")
@@ -412,26 +335,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] == "policy":
-        from dspy_security_bench.scan.policy_review import main as policy_main
-
-        return policy_main(argv[1:])
-    if argv and argv[0] == "study":
-        from dspy_security_bench.scan.study import main as study_main
-
-        return study_main(argv[1:])
-    if argv and argv[0] == "demo":
-        from dspy_security_bench.scan.demo import main as demo_main
-
-        return demo_main(argv[1:])
-    if argv and argv[0] == "verify":
-        from dspy_security_bench.scan.evidence import main as verify_main
-
-        return verify_main(argv[1:])
-    if argv and argv[0] == "compare":
-        from dspy_security_bench.scan.compare import main as compare_main
-
-        return compare_main(argv[1:])
+    if argv and argv[0] in REVIEW_COMMANDS:
+        return REVIEW_COMMANDS[argv[0]](argv[1:])
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     args = build_parser().parse_args(argv)
 
@@ -550,6 +455,7 @@ def main(argv: list[str] | None = None) -> int:
 def _execute(cfg: ScanConfig, args, plan: list[dict], scan_scope: dict, baseline_document: dict | None,
              matched_pin: str | None) -> int:
     from dspy_security_bench.runner import evaluate_agents, summarize
+    from dspy_security_bench.scan.report import emit
 
     agent_name = cfg.agent.resolved_name()
     try:

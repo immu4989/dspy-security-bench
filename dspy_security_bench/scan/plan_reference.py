@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dspy_security_bench.mission.loader import canonical_sha256
-from dspy_security_bench.scan.cli import build_scan_plan_report
+from dspy_security_bench.jsonio import canonical_sha256
 from dspy_security_bench.scan.config import ScanConfig
 from dspy_security_bench.scan.evidence import _is_digest, _labels
+from dspy_security_bench.scan.preflight import build_scan_plan_report
 
 
 def _check_matrix(matrix: list, scope: dict, clean: bool) -> None:

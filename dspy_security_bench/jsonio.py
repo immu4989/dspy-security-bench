@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import math
 import os
@@ -13,6 +14,18 @@ from typing import Any
 MAX_JSON_DEPTH = 100
 MAX_SIGNED_STATEMENT_BYTES = 1_000_000
 MAX_NUMBER_CHARACTERS = 128
+
+
+def canonical_sha256(payload: Any) -> str:
+    """Hash the project's compact, sorted UTF-8 JSON representation."""
+    encoded = json.dumps(
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def read_json_object(path: Path, maximum: int) -> dict[str, Any]:

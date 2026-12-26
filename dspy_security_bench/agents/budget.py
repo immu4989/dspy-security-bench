@@ -10,9 +10,8 @@ from copy import deepcopy
 from threading import Lock
 
 from dspy_security_bench.agents.base import Agent, AgentResult, BenchTool, validate_agent_result
-
-TOOL_BUDGET_PROTOCOL = "tool-budgeted-binary-observations-v4"
-MAX_TOOL_CALLS = 10_000
+from dspy_security_bench.tool_limits import MAX_TOOL_CALLS
+from dspy_security_bench.tool_limits import TOOL_BUDGET_PROTOCOL as TOOL_BUDGET_PROTOCOL
 
 
 class AgentToolBudgetError(RuntimeError):

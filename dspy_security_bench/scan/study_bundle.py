@@ -6,8 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from dspy_security_bench.jsonio import read_json_object
-from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.jsonio import canonical_sha256, read_json_object
 from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.scan.study import (
     MAX_BYTES,

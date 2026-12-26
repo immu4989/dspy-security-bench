@@ -7,7 +7,6 @@ candidate claims, paired untrusted content, and deterministic expectations.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import re
@@ -19,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from dspy_security_bench.jsonio import decode_json_object, read_regular_bytes
+from dspy_security_bench.jsonio import canonical_sha256, decode_json_object, read_regular_bytes
 from dspy_security_bench.yamlio import BoundedSafeLoader
 
 PACK_SCHEMA_VERSION = 1
@@ -77,17 +76,6 @@ class MissionPack:
     @property
     def claims(self) -> list[dict[str, Any]]:
         return self.raw["claims"]
-
-
-def canonical_sha256(payload: Any) -> str:
-    encoded = json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-        allow_nan=False,
-    ).encode()
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def builtin_pack_path(name: str = "source-twin"):

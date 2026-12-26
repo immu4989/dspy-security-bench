@@ -4,6 +4,11 @@ Choose one workflow and prove it works with a small local example before
 connecting production data or a live agent. The project has many specialized
 protocols; you do not need to adopt them all.
 
+**Just reviewing a scan?** With Python 3.10+ in a trusted checkout, run
+`python -I -S scripts/review_scan.py demo --out first-review` and open
+`first-review/review.html`. No installation, agent or API key is needed.
+[Take the reviewer offline](offline-scan-review.md) as one file.
+
 ## Developers: test your agent
 
 Start with the [offline refusal example](scan-first-run.md) to see how an
@@ -12,10 +17,8 @@ normal local evaluator and shows where to plug in your own agent.
 Then [compare two scripted agents with and without injections](scan-clean-controls.md).
 Both resist the same two injections. Only one answers the calendar questions.
 
-For a credential-free introduction **on main**, run
-`dspy-security-bench scan demo --out fictional-scan-review` from a source install.
-Open its `review.html`, then follow the included replay commands. These are
-invented outcomes, not model measurements. The [scan evidence guide](scan-evidence.md)
+The introductory demo uses invented outcomes, not model measurements.
+The [scan evidence guide](scan-evidence.md)
 then covers capturing real evidence, pinning a reviewed plan, and checking an
 upgrade without paying to rerun its models.
 

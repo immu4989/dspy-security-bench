@@ -9,6 +9,12 @@ before replacing a baseline or changing CI exit-code handling.
 
 ## Try it without credentials
 
+**No installation needed:** from a trusted checkout, replace
+`dspy-security-bench scan` with `python -I -S scripts/review_scan.py` for
+`demo`, `verify`, `compare`, `policy` or `study` commands in this guide.
+See [offline review](offline-scan-review.md) for a portable version and
+trust requirements. Live scans and preflight generation need the full package.
+
 ```bash
 dspy-security-bench scan demo --out fictional-scan-review
 ```

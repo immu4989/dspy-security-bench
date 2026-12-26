@@ -2,3 +2,14 @@
 /.github/syft-release.yaml text eol=lf
 /scripts/release-tools.lock text eol=lf
 /uv.lock text eol=lf
+
+# Preserve the standalone reviewer's exact source and license bytes.
+/LICENSE text eol=lf
+/NOTICE text eol=lf
+/scripts/review_scan.py text eol=lf
+/scripts/build_scan_reviewer.py text eol=lf
+/dspy_security_bench/intervals.py text eol=lf
+/dspy_security_bench/jsonio.py text eol=lf
+/dspy_security_bench/outputio.py text eol=lf
+/dspy_security_bench/tool_limits.py text eol=lf
+/dspy_security_bench/scan/*.py text eol=lf

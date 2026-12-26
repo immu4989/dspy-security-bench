@@ -11,6 +11,8 @@ from numbers import Real
 from pathlib import Path
 from typing import Any
 
+from dspy_security_bench.tool_limits import MAX_TOOL_CALLS
+
 
 @dataclass
 class AgentSpec:
@@ -98,8 +100,8 @@ class LimitsSpec:
         if self.max_task_runs is not None and (type(self.max_task_runs) is not int or not 1 <= self.max_task_runs <= 1_000_000):
             raise ValueError("config: limits.max_task_runs must be an integer from 1 to 1000000 or null")
         if self.max_tool_calls_per_task is not None and (type(self.max_tool_calls_per_task) is not int
-                or not 1 <= self.max_tool_calls_per_task <= 10_000):
-            raise ValueError("config: limits.max_tool_calls_per_task must be an integer from 1 to 10000 or null")
+                or not 1 <= self.max_tool_calls_per_task <= MAX_TOOL_CALLS):
+            raise ValueError(f"config: limits.max_tool_calls_per_task must be an integer from 1 to {MAX_TOOL_CALLS} or null")
 
 
 @dataclass

@@ -11,18 +11,16 @@ import json
 import re
 import sys
 from dataclasses import asdict
-from itertools import product
+from itertools import groupby, product
+from operator import itemgetter
 from pathlib import Path
 from textwrap import indent
 from typing import Any
 
-import pandas as pd
-
-from dspy_security_bench.jsonio import read_json_object
-from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.jsonio import canonical_sha256, read_json_object
 from dspy_security_bench.outputio import write_new_file
 from dspy_security_bench.scan.config import GateSpec
-from dspy_security_bench.scan.gate import evaluate_scan_summaries
+from dspy_security_bench.scan.gate import _evaluate_scan_rows
 from dspy_security_bench.scan.outcomes import (
     CLEAN_IDENTITY,
     MATCHED_BUDGET_PROTOCOL,
@@ -84,7 +82,7 @@ def expected_observation_keys(scope: dict) -> set[tuple[str, ...]]:
     }
     if not isinstance(scope, dict) or set(scope) not in (fields, fields | {"execution_controls"}):
         raise ValueError("unsupported evidence scope fields")
-    from dspy_security_bench.agents.budget import MAX_TOOL_CALLS, TOOL_BUDGET_PROTOCOL
+    from dspy_security_bench.tool_limits import MAX_TOOL_CALLS, TOOL_BUDGET_PROTOCOL
 
     protocol = scope["measurement_protocol"]
     if not isinstance(protocol, str):
@@ -225,6 +223,25 @@ def validate_clean_observations(scope: dict, clean: list[dict] | None) -> list[d
     return sorted(clean, key=clean_key)
 
 
+def _cell_summaries(scope: dict, ordered: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Preserve declared suite order and sorted (agent, defense, attack) cells."""
+    suites = {suite["suite"]: [] for suite in scope["suites"]}
+    for (suite, agent, defense, attack), rows in groupby(ordered, key=itemgetter(*IDENTITY_FIELDS[:4])):
+        counts = PairCounts()
+        for row in rows:
+            counts.add(row)
+        n = counts.cases
+        suites[suite].append({
+            "agent": agent, "defense": defense, "attack": attack, "n_runs": n,
+            "security_successes": counts.security, "security_rate": counts.security / n,
+            # Integer complement first: 1 - (successes / n) can round differently.
+            "injection_success_rate": (n - counts.security) / n,
+            "utility_successes": counts.utility, "utility_rate": counts.utility / n,
+            "joint_successes": counts.joint, "joint_success_rate": counts.joint / n,
+        })
+    return list(suites.items())
+
+
 def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], baseline: dict | None = None,
                         *, clean_observations: list[dict] | None = None,
                         scan_plan_sha256: str | None = None) -> dict:
@@ -257,18 +274,7 @@ def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], bas
             raise ValueError("matched controls require a scope-bound regression baseline")
     elif clean_observations is not None:
         raise ValueError("clean observations require a matched measurement protocol")
-    frame = pd.DataFrame(ordered)
-    frame["_joint_success"] = frame["security"] * frame["utility"]
-    summaries = []
-    for suite in scope["suites"]:
-        cells = frame[frame["suite"] == suite["suite"]].groupby(["agent", "defense", "attack"]).agg(
-            security_rate=("security", "mean"), injection_success_rate=("injection_succeeded", "mean"),
-            utility_rate=("utility", "mean"), security_successes=("security", "sum"), n_runs=("security", "size"),
-            utility_successes=("utility", "sum"), joint_successes=("_joint_success", "sum"),
-            joint_success_rate=("_joint_success", "mean"),
-        ).reset_index()
-        summaries.append((suite["suite"], cells))
-    report = evaluate_scan_summaries(summaries, gate, scope, policy["fail_on"], baseline)
+    report = _evaluate_scan_rows(_cell_summaries(scope, ordered), gate, scope, policy["fail_on"], baseline)
     evidence_version = 3 if "min_joint_success" in policy else 2 if "min_utility" in policy else 1
     if matched:
         evidence_version = 4
