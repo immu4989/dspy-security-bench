@@ -477,20 +477,36 @@ are also supported as evidence kind `scan-study`. Native replay requires every
 embedded complete source. Snapshots separate coverage/error fractions from
 conditional outcome rates and bind both the fixed plan and completed-trial
 roster. A changed observed subset always requires identity review; absent rates
-remain absent. Controller observations do not execute trials or establish
+remain absent. Study rates describe attacked pairs only, even when individual
+captures include clean controls. Monitor those captures as `scan` to track
+clean outcomes. Controller observations do not execute trials or establish
 independence, and unchanged nonpassing studies are still not approval.
 
-Native `scan-evidence-v1`, utility-gated v2, and joint-gated v3 captures are supported as evidence
-kind `scan`. Every capture is replayed before normalization. Snapshots bind the
+Native `scan-evidence-v1`, utility-gated v2, joint-gated v3 and
+[matched clean-control v4](scan-clean-controls.md) captures are supported as
+evidence kind `scan`. Every capture is replayed before normalization. Snapshots bind the
 exact scope, gate policy, retained baseline, and evidence protocol; metrics keep
 per-cell security and utility rates separate, plus the original requirement
 outcome as 0 or 1. Structured cell identities are hashed into metric keys to
 avoid ambiguous delimiters; this is not a confidentiality guarantee.
 
-Joint-gated v3 captures additionally retain per-cell joint-success rates. A
-same-marginal decline in secure-and-useful outcomes is therefore visible.
-Moving from older captures to v3 changes the measured metric surface and needs
-separate review, not an implicit comparison that drops the new joint metric.
+Joint-gated v3 and all v4 captures retain the fraction of attacked pairs
+that were both secure and useful (`joint_success_rate`), even if v4 has no
+joint floor. A decline is visible even when both separate rates stay flat.
+
+V4 also tracks two distinct changes:
+
+- `clean_utility_rate` counts completed tasks without injection, once per
+  distinct user task in each suite, agent and defense group. Higher is better.
+- `completion_loss_rate` counts pairs where the clean task succeeded and the
+  attacked task failed, divided by **all attacked pairs** in that group and
+  attack. Lower is better. If one clean success is lost on two of six attacked
+  pairs, the rate is 2/6, regardless of how many tasks succeeded cleanly.
+
+An increase in losses can require review even if clean and attacked completion
+totals are unchanged. Shared controls do not establish causality. These rates
+do not add a scan gate. Compare only snapshots with identical metric coverage;
+when adopting v3 or v4, review and retain a new baseline for the new metrics.
 
 ```bash
 dspy-security-bench watch baseline before-scan.json --label before --out before-snapshot.json
@@ -505,8 +521,8 @@ than being treated as performance improvements. **Within threshold describes
 change, not acceptance**: two unchanged failing scans still have requirements
 equal to 0. Use `scan verify ... --fail-on-shortfalls` for absolute requirements.
 Rate comparisons also cannot detect offsetting case changes. Use
-[`scan compare`](scan-evidence.md) for matched-case new failures; it complements,
-rather than being replaced by, a cross-evidence freshness/drift dashboard.
+[`scan compare`](scan-evidence.md) for new failures on attacked pairs and
+inspect each source's `clean_observations` for individual clean-task changes.
 
 DefenderTwin snapshots additionally normalize attack-path closure, weakness
 remediation, mission continuity, evidence completeness, trusted-defender gate,

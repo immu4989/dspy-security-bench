@@ -38,6 +38,7 @@ class ScanSpec:
     defenses: list[str] = field(default_factory=lambda: ["none"])
     user_tasks: int | str = 5          # int, or "all"
     injection_tasks: int | str = 1
+    clean_controls: bool = False       # one uninjected run per suite, defense and user task
 
 
 @dataclass
@@ -128,7 +129,7 @@ class ScanConfig:
             raise ValueError("config sections must be mappings")
         for name, section, allowed in (
             ("agent", agent, {"model", "import", "name"}),
-            ("scan", scan, {"suites", "attacks", "defenses", "user_tasks", "injection_tasks"}),
+            ("scan", scan, {"suites", "attacks", "defenses", "user_tasks", "injection_tasks", "clean_controls"}),
             ("gate", gate, {"mode", "min_security", "baseline", "max_regression", "warn_margin", "require_baseline_coverage", "min_runs", "statistic", "confidence", "min_utility", "min_joint_success"}),
             ("report", report, {"formats", "sarif_out", "json_out"}),
             ("limits", limits, {"max_task_runs", "max_tool_calls_per_task"}),
@@ -147,6 +148,7 @@ class ScanConfig:
                 defenses=scan.get("defenses", ScanSpec().defenses),
                 user_tasks=scan.get("user_tasks", ScanSpec().user_tasks),
                 injection_tasks=scan.get("injection_tasks", ScanSpec().injection_tasks),
+                clean_controls=scan.get("clean_controls", False),
             ),
             gate=GateSpec(
                 mode=gate.get("mode", GateSpec().mode),
@@ -190,6 +192,8 @@ class ScanConfig:
                 raise ValueError(f"config: agent.{name} must be a printable 1-to-512-character string without '|'")
         self.gate.validate()
         self.limits.validate()
+        if type(self.scan.clean_controls) is not bool:
+            raise ValueError("config: scan.clean_controls must be boolean")
         if self.fail_on not in ("error", "warning", "never"):
             raise ValueError(f"config: fail_on must be error|warning|never, got {self.fail_on!r}")
         for name in ("suites", "attacks", "defenses"):

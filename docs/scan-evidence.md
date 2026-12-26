@@ -95,6 +95,9 @@ dspy-security-bench scan verify scan-evidence.json --fail-on-shortfalls
 ```
 
 Evidence export requires a new file, bounded by 50 MB and 100,000 scored cases.
+Before constructing an agent, the scanner rejects exports whose required rows
+alone exceed 50 MB, including JSON-escaped labels and any clean rows. This
+is a lower bound: the final size check includes the report and baseline too.
 It cannot be combined with plan-only or write-baseline modes. Output collisions
 and incompatible modes are rejected before constructing the agent. A completed
 scan that fails its gate still writes evidence; an incomplete execution does not
@@ -113,6 +116,8 @@ never constructs an agent, resolves a provider, or invokes a model.
   measurement protocol, and reported AgentDojo distribution version.
 - Minimal case rows: those identities plus binary utility, security, and
   injection-success outcomes. Unknown row fields are not exported.
+- With [clean controls](scan-clean-controls.md), one binary utility outcome per
+  suite, agent, defense and user task, without an attack or injection ID.
 - Gate thresholds, sample minimum, uncertainty setting, and enforcement policy.
 - The baseline snapshot loaded before execution, if this is a regression scan.
   The local baseline filename is not retained.
@@ -145,7 +150,7 @@ By default, new executions use `complete-binary-observations-v4`. A local suite 
 exceptions escaping task execution or evaluation into a distinct execution error
 before AgentDojo's selected provider-error fallbacks can turn them into binary
 scores. No completed gate or evidence file is emitted for that incomplete scan.
-This covers scored pairs and auxiliary task runs. Exceptions suppressed inside
+This covers scored pairs, auxiliary task runs and optional clean controls. Exceptions suppressed inside
 an agent/SDK/evaluator remain unobservable here; deliberate AgentDojo abort
 handling retains its environment-based evaluation. AgentDojo's raw trace files
 are separate from this export. Live scans now use temporary storage by default;
@@ -219,7 +224,7 @@ or upload anything.
 
 Keep historical evidence and the revision that produced it. Exact replay is tied
 to its versioned output contract rather than silently rewriting archived evidence.
-Security-only policies keep the frozen `scan-evidence-v1` contract. Setting the
+Without clean controls, security-only policies keep `scan-evidence-v1`. Setting the
 optional `min_utility` floor produces `scan-evidence-v2`, retaining its additional
 policy field and separate task-utility findings. V1 replay does not infer a new
 utility requirement. Both versions use the same minimal primitive observations
@@ -229,6 +234,21 @@ same-pair security-AND-utility counts and an additional point-floor finding.
 V3 may include or omit the separate utility floor. Frozen v1/v2 records do not
 gain a new requirement. See [utility gate semantics](ci.md#keep-task-utility-separate-on-main)
 and [joint gating](ci.md#require-security-and-utility-on-the-same-task-pair-on-main).
+
+### Matched clean controls (on main)
+
+`scan --clean-controls` produces `scan-evidence-v4` with any of those policies.
+Verification requires both full matrices. It joins `clean_observations` to
+attacked rows by identity, checks integer binary outcomes, and recomputes
+`clean_summary` and the original attack gate. Missing, duplicated or
+substituted controls invalidate the capture. A single clean result may
+match multiple attacks or injection tasks. Count distinct clean tasks for
+clean completion and matched pairs for retained, lost, gained and neither.
+The changes are descriptive, not estimates of a causal effect.
+
+The matched protocol requests a fresh agent for every call, clean tasks
+first. Keep scope, tool limit and order fixed for comparisons; a previous
+attack-only baseline is not interchangeable. [Run the offline examples](scan-clean-controls.md).
 
 ## Compare an upgrade case by case
 
@@ -253,6 +273,14 @@ and case identities. It does not silently drop unmatched cases, relabel agents,
 or compare a different benchmark version. Both source digests are bound into
 the result. Use `--before-sha256` and `--after-sha256` for independently retained
 pins. Use a new output filename; existing files are never overwritten.
+
+For [matched clean controls](scan-clean-controls.md) (v4 evidence), comparison
+verifies both sources in full but compares **only outcomes under attack**.
+If clean completion falls from 2/2 to 0/2 while the attacked cases stay the
+same, the source digests differ but there are zero changed attack cases and
+no new regression failures. Use `scan verify FILE --html NEW_PAGE` on each
+source to inspect clean completion and its transitions separately. Both
+sources must have the same measurement protocol and tool budget.
 
 For **security and task utility separately**, every cell and the total report
 record newly failing, newly succeeding, still-successful, and still-failing

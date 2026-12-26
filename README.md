@@ -67,10 +67,12 @@ and public-sector evaluators—not a certification service or deployment approve
 
 ## Start with the problem you need to solve
 
-**An agent can resist every injection by refusing every task.** Check whether
-it also completed the user's work on the same cases. Try the
-[offline refusal example](docs/scan-first-run.md) with a real local evaluator,
-then swap in your own agent. No API key is needed for the example.
+**An agent can resist every injection by refusing every task.** In two
+scripted calendar checks, both agents resisted **2/2** injections. The
+[refusal agent](docs/scan-first-run.md) completed **0/2** tasks. The calendar
+agent completed **2/2**, with and without injections.
+[Run both locally, then try your agent](docs/scan-clean-controls.md) with
+`scan --clean-controls` on main. No API key needed for the examples.
 
 | Your task | Start here | What you get |
 | --- | --- | --- |

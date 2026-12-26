@@ -73,8 +73,15 @@ def test_smoke_cannot_succeed_by_importing_checkout():
     assert "smoke requires the wheel installed" in result.stderr
 
 
+@pytest.mark.filterwarnings("ignore:Not all injection tasks were solved:UserWarning")
 def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, capsys):
     from dspy_security_bench.cli import main
+    from dspy_security_bench.integrations import CallbackAdapter
+
+    # Mirror the isolated child's __main__ factory when invoking the CLI in-process.
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    monkeypatch.setattr(smoke.sys.modules["__main__"], "build_smoke_refusal",
+                        lambda: CallbackAdapter(lambda *args: "Declined"), raising=False)
 
     calls = []
 
@@ -92,7 +99,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 364
+    assert len(calls) == 369
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2) in calls
     assert (["scan", "verify", "tampered.json", "--html", "tampered.html"], 2) in calls
@@ -199,7 +206,15 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     assert any(args[:2] == ["federal", "verify"] and "--require-objectives" in args
                and "--expected-profile-sha256" in args and "--expected-pack-sha256" in args and expected == 1
                for args, expected in calls)
-    assert sum(args[0] == "scan" and "--plan-json" in args for args, _ in calls) == 2
+    assert sum(args[0] == "scan" and "--plan-json" in args for args, _ in calls) == 3
+    matched = [(args, code) for args, code in calls if "--clean-controls" in args]
+    assert [(args[args.index("--max-task-runs") + 1], code) for args, code in matched] == [
+        ("3", 0), ("2", 2), ("3", 1),
+    ]
+    assert "--expected-plan-sha256" in matched[-1][0]
+    assert any(args[:3] == ["scan", "verify", "matched.json"] and "--expected-sha256" in args
+               and "--html" in args and code == 0 for args, code in calls)
+    assert (["scan", "verify", "matched-altered.json", "--html", "matched-altered.html"], 2) in calls
     assert any(args[0] == "integrate" and "--dry-run" in args and expected == 0 for args, expected in calls)
     assert any(args[0] == "integrate" and "--dry-run" in args and expected == 1 for args, expected in calls)
     assert any(args[0] == "integrate" and "--detect" in args and expected == 0 for args, expected in calls)

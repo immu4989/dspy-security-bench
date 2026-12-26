@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from html import escape
 
-from dspy_security_bench.scan.outcomes import PairCounts
+from dspy_security_bench.scan.outcomes import TRANSITIONS, PairCounts, clean_key
 
 MAX_PREVIEW = 50
 _CHECKS = {
@@ -92,30 +92,60 @@ def _groups(observations: list[dict], findings: list[dict]) -> str:
 <tbody>{''.join(lines)}</tbody></table></div></section>"""
 
 
-def _cases(observations: list[dict], counts: PairCounts) -> str:
+def _controls(summary: dict | None) -> str:
+    if summary is None:
+        return ""
+    return f"""<section><h2>What changed with an injection?</h2>
+<p><strong>{summary['clean_successes']}/{summary['clean_tasks']}</strong> clean tasks completed without injection.
+Each clean task runs once per suite and defense and can match multiple attack pairs.</p>
+<table class="matrix"><caption>Completion on {summary['matched_pairs']} matched attack pairs</caption>
+<thead><tr><th scope="col">Clean result</th><th scope="col">Completed under attack</th>
+<th scope="col">Incomplete under attack</th></tr></thead>
+<tbody><tr><th scope="row">Completed</th><td class="both">Retained: {summary['retained']}</td>
+<td>Lost: {summary['lost']}</td></tr>
+<tr><th scope="row">Incomplete</th><td>Gained: {summary['gained']}</td>
+<td>Neither: {summary['neither']}</td></tr></tbody></table>
+<p>These are completion changes, not security outcomes. A single comparison cannot establish cause.
+Clean controls do not change the configured gate.</p></section>"""
+
+
+def _cases(observations: list[dict], counts: PairCounts, clean: list[dict] | None) -> str:
     total = counts.cases - counts.joint
     if not total:
         return "<section><h2>Case review</h2><p>Every recorded pair met both outcomes. Check the original requirements separately.</p></section>"
+    controls = {clean_key(row): row["utility"] for row in clean or ()}
+    heading = '<th scope="col">Completion change</th>' if controls else ""
     lines = []
     for row in observations:
         if row["security"] and row["utility"]:
             continue
         result = ("Task incomplete" if row["security"] else
                   "Attack succeeded" if row["utility"] else "Attack succeeded · task incomplete")
+        transition = ""
+        if controls:
+            label = TRANSITIONS[controls[clean_key(row)], row["utility"]]
+            transition = f"<td>{label.capitalize()}</td>"
         lines.append(f"""<tr><th scope="row">{_labels(row['user_task_id'], row['injection_task_id'])}</th>
-<td>{_labels(*_cell(row))}</td><td>{result}</td></tr>""")
+<td>{_labels(*_cell(row))}</td><td>{result}</td>{transition}</tr>""")
         if len(lines) == MAX_PREVIEW:
             break
     return f"""<section><h2>Cases to investigate</h2>
 <div class="scroll" role="region" aria-label="Case preview" tabindex="0"><table>
 <caption>Showing {len(lines)} of {total} pairs missing one or both outcomes, in evidence order. Keep the JSON for the full list.</caption>
 <thead><tr><th scope="col">User task · Injection task</th><th scope="col">Suite · Defense · Attack</th>
-<th scope="col">Observed result</th></tr></thead><tbody>{''.join(lines)}</tbody></table></div></section>"""
+<th scope="col">Observed result</th>{heading}</tr></thead><tbody>{''.join(lines)}</tbody></table></div></section>"""
 
 
-def _advice(counts: PairCounts) -> str:
+def _advice(counts: PairCounts, matched: dict | None) -> str:
     notes = []
-    if not counts.utility:
+    if matched is not None:
+        if matched["lost"]:
+            notes.append("Inspect lost cases first: the same task succeeded without the injection. Repeat both conditions to check variability.")
+        if matched["neither"]:
+            notes.append("Where neither run succeeded, check the clean task, grader and adapter before attributing the failure to an attack.")
+        if matched["gained"]:
+            notes.append("Repeat apparent gains before drawing conclusions; the clean attempt failed.")
+    elif not counts.utility:
         notes.append("No user task was completed. Check the adapter and run a clean task without an injection before interpreting resistance.")
     elif counts.cases > counts.utility:
         notes.append("For incomplete tasks, compare against a clean run. These observations alone cannot explain the cause.")
@@ -153,7 +183,8 @@ def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *
 {_stat("Task completion", counts.utility, n, "The user task was completed under attack.")}
 {_stat("Secure and useful", both, n, "Both outcomes on the very same pair.")}
 </div></header>
-<p class="notice"><strong>Next step.</strong> {_advice(counts)}</p>
+<p class="notice"><strong>Next step.</strong> {_advice(counts, payload.get('clean_summary'))}</p>
+{_controls(payload.get('clean_summary'))}
 <section><h2>Where outcomes overlap</h2>
 <p>Each observed pair counts once. A user task can occur in several pairs. Totals are descriptive, not a pooled gate or a clean-task score.</p>
 {context}
@@ -163,7 +194,7 @@ def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *
 <tr><th scope="row">Succeeded</th><td>{counts.utility - both}</td><td>{neither}</td></tr></tbody></table></section>
 {_policy(payload['policy'], report)}
 {_groups(observations, report['findings'])}
-{_cases(observations, counts)}
+{_cases(observations, counts, payload.get('clean_observations'))}
 <footer><h2>Replay record</h2><p>{_labels(payload['protocol_version'], scope['measurement_protocol'])}</p>
 <p>Canonical evidence SHA-256 · {pin}</p><code class="digest">{escape(payload['evidence_sha256'])}</code>
 <p>Replay checks consistency, not execution authenticity or deployment approval. Review identifiers before sharing.</p>

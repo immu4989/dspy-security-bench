@@ -101,8 +101,8 @@ limits:
 ```
 
 Or use `--max-task-runs 100`. This optional, inclusive bound counts scored
-cases **plus auxiliary injection-task utility runs**, across every suite,
-attack, and defense. Over-budget plans remain inspectable with `--plan` or
+cases, auxiliary injection-task runs and any requested clean controls across
+the whole matrix. Over-budget plans remain inspectable with `--plan` or
 `--plan-json`, but execution and baseline capture stop with exit 2 before agent
 construction—even with `fail_on: never`. The configured budget is included in
 the reviewed plan digest. It is disabled by default and accepts 1–1,000,000.
@@ -166,10 +166,13 @@ shortfall while allowing exit 0.
 
 Security cannot compensate for failed utility, or vice versa. The separate
 SARIF rule identifies a utility shortfall without claiming injection success.
-Neither these two rates nor their conjunction proves clean-task utility,
-per-case joint success, or production fitness. Run clean-task controls separately.
-Evidence with this option uses `scan-evidence-v2`; older v1 evidence remains
-replayable unchanged and is not silently assigned a utility requirement.
+The two rates alone do not show whether the **same pairs** passed both checks.
+For performance without injections, [add `--clean-controls`](scan-clean-controls.md)
+or set `scan.clean_controls: true`. This adds one run per suite, defense and
+user task and requests a fresh agent for every call. Clean results are
+diagnostic, not an extra gate; use `--evidence-json` to retain both arms in
+`scan-evidence-v4`. A utility floor without joint gating or clean controls uses
+`scan-evidence-v2`; older v1 evidence is not assigned a utility requirement.
 
 ### Require security and utility on the same task pair (on main)
 
@@ -205,7 +208,7 @@ Unmet joint requirements have their own SARIF rule and error severity, even
 inside the security warning margin. `fail_on: never` may make enforcement
 nonblocking but never changes the measured finding to a pass.
 
-Joint-gated evidence uses `scan-evidence-v3`, with or without a separate utility
+Without clean controls, joint gating uses `scan-evidence-v3`, with or without a separate utility
 floor. Unused optional settings do not change frozen v1/v2 evidence. The new
 floor is bound into preflight plan pins and study policy identity; review a new
 plan before changing it. Replay derives the conjunction from primitive rows,
@@ -345,7 +348,7 @@ dspy-security-bench scan --config .dspy-security-bench.yaml \
 
 This command exits without constructing an agent, even without `--plan`. It
 requires a new output file and an existing parent directory. The JSON binds the
-scope and gate settings, records scored/auxiliary counts separately, and labels
+scope and gate settings, records scored, auxiliary and optional clean counts separately, and labels
 itself as a plan rather than executed evidence. Review labels before sharing.
 Normal scan output paths are checked before execution: JSON and SARIF cannot
 share a file, alias each other, be symbolic links, or overwrite the input config

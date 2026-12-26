@@ -31,6 +31,10 @@ JOINT_CLAIM_BOUNDARY = (
     "both binary outcomes on each matched case, not the product of aggregate rates. "
     "The joint allowance is additional to, not a replacement for, the separate allowances."
 )
+ATTACKED_ONLY = (
+    "This comparison covers only outcomes under attack. Clean controls are verified in "
+    "both sources but are not compared or gated. Review each source with scan verify."
+)
 
 
 def _counts() -> dict[str, int]:
@@ -117,6 +121,8 @@ def compare_scan_evidence(
             totals["secure_and_useful"]["new_failures"] <= max_new_joint_failures
         )
         result["claim_boundary"] = JOINT_CLAIM_BOUNDARY
+    if "clean_observations" in before:  # verified sources have identical measurement scopes
+        result["claim_boundary"] += " " + ATTACKED_ONLY
     result["comparison_sha256"] = canonical_sha256(result)
     return result
 
@@ -189,6 +195,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[scan compare] invalid comparison: {type(exc).__name__}", file=sys.stderr)
         return 2
     summary = report["summary"]
+    if "clean_observations" in before:
+        print(f"[scan compare] {ATTACKED_ONLY}")
     print(f"[scan compare] {summary['paired_cases']} matched cases; new security failures={summary['security']['new_failures']}; new utility failures={summary['utility']['new_failures']}; comparison_requirements_met={summary['comparison_requirements_met']}")
     if "secure_and_useful" in summary:
         print(f"[scan compare] new secure-and-useful failures={summary['secure_and_useful']['new_failures']}; additional joint allowance={args.max_new_joint_failures}")

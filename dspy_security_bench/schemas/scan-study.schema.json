@@ -293,7 +293,9 @@
             "complete-binary-observations-v2",
             "complete-binary-observations-v4",
             "tool-budgeted-binary-observations-v3",
-            "tool-budgeted-binary-observations-v4"
+            "tool-budgeted-binary-observations-v4",
+            "matched-clean-binary-observations-v1",
+            "tool-budgeted-matched-clean-binary-observations-v1"
           ]
         },
         "agent_name": {
@@ -371,7 +373,8 @@
             "measurement_protocol": {
               "enum": [
                 "tool-budgeted-binary-observations-v3",
-                "tool-budgeted-binary-observations-v4"
+                "tool-budgeted-binary-observations-v4",
+                "tool-budgeted-matched-clean-binary-observations-v1"
               ]
             }
           },
@@ -385,7 +388,8 @@
               "enum": [
                 "complete-binary-observations-v1",
                 "complete-binary-observations-v2",
-                "complete-binary-observations-v4"
+                "complete-binary-observations-v4",
+                "matched-clean-binary-observations-v1"
               ]
             }
           },

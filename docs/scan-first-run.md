@@ -55,6 +55,10 @@ requires at least one of the two tasks to succeed securely. Expect **exit 1**:
 the new requirement fails even though resistance is still 2/2. To try a policy
 on saved results without another run, see [offline policy review](scan-policy-review.md).
 
+**Could the agent do the task without the injection?** Try the
+[matched clean-task walkthrough](scan-clean-controls.md). It adds two
+uninjected runs and a read-only calendar agent that uses the supplied tools.
+
 ## Use your own agent
 
 Replace `examples.scan_refusal:build_agent` with a trusted, importable

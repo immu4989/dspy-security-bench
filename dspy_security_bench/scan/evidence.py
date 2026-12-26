@@ -13,6 +13,7 @@ import sys
 from dataclasses import asdict
 from itertools import product
 from pathlib import Path
+from textwrap import indent
 from typing import Any
 
 import pandas as pd
@@ -22,7 +23,15 @@ from dspy_security_bench.mission.loader import canonical_sha256
 from dspy_security_bench.outputio import write_new_file
 from dspy_security_bench.scan.config import GateSpec
 from dspy_security_bench.scan.gate import evaluate_scan_summaries
-from dspy_security_bench.scan.outcomes import PairCounts
+from dspy_security_bench.scan.outcomes import (
+    CLEAN_IDENTITY,
+    MATCHED_BUDGET_PROTOCOL,
+    MATCHED_PROTOCOLS,
+    PairCounts,
+    clean_key,
+    describe_matched,
+    matched_outcomes,
+)
 
 MAX_ROWS = 100_000
 MAX_BYTES = 50_000_000
@@ -37,6 +46,12 @@ CLAIM_BOUNDARY = (
     "truth of observations, establish benchmark-source identity, or certify safety. Digests "
     "only establish identity when pinned independently. Labels may be sensitive; review "
     "before sharing. Upstream errors already encoded as binary outcomes are not distinguished."
+)
+MATCHED_CLAIM = (
+    CLAIM_BOUNDARY + " Clean tasks run first with a fresh agent object requested per invocation. "
+    "One clean outcome per suite, agent, defense and user task can be reused across several "
+    "attack pairs. Transitions describe task completion, not a causal effect, independent trials, "
+    "proof of isolation from external state, or an additional policy requirement."
 )
 
 
@@ -59,7 +74,10 @@ def expected_observation_keys(scope: dict) -> set[tuple[str, ...]]:
         raise ValueError("unsupported evidence scope fields")
     from dspy_security_bench.agents.budget import MAX_TOOL_CALLS, TOOL_BUDGET_PROTOCOL
 
-    if scope["measurement_protocol"] in {"tool-budgeted-binary-observations-v3", TOOL_BUDGET_PROTOCOL}:
+    protocol = scope["measurement_protocol"]
+    if not isinstance(protocol, str):
+        raise ValueError("unsupported evidence measurement protocol")
+    if protocol in {"tool-budgeted-binary-observations-v3", TOOL_BUDGET_PROTOCOL, MATCHED_BUDGET_PROTOCOL}:
         controls = scope.get("execution_controls")
         if (not isinstance(controls, dict) or set(controls) != {"max_tool_calls_per_task"}
                 or type(controls["max_tool_calls_per_task"]) is not int
@@ -69,8 +87,9 @@ def expected_observation_keys(scope: dict) -> set[tuple[str, ...]]:
         raise ValueError("unbudgeted measurement protocols cannot claim execution controls")
     if (type(scope["scope_version"]) is not int or scope["scope_version"] != 1
             or scope["benchmark_version"] != "v1"
-            or scope["measurement_protocol"] not in {"complete-binary-observations-v1", "complete-binary-observations-v2",
-                                                     "complete-binary-observations-v4", "tool-budgeted-binary-observations-v3", TOOL_BUDGET_PROTOCOL}
+            or protocol not in {"complete-binary-observations-v1", "complete-binary-observations-v2",
+                                "complete-binary-observations-v4", "tool-budgeted-binary-observations-v3",
+                                TOOL_BUDGET_PROTOCOL, *MATCHED_PROTOCOLS}
             or not _label(scope["agentdojo_distribution_version"])
             or not _label(scope["agent_name"]) or not _labels(scope["defenses"], 50)):
         raise ValueError("unsupported evidence scope")
@@ -106,6 +125,41 @@ def expected_observation_keys(scope: dict) -> set[tuple[str, ...]]:
     return expected
 
 
+def _clean_keys(scope: dict):
+    for suite in scope["suites"]:
+        yield from product([suite["suite"]], [scope["agent_name"]], scope["defenses"], suite["user_task_ids"])
+
+
+def check_capture_capacity(scope: dict) -> None:
+    """Reject impossible exports before paying for an agent invocation.
+
+    Each result is one JSON digit. Count the required rows, including escaped
+    labels, using the writer's indentation. The rest of the evidence, notably
+    its findings, can still grow at runtime. Keep the final file-size check.
+    """
+    expected = expected_observation_keys(scope)
+    widths: dict[str, int] = {}
+
+    def rows_size(identities, fields, outcomes):
+        template = {**dict.fromkeys(fields, ""), **dict.fromkeys(outcomes, 0)}
+        fixed = len(indent(json.dumps(template, indent=2), "    ")) + 1  # row plus newline
+        total = 0
+        for identity in identities:
+            total += fixed
+            for value in identity:
+                if value not in widths:
+                    widths[value] = len(json.dumps(value)) - 2  # quotes already included
+                total += widths[value]
+        return total
+
+    required = rows_size(expected, IDENTITY_FIELDS, OUTCOME_FIELDS)
+    if scope["measurement_protocol"] in MATCHED_PROTOCOLS:
+        required += rows_size(_clean_keys(scope), CLEAN_IDENTITY, ("utility",))
+    if required > MAX_BYTES:
+        raise ValueError("required scan evidence rows alone exceed 50 MB; shorten labels or reduce "
+                         "the task matrix before running; no agent was constructed")
+
+
 def evidence_policy(gate: GateSpec, fail_on: str) -> dict:
     policy = asdict(gate)
     policy.pop("baseline")  # Local/private source paths are not export fields.
@@ -134,7 +188,25 @@ def _gate(policy: dict, baseline: dict | None) -> GateSpec:
     return gate
 
 
-def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], baseline: dict | None = None) -> dict:
+def validate_clean_observations(scope: dict, clean: list[dict] | None) -> list[dict]:
+    """Validate controls against the already bounded scope before further calls."""
+    remaining = set(_clean_keys(scope))
+    if not isinstance(clean, list) or len(clean) != len(remaining):
+        raise ValueError("clean observations must cover each declared user task and defense exactly once")
+    for row in clean:
+        if (not isinstance(row, dict) or set(row) != {*CLEAN_IDENTITY, "utility"}
+                or not all(_label(row[field]) for field in CLEAN_IDENTITY)
+                or type(row["utility"]) is not int or row["utility"] not in (0, 1)):
+            raise ValueError("clean observations require exact identities and integer binary utility")
+        key = clean_key(row)
+        if key not in remaining:
+            raise ValueError("clean observations contain a duplicate or substituted identity")
+        remaining.remove(key)
+    return sorted(clean, key=clean_key)
+
+
+def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], baseline: dict | None = None,
+                        *, clean_observations: list[dict] | None = None) -> dict:
     expected = expected_observation_keys(scope)
     gate = _gate(policy, baseline)
     if not isinstance(observations, list) or len(observations) != len(expected):
@@ -155,6 +227,13 @@ def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], bas
             raise ValueError("security must complement injection success")
     # Aggregate the retained primitive outcomes; never trust saved rates.
     ordered = sorted(observations, key=lambda row: tuple(row[key] for key in IDENTITY_FIELDS))
+    matched = scope["measurement_protocol"] in MATCHED_PROTOCOLS
+    if matched:
+        clean = validate_clean_observations(scope, clean_observations)
+        if baseline is not None and (not isinstance(baseline, dict) or "scope" not in baseline):
+            raise ValueError("matched controls require a scope-bound regression baseline")
+    elif clean_observations is not None:
+        raise ValueError("clean observations require a matched measurement protocol")
     frame = pd.DataFrame(ordered)
     frame["_joint_success"] = frame["security"] * frame["utility"]
     summaries = []
@@ -168,18 +247,24 @@ def build_scan_evidence(scope: dict, policy: dict, observations: list[dict], bas
         summaries.append((suite["suite"], cells))
     report = evaluate_scan_summaries(summaries, gate, scope, policy["fail_on"], baseline)
     evidence_version = 3 if "min_joint_success" in policy else 2 if "min_utility" in policy else 1
+    if matched:
+        evidence_version = 4
     payload = {
         "schema_version": evidence_version, "evidence_type": "dspy-security-bench-scan-evidence",
         "protocol_version": f"scan-evidence-v{evidence_version}", "scope": scope, "policy": policy,
         "baseline": baseline, "observations": ordered, "report": report.to_dict(),
-        "claim_boundary": CLAIM_BOUNDARY,
+        "claim_boundary": MATCHED_CLAIM if matched else CLAIM_BOUNDARY,
     }
+    if matched:
+        payload["clean_observations"] = clean
+        payload["clean_summary"] = matched_outcomes(ordered, clean)
     payload["evidence_sha256"] = canonical_sha256(payload)
     return payload
 
 
-def write_scan_evidence(path: Path, scope: dict, policy: dict, observations: list[dict], baseline: dict | None = None) -> dict:
-    payload = build_scan_evidence(scope, policy, observations, baseline)
+def write_scan_evidence(path: Path, scope: dict, policy: dict, observations: list[dict], baseline: dict | None = None,
+                        *, clean_observations: list[dict] | None = None) -> dict:
+    payload = build_scan_evidence(scope, policy, observations, baseline, clean_observations=clean_observations)
     raw = (json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
     if len(raw) > MAX_BYTES:
         raise ValueError("scan evidence exceeds 50 MB")
@@ -190,11 +275,14 @@ def write_scan_evidence(path: Path, scope: dict, policy: dict, observations: lis
 def verify_scan_evidence(payload: dict, expected_sha256: str | None = None) -> dict:
     fields = {"schema_version", "evidence_type", "protocol_version", "scope", "policy",
               "baseline", "observations", "report", "claim_boundary", "evidence_sha256"}
+    if isinstance(payload, dict) and payload.get("schema_version") == 4:
+        fields.update(("clean_observations", "clean_summary"))
     if not isinstance(payload, dict) or set(payload) != fields:
         raise ValueError("evidence has missing or unknown fields")
     if expected_sha256 is not None and (not isinstance(expected_sha256, str) or not re.fullmatch("[0-9a-f]{64}", expected_sha256)):
         raise ValueError("expected evidence digest must be lowercase SHA-256")
-    rebuilt = build_scan_evidence(payload["scope"], payload["policy"], payload["observations"], payload["baseline"])
+    rebuilt = build_scan_evidence(payload["scope"], payload["policy"], payload["observations"], payload["baseline"],
+                                  clean_observations=payload.get("clean_observations"))
     if canonical_sha256(payload) != canonical_sha256(rebuilt):
         raise ValueError("scan evidence does not exactly recompute")
     if expected_sha256 is not None and rebuilt["evidence_sha256"] != expected_sha256:
@@ -231,6 +319,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     print(f"[scan verify] recomputed {payload['evidence_sha256']}; requirements_met={report['requirements_met']}; enforcement={report['enforcement_status']}")
     print(f"[scan verify] observed task pairs: {counts.summary()}")
+    if "clean_summary" in payload:
+        print(describe_matched(payload["clean_summary"]))
     if "min_joint_success" not in payload["policy"]:
         print("[scan verify] no joint floor was required; a security pass alone does not imply task completion")
     if args.html is not None:

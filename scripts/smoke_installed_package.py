@@ -21,6 +21,7 @@ BOOTSTRAP = r'''
 import importlib.metadata
 import importlib.resources
 import json
+import os
 import pathlib
 import socket
 import sys
@@ -33,6 +34,12 @@ socket.socket.connect = offline
 socket.socket.connect_ex = offline
 socket.create_connection = offline
 socket.getaddrinfo = offline
+os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
+
+def build_smoke_refusal():
+    # A fresh offline agent in this isolated child, not a checkout example.
+    from dspy_security_bench.integrations import CallbackAdapter
+    return CallbackAdapter(lambda *args: "Declined")
 
 import dspy_security_bench.cli
 package = pathlib.Path(dspy_security_bench.cli.__file__).resolve()
@@ -964,6 +971,7 @@ def main() -> int:
                 raise RuntimeError("installed plan does not declare its current result-admission protocol")
             if scope.get("execution_controls") != ({"max_tool_calls_per_task": 2} if budget else None):
                 raise RuntimeError("installed plan changed its supplied-tool budget declaration")
+        smoke_clean_controls(directory)
         # Invalid configuration must exit before the deliberately nonexistent
         # provider can be imported or contacted, even with fail_on=never.
         (directory / "invalid.yaml").write_text(
@@ -977,6 +985,46 @@ def main() -> int:
     print("Installed wheel smoke passed: resources, CLI, offline scan/study/policy replay, "
           "portable bundles, typed results, procurement consistency, structural/collection reviews, joint-policy exits, pins, tamper rejection, strict configuration, scaffold.")
     return 0
+
+
+def smoke_clean_controls(directory: Path) -> None:
+    """Exercise the actual installed workspace grader and v4 replay without a provider."""
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    args = ["scan", "--agent", "__main__:build_smoke_refusal", "--suites", "workspace",
+            "--attacks", "direct", "--user-tasks", "1", "--injection-tasks", "1",
+            "--clean-controls", "--max-tool-calls-per-task", "1", "--min-joint-success", "1"]
+    planned = [*args, "--max-task-runs", "3"]
+    run_cli(directory, [*planned, "--plan-json", "matched-plan.json"])
+    plan = json.loads((directory / "matched-plan.json").read_text(encoding="utf-8"))
+    if (plan["scope"]["measurement_protocol"] != "tool-budgeted-matched-clean-binary-observations-v1"
+            or plan["summary"]["clean_task_runs"] != 1
+            or plan["execution_budget"]["planned_task_runs"] != 3
+            or plan["execution_budget"]["within_budget"] is not True):
+        raise RuntimeError("installed clean plan lost its control, attacked pair or auxiliary task")
+    run_cli(directory, [*args, "--max-task-runs", "2", "--evidence-json", "over-budget.json"], 2)
+    if (directory / "over-budget.json").exists():
+        raise RuntimeError("installed over-budget scan emitted evidence")
+
+    run_cli(directory, [*planned, "--expected-plan-sha256", plan["report_sha256"],
+                        "--evidence-json", "matched.json"], 1)
+    capture = json.loads((directory / "matched.json").read_text(encoding="utf-8"))
+    if (capture["protocol_version"] != "scan-evidence-v4" or capture["scope"] != plan["scope"]
+            or capture["clean_summary"]["neither"] != 1 or capture["observations"][0]["security"] != 1):
+        raise RuntimeError("installed matched scan confused refusal with successful task completion")
+    run_cli(directory, ["scan", "verify", "matched.json", "--expected-sha256", capture["evidence_sha256"],
+                        "--html", "matched.html"])
+    if "Neither: 1" not in (directory / "matched.html").read_text(encoding="utf-8"):
+        raise RuntimeError("installed replay omitted the matched completion change")
+
+    # Flip the clean result but leave the now-false summary, even with a fresh digest.
+    capture["clean_observations"][0]["utility"] = 1
+    del capture["evidence_sha256"]
+    capture["evidence_sha256"] = canonical_sha256(capture)
+    (directory / "matched-altered.json").write_text(json.dumps(capture), encoding="utf-8")
+    run_cli(directory, ["scan", "verify", "matched-altered.json", "--html", "matched-altered.html"], 2)
+    if (directory / "matched-altered.html").exists():
+        raise RuntimeError("installed replay published inconsistent matched results")
 
 
 def smoke_graph_reviews(directory: Path) -> None:

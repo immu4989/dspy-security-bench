@@ -9,11 +9,14 @@ from pathlib import Path
 from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.mission.loader import canonical_sha256
 from dspy_security_bench.scan.study import (
+    ATTACKED_ONLY,
     MAX_BYTES,
     MAX_TRIALS,
     _digest,
     build_scan_study,
+    has_clean_controls,
     load_study_manifest,
+    study_boundary,
     validate_study_plan,
 )
 
@@ -33,7 +36,7 @@ def build_study_bundle(plan: dict, trials: list, evidence_by_trial: dict,
     sources = {item["evidence_sha256"]: item for item in evidence_by_trial.values()}
     bundle = {"schema_version": 1, "proof_type": BUNDLE_TYPE,
               "protocol_version": "scan-study-bundle-v1", "study": study,
-              "sources": sources, "claim_boundary": CLAIM_BOUNDARY}
+              "sources": sources, "claim_boundary": study_boundary(plan, CLAIM_BOUNDARY)}
     bundle["bundle_sha256"] = canonical_sha256(bundle)
     # Detach from callers' mutable sources and plan without altering JSON types.
     return json.loads(json.dumps(bundle, allow_nan=False))
@@ -46,7 +49,7 @@ def verify_study_bundle(bundle: dict, expected_plan_sha256: str | None = None,
     if (not isinstance(bundle, dict) or set(bundle) != fields
             or type(bundle["schema_version"]) is not int or bundle["schema_version"] != 1
             or bundle["proof_type"] != BUNDLE_TYPE or bundle["protocol_version"] != "scan-study-bundle-v1"
-            or bundle["claim_boundary"] != CLAIM_BOUNDARY or not _digest(bundle["bundle_sha256"])):
+            or not _digest(bundle["bundle_sha256"])):
         raise ValueError("invalid study bundle structure")
     if expected_bundle_sha256 is not None and (
             not _digest(expected_bundle_sha256) or expected_bundle_sha256 != bundle["bundle_sha256"]):
@@ -59,6 +62,8 @@ def verify_study_bundle(bundle: dict, expected_plan_sha256: str | None = None,
         raise ValueError("invalid study bundle report or source index")
     plan = study.get("plan")
     validate_study_plan(plan, expected_plan_sha256)
+    if bundle["claim_boundary"] != study_boundary(plan, CLAIM_BOUNDARY):
+        raise ValueError("study bundle claim boundary does not match the plan")
     declared = study.get("trials")
     if not isinstance(declared, list) or len(declared) != len(plan["trial_ids"]):
         raise ValueError("study bundle must retain the full trial roster")
@@ -123,6 +128,8 @@ def main(argv: list[str]) -> int:
     except (OSError, TypeError, ValueError) as exc:
         print(f"[scan study bundle] invalid input or output ({type(exc).__name__}); no verified bundle", file=sys.stderr)
         return 2
+    if has_clean_controls(bundle["study"]["plan"]):
+        print(f"[scan study bundle] {ATTACKED_ONLY}")
     print(f"[scan study bundle] verified {bundle['bundle_sha256']}; "
           f"complete={summary['complete_trials']}/{summary['planned_trials']}; "
           f"requirements_met={summary['study_requirements_met']}; execution authenticity not established")

@@ -5,6 +5,8 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+from dspy_security_bench.scan.compare import ATTACKED_ONLY
+
 MAX_PREVIEW_CASES = 50
 
 
@@ -37,6 +39,12 @@ def render_scan_comparison_html(report: dict) -> str:
     """
     summary = report["summary"]
     review = report["source_review"]
+    # The frozen comparison format retains the scope digest, not its fields.
+    # Use the recomputed boundary for presentation only, never as a gate.
+    matched_controls = report["claim_boundary"].endswith(ATTACKED_ONLY)
+    scope_note = f'<p class="notice">{ATTACKED_ONLY}</p>' if matched_controls else ""
+    unchanged = ("No outcomes under attack changed. Clean task completion may still differ."
+                 if matched_controls else "No case outcomes changed.")
     met = summary["comparison_requirements_met"]
     status = "New-failure allowances met" if met else "New-failure allowances exceeded"
     has_joint = "secure_and_useful" in summary
@@ -55,7 +63,7 @@ def render_scan_comparison_html(report: dict) -> str:
 <caption>Changed case preview — {len(changed)} of {_text(summary['changed_cases'])} changed cases. Full case and cell details remain in the comparison JSON.</caption>
 <thead><tr><th scope="col">Suite / case</th><th scope="col">Defense / attack</th><th scope="col">Security</th><th scope="col">Task utility</th>{joint_heading}</tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>''' if changed else
-             '<p class="empty">No case outcomes changed. Unchanged failures still matter; inspect the retained scan requirements below.</p>')
+             f'<p class="empty">{unchanged} Unchanged failures still matter; inspect the retained scan requirements below.</p>')
     policy_note = ("Source gate policy or baseline changed. Review those changes separately; this comparison gate does not approve them."
                    if review["gate_policy_changed"] or review["baseline_changed"] else
                    "Source gate policies and baseline snapshots are unchanged.")
@@ -81,7 +89,7 @@ dl{{margin:0}}dl div{{display:flex;justify-content:space-between;gap:20px;paddin
 @media print{{body{{background:white}}main{{padding:0;max-width:none}}.metrics{{grid-template-columns:1fr 1fr}}.metric,.panel{{break-inside:avoid}}.table-wrap{{overflow:visible;border:0}}table{{min-width:0;font-size:10px}}th,td{{padding:6px}}.skip{{display:none}}}}
 </style></head><body><a class="skip" href="#main">Skip to review</a><main id="main">
 <header><div class="eyebrow">DSPy Security Bench · offline review</div><h1>Same cases.<br>See what changed.</h1>
-<p class="lede">{_text(summary['paired_cases'])} matched cases. Security and task utility stay separate. Improvements do not erase newly failing cases.</p>
+<p class="lede">{_text(summary['paired_cases'])} matched cases. Security and task utility stay separate. Improvements do not erase newly failing cases.</p>{scope_note}
 <p class="status {'failed' if not met else ''}">{status}</p></header>
 <section class="metrics" aria-label="Security and utility outcomes">{_metric('Security resistance', summary['security'])}{_metric('Task utility', summary['utility'])}{joint_metric}</section>
 <p class="notice">Meeting a no-new-failures policy is not the same as meeting the original scan requirements. This page is descriptive evidence, not statistical significance, authenticated execution, or approval.</p>

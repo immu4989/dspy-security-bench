@@ -71,6 +71,9 @@ _HIGHER_METRICS = frozenset("summary." + name for name in (
     "study_utility_rate", "study_secure_and_useful_rate",
 ))
 _NON_METRICS = ("count", "trials", "seconds", "pair_count")
+_MATCHED_SCAN = "scan-evidence-v4"
+_CLEAN_RATE = re.compile(r"summary\.controls\.[0-9a-f]{64}\.clean_utility_rate")
+_LOSS_RATE = re.compile(r"summary\.cells\.[0-9a-f]{64}\.completion_loss_rate")
 MISSION_OBSERVATION_CONTRACT = STRUCTURED_CONTRACT
 _MISSION_IDENTITY_FIELDS = frozenset({
     "agent", "pack_id", "pack_version", "pack_sha256", "report_schema_version",
@@ -260,6 +263,8 @@ def verify_continuous_proof(
             errors.extend(repeated_source_observation_errors(identity))
         elif payload.get("evidence_kind") == CONTROL_KIND:
             errors.extend(control_snapshot_errors(identity, metrics))
+        elif payload.get("evidence_kind") == "scan" and not errors:
+            errors.extend(_scan_snapshot_errors(identity, metrics))
         return tuple(dict.fromkeys(errors))
     drift_fields = {
         "schema_version",
@@ -551,6 +556,73 @@ def _mission_identity_errors(identity: Any) -> tuple[str, ...]:
     return ()
 
 
+def _scan_snapshot_errors(identity: Mapping, metrics: Mapping) -> tuple[str, ...]:
+    """Check the matched metric families; only native replay can establish the matrix."""
+    invalid = ("invalid matched scan metrics or identity; rebuild from retained scan evidence",)
+    if identity.get("scan_protocol_version") != _MATCHED_SCAN:
+        return invalid if any(_CLEAN_RATE.fullmatch(k) or _LOSS_RATE.fullmatch(k) for k in metrics) else ()
+    digests = {"scope_sha256", "scan_policy_sha256", "scan_baseline_sha256"}
+    if (set(identity) != digests | {"scan_protocol_version"}
+            or not all(_digest(identity[key]) for key in digests)
+            or metrics.get("summary.requirements_met") not in (0, 1)):
+        return invalid
+    cells: dict[str, set[str]] = {}
+    controls = 0
+    for key, value in metrics.items():
+        if not 0 <= value <= 1:
+            return invalid
+        if key == "summary.requirements_met":
+            continue
+        if _CLEAN_RATE.fullmatch(key):
+            controls += 1
+            continue
+        match = re.fullmatch(r"summary\.cells\.([0-9a-f]{64})\.([a-z_]+)", key)
+        if not match:
+            return invalid
+        cells.setdefault(match[1], set()).add(match[2])
+    required = {"security_rate", "utility_rate", "joint_success_rate", "completion_loss_rate"}
+    if not 1 <= controls <= len(cells) or any(fields != required for fields in cells.values()):
+        return invalid
+    return ()
+
+
+def _scan_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Project verified observations, keeping distinct controls separate from attack pairs."""
+    from dspy_security_bench.scan.outcomes import clean_key
+
+    summary: dict[str, Any] = {
+        "requirements_met": float(payload["report"]["requirements_met"]),
+        "cells": {},
+    }
+    controls = {clean_key(row): row["utility"] for row in payload.get("clean_observations", ())}
+    if controls:
+        groups: dict[tuple[str, ...], list[int]] = {}
+        for key, utility in controls.items():
+            groups.setdefault(key[:3], []).append(utility)  # suite, agent, defense
+        summary["controls"] = {
+            canonical_sha256(key): {"clean_utility_rate": sum(values) / len(values)}
+            for key, values in groups.items()
+        }
+
+    # Hash structured cell identities to avoid delimiter collisions and keep
+    # literal labels out of metric names. Scope binds the full matrix.
+    cells: dict[tuple[str, ...], list[dict]] = {}
+    for row in payload["observations"]:
+        cell = tuple(row[field] for field in ("suite", "agent", "defense", "attack"))
+        cells.setdefault(cell, []).append(row)
+    for cell, rows in cells.items():
+        rates = {axis + "_rate": sum(row[axis] for row in rows) / len(rows)
+                 for axis in ("security", "utility")}
+        if controls or "min_joint_success" in payload["policy"]:
+            rates["joint_success_rate"] = sum(row["security"] * row["utility"] for row in rows) / len(rows)
+        if controls:
+            rates["completion_loss_rate"] = sum(
+                controls[clean_key(row)] == 1 and row["utility"] == 0 for row in rows
+            ) / len(rows)
+        summary["cells"][canonical_sha256(cell)] = rates
+    return summary
+
+
 def _comparable_summary(payload: Mapping[str, Any], kind: str) -> Mapping[str, Any]:
     if kind == "scan-study":
         study = payload["study"]
@@ -568,20 +640,7 @@ def _comparable_summary(payload: Mapping[str, Any], kind: str) -> Mapping[str, A
                if summary[axis]["observed_rate"] is not None},
         }
     if kind == "scan":
-        # Hash structured cell identities to avoid delimiter collisions and keep
-        # literal user labels out of metric names. Scope binds the full matrix.
-        cells: dict[str, list] = {}
-        for row in payload["observations"]:
-            cell = canonical_sha256([row[field] for field in ("suite", "agent", "defense", "attack")])
-            cells.setdefault(cell, []).append(row)
-        return {
-            "requirements_met": float(payload["report"]["requirements_met"]),
-            "cells": {key: {**{axis + "_rate": sum(row[axis] for row in rows) / len(rows)
-                            for axis in ("security", "utility")},
-                            **({"joint_success_rate": sum(row["security"] * row["utility"] for row in rows) / len(rows)}
-                               if "min_joint_success" in payload["policy"] else {})}
-                      for key, rows in sorted(cells.items())},
-        }
+        return _scan_summary(payload)
     if kind == "value":
         metrics = payload.get("metrics", {})
         return metrics if isinstance(metrics, Mapping) else {}
@@ -656,6 +715,11 @@ def _metric_direction(metric: str, *, evidence_kind: str | None = None) -> str:
     repeated_direction = repeated_metric_direction(metric)
     if repeated_direction is not None:
         return repeated_direction
+    if evidence_kind == "scan":
+        if _CLEAN_RATE.fullmatch(metric):
+            return "higher_is_better"
+        if _LOSS_RATE.fullmatch(metric):
+            return "lower_is_better"
     if metric in _LOWER_METRICS:
         return "lower_is_better"
     if metric in _HIGHER_METRICS or re.fullmatch(r"summary\.cells\.[0-9a-f]{64}\.(security|utility|joint_success)_rate", metric):

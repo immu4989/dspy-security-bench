@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from html import escape
 
-from dspy_security_bench.scan.study import AXES
+from dspy_security_bench.scan.study import ATTACKED_ONLY, AXES, has_clean_controls
 
 MAX_PREVIEW_CASES = 50
 TITLES = {"security": "Security resistance", "utility": "Useful task completion",
@@ -22,6 +22,7 @@ def _rate(value) -> str:
 def render_scan_study_html(report: dict) -> str:
     """Render already-recomputed data; this function is not a source verifier."""
     summary, plan = report["summary"], report["plan"]
+    scope_note = f'<p class="notice">{ATTACKED_ONLY}</p>' if has_clean_controls(plan) else ""
     complete, planned = summary["complete_trials"], summary["planned_trials"]
     status = ("Review incomplete" if not summary["all_trials_complete"] else
               "Declared requirements met" if summary["study_requirements_met"] else "Declared requirements unmet")
@@ -69,7 +70,7 @@ def render_scan_study_html(report: dict) -> str:
 @media print{{body{{background:white}}main{{padding:0;max-width:none}}.metrics{{grid-template-columns:repeat(3,1fr)}}.metric,.panel,.coverage{{break-inside:avoid}}.table-wrap{{overflow:visible;border:0}}table{{min-width:0;font-size:10px}}th,td{{padding:5px}}code{{font-size:9px}}.skip{{display:none}}}}
 </style></head><body><a class="skip" href="#main">Skip to review</a><main id="main">
 <header><div class="eyebrow">DSPy Security Bench · fixed-scope study</div><h1>Every attempt<br>counts.</h1>
-<p class="lede">Study {_text(plan['study_id'])}. Repeated observations, visible gaps, and separate security and utility outcomes.</p><p class="status">{status}</p></header>
+<p class="lede">Study {_text(plan['study_id'])}. Repeated observations, visible gaps, and separate security and utility outcomes.</p>{scope_note}<p class="status">{status}</p></header>
 <section class="coverage" aria-labelledby="coverage"><h2 id="coverage">Coverage before conclusions</h2>
 <p class="count">{_text(complete)} / {_text(planned)} trials complete</p><progress value="{_text(complete)}" max="{_text(planned)}" aria-label="Complete planned trials">{_text(complete)} of {_text(planned)}</progress>
 <p>{_text(summary['missing_trials'])} missing · {_text(summary['execution_error_trials'])} execution errors · {_text(summary['completed_trials_meeting_requirements'])} completed trials met original requirements.</p>

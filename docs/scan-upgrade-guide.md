@@ -4,14 +4,15 @@
 reviewed source commit. Do not overwrite archived inputs, reports, or baselines
 while upgrading. Keep the old revision and dependency lockfile alongside them.
 
-## Three versions with different jobs
+## Three version fields with different jobs
 
 | Field | What it identifies | Upgrade action |
 | --- | --- | --- |
 | Plan `protocol_version`: `scan-plan-v2` | Reviewed execution scope, agent selection, gate, baseline, and configured task budget | Regenerate and independently review the plan. An old v1 digest is not a valid v2 approval pin. |
 | Scope `measurement_protocol`: `complete-binary-observations-v4` | Fresh execution, escaping exceptions separated from binary scores, and typed required agent-result fields | Re-run authorized before/after systems under the same protocol. Old v1/v2 evidence replays without being relabeled. Missing/non-text answers are errors; intentional empty text is valid. |
 | Scope `measurement_protocol`: `tool-budgeted-binary-observations-v4` | V4 result/error accounting plus a declared supplied-tool admission limit per task | Requires `execution_controls.max_tool_calls_per_task`. Keep protocol and limit identical for baselines, comparisons, and studies. Old budgeted v3 still replays. This is not a sandbox. |
-| Evidence `protocol_version`: `scan-evidence-v1` or `scan-evidence-v2` | The frozen evidence/replay output contract | Security-only policies remain v1; an explicit utility floor uses v2. Both are replayable. Evidence version alone does not determine the measurement protocol. |
+| Scope `measurement_protocol`: `matched-clean-binary-observations-v1` or `tool-budgeted-matched-clean-binary-observations-v1` | One clean run per suite, defense and user task, before attacks; fresh agent per call | Opt in with [clean controls](scan-clean-controls.md). Recreate baselines with the same mode and tool limit. Unscoped baselines cannot be used. |
+| Evidence `protocol_version`: `scan-evidence-v1` through `scan-evidence-v4` | The frozen evidence/replay output contract | Without controls: v1 security, v2 utility floor, v3 joint floor. With controls: v4 retains both arms for any policy. All four replay. |
 
 A v1 evidence file can contain the new measurement protocol. Conversely, changing
 an evidence version string does not upgrade the quality of its observations.
@@ -32,7 +33,7 @@ Never edit protocol labels or rehash historical files to make them comparable.
    ```
 
    `100` is an example owner-selected task budget, not a recommendation. It
-   counts scored and auxiliary task invocations, not provider requests, tokens,
+   counts scored, auxiliary and any clean task invocations, not provider requests, tokens,
    dollars, tool actions, or time. Plan-only output is inspectable even when a
    budget or sample requirement would block execution; inspect its findings.
 4. Independently retain the plan's `report_sha256`. After authorizing the scope,

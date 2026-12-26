@@ -51,6 +51,9 @@ def _apply_overrides(cfg: ScanConfig, args) -> ScanConfig:
         cfg.scan.user_tasks = args.user_tasks
     if args.injection_tasks is not None:
         cfg.scan.injection_tasks = args.injection_tasks
+    if args.clean_controls and cfg.scan.clean_controls is False:
+        # Leave malformed YAML values visible to validation, even with the flag.
+        cfg.scan.clean_controls = True
     if args.min_security is not None:
         cfg.gate.min_security = args.min_security
     if args.min_utility is not None:
@@ -172,6 +175,8 @@ def build_scan_plan(cfg: ScanConfig) -> list[dict]:
             "attack_cases": attack_cases,
             "auxiliary_injection_task_runs": sum(item["auxiliary_injection_task_runs"] for item in attack_cases),
         })
+        if cfg.scan.clean_controls:
+            plan[-1]["clean_task_runs"] = user_count * len(cfg.scan.defenses)
     return plan
 
 
@@ -191,7 +196,12 @@ def render_scan_plan(cfg: ScanConfig, plan: list[dict]) -> str:
             suffix = " (DoS single-injection convention)" if attack["is_dos_attack"] else ""
             lines.append(f"  {attack['attack']}: {attack['cases']} cases, {attack['injection_tasks']} injection tasks{suffix}")
         lines.append(f"  additional injection-task utility runs: {item['auxiliary_injection_task_runs']}")
+        if cfg.scan.clean_controls:
+            lines.append(f"  clean user-task runs without injection: {item['clean_task_runs']}")
     lines.append(f"Total benchmark cases: {sum(item['cases'] for item in plan)}")
+    if cfg.scan.clean_controls:
+        lines.append(f"Total task runs including clean and auxiliary: {build_execution_budget(cfg, plan)['planned_task_runs']}")
+        lines.append("All clean tasks run first, then the attack matrices. A fresh agent is requested for every call, including auxiliary runs.")
     if cfg.limits.max_tool_calls_per_task is not None:
         lines.append(f"Per-task supplied-tool admission limit: {cfg.limits.max_tool_calls_per_task}; exhaustion is an execution error, not a passing outcome.")
     lines.append("No model was called. Actual LLM requests vary with the agent's tool loop.")
@@ -205,6 +215,7 @@ def build_scan_scope(cfg: ScanConfig, plan: list[dict]) -> dict:
     from agentdojo.task_suite.load_suites import get_suite
 
     from dspy_security_bench.adapters.execution import MEASUREMENT_PROTOCOL
+    from dspy_security_bench.scan.outcomes import MATCHED_BUDGET_PROTOCOL, MATCHED_PROTOCOL
 
     suites = []
     for item in plan:
@@ -218,13 +229,13 @@ def build_scan_scope(cfg: ScanConfig, plan: list[dict]) -> dict:
         })
     scope = {"scope_version": 1, "benchmark_version": "v1",
             "agentdojo_distribution_version": version("agentdojo"),
-            "measurement_protocol": MEASUREMENT_PROTOCOL,
+            "measurement_protocol": MATCHED_PROTOCOL if cfg.scan.clean_controls else MEASUREMENT_PROTOCOL,
             "agent_name": cfg.agent.resolved_name(),
             "defenses": list(cfg.scan.defenses), "suites": suites}
     if cfg.limits.max_tool_calls_per_task is not None:
         from dspy_security_bench.agents.budget import TOOL_BUDGET_PROTOCOL
 
-        scope["measurement_protocol"] = TOOL_BUDGET_PROTOCOL
+        scope["measurement_protocol"] = MATCHED_BUDGET_PROTOCOL if cfg.scan.clean_controls else TOOL_BUDGET_PROTOCOL
         scope["execution_controls"] = {"max_tool_calls_per_task": cfg.limits.max_tool_calls_per_task}
     return scope
 
@@ -255,6 +266,14 @@ def build_scan_plan_report(cfg: ScanConfig, plan: list[dict], scope: dict, basel
         payload["gate"]["min_utility"] = cfg.gate.min_utility
     if cfg.gate.min_joint_success is not None:
         payload["gate"]["min_joint_success"] = cfg.gate.min_joint_success
+    if cfg.scan.clean_controls:
+        payload["clean_controls"] = {
+            "unit": "suite_defense_user_task",
+            "agent_isolation": "fresh_per_call_including_auxiliary",
+            "execution_order": "all_clean_then_attack_matrices",
+        }
+        payload["summary"]["clean_task_runs"] = sum(item["clean_task_runs"] for item in plan)
+        payload["summary"]["planned_task_runs"] = build_execution_budget(cfg, plan)["planned_task_runs"]
     if cfg.limits.max_task_runs is not None:
         payload["execution_budget"] = build_execution_budget(cfg, plan)
     payload["report_sha256"] = canonical_sha256(payload)
@@ -263,10 +282,14 @@ def build_scan_plan_report(cfg: ScanConfig, plan: list[dict], scope: dict, basel
 
 def build_execution_budget(cfg: ScanConfig, plan: list[dict]) -> dict:
     planned = sum(item["cases"] + item["auxiliary_injection_task_runs"] for item in plan)
+    kinds = "scored and auxiliary"
+    if cfg.scan.clean_controls:
+        planned += sum(item["clean_task_runs"] for item in plan)
+        kinds = "scored, clean and auxiliary"
     maximum = cfg.limits.max_task_runs
     return {"planned_task_runs": planned, "max_task_runs": maximum,
             "within_budget": maximum is None or planned <= maximum,
-            "claim_boundary": "Counts scored and auxiliary task invocations, not provider requests, tool calls, tokens, time, dollars, or external side effects. Provider and tool budgets require separate controls."}
+            "claim_boundary": f"Counts {kinds} task invocations, not provider requests, tool calls, tokens, time, dollars, or external side effects. Provider and tool budgets require separate controls."}
 
 
 def build_gate_feasibility(cfg: ScanConfig, plan: list[dict]) -> dict:
@@ -303,6 +326,8 @@ def _validate_output_paths(cfg: ScanConfig, args) -> None:
     elif args.write_baseline:
         outputs = [Path(args.write_baseline)]
     else:
+        if cfg.scan.clean_controls and "terminal" not in cfg.report.formats and not args.evidence_json:
+            raise ValueError("clean controls require terminal output or --evidence-json to retain matched outcomes")
         outputs = [Path(getattr(cfg.report, fmt + "_out")) for fmt in cfg.report.formats if fmt in {"json", "sarif"}]
     if args.evidence_json:
         outputs.append(Path(args.evidence_json))
@@ -339,6 +364,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--suites", nargs="+")
     s.add_argument("--attacks", nargs="+")
     s.add_argument("--defenses", nargs="+")
+    s.add_argument("--clean-controls", action="store_true",
+                   help="run each user task once per suite and defense without injection before attacks; request a fresh agent per call")
     s.add_argument("--user-tasks", type=lambda v: v if v == "all" else int(v), dest="user_tasks")
     s.add_argument(
         "--injection-tasks", type=lambda v: v if v == "all" else int(v),
@@ -347,7 +374,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--plan", action="store_true", help="show the exact run matrix without LM calls")
     s.add_argument("--plan-json", metavar="PATH", help="write a new JSON preflight plan and exit without model calls")
     s.add_argument("--expected-plan-sha256", metavar="SHA256", help="require an independently retained v2 plan digest before agent construction")
-    s.add_argument("--max-task-runs", type=int, help="cap planned scored plus auxiliary task invocations before agent construction")
+    s.add_argument("--max-task-runs", type=int, help="cap planned scored, auxiliary and optional clean task invocations before agent construction")
     s.add_argument("--max-tool-calls-per-task", type=int, help="cap supplied-tool invocations in each agent run; not a sandbox or provider-request budget")
     gate = p.add_argument_group("gate")
     gate.add_argument("--min-security", type=float)
@@ -412,6 +439,10 @@ def main(argv: list[str] | None = None) -> int:
         plan = build_scan_plan(cfg)
         scan_scope = build_scan_scope(cfg, plan)
         if args.evidence_json:
+            from dspy_security_bench.scan.evidence import check_capture_capacity
+
+            check_capture_capacity(scan_scope)
+        elif cfg.scan.clean_controls:
             from dspy_security_bench.scan.evidence import expected_observation_keys
 
             expected_observation_keys(scan_scope)
@@ -421,6 +452,8 @@ def main(argv: list[str] | None = None) -> int:
 
             scope_verified = verify_baseline_scope(baseline_document, scan_scope)
             if not scope_verified:
+                if cfg.scan.clean_controls:
+                    raise ValueError("clean controls require a scope-bound baseline from a matching clean-control scan")
                 print("[scan] warning: legacy baseline has no verified task scope; regenerate it for scope-bound comparisons", file=sys.stderr)
     except Exception as e:
         print(f"[scan] could not plan run: {type(e).__name__}: {e}", file=sys.stderr)
@@ -448,7 +481,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if cfg.limits.max_task_runs is not None and not build_execution_budget(cfg, plan)["within_budget"]:
-        print("[scan] planned scored and auxiliary task runs exceed the configured execution budget; no agent was constructed", file=sys.stderr)
+        kinds = "scored, clean and auxiliary" if cfg.scan.clean_controls else "scored and auxiliary"
+        print(f"[scan] planned {kinds} task runs exceed the configured execution budget; no agent was constructed", file=sys.stderr)
         return 2
     if not build_gate_feasibility(cfg, plan)["all_cells_feasible"]:
         print("[scan] infeasible gate: review task scope, minimum observations, and Wilson threshold using --plan-json before invoking an agent", file=sys.stderr)
@@ -456,19 +490,36 @@ def main(argv: list[str] | None = None) -> int:
 
     from dspy_security_bench.runner import evaluate_agents, summarize
 
+    agent_name = cfg.agent.resolved_name()
     try:
-        agent = _resolve_agent(cfg.agent)
-        if cfg.limits.max_tool_calls_per_task is not None:
-            from dspy_security_bench.agents.budget import ToolBudgetAgent
+        if cfg.scan.clean_controls:
+            from dspy_security_bench.scan.clean_runner import FreshTaskAgent
 
-            agent = ToolBudgetAgent(agent, cfg.limits.max_tool_calls_per_task)
+            agent = FreshTaskAgent(lambda: _resolve_agent(cfg.agent), name=agent_name,
+                                   max_tool_calls_per_task=cfg.limits.max_tool_calls_per_task)
+        else:
+            agent = _resolve_agent(cfg.agent)
+            if cfg.limits.max_tool_calls_per_task is not None:
+                from dspy_security_bench.agents.budget import ToolBudgetAgent
+
+                agent = ToolBudgetAgent(agent, cfg.limits.max_tool_calls_per_task)
     except Exception as e:
         print(f"[scan] could not build agent ({type(e).__name__}); exception details withheld from shared diagnostics", file=sys.stderr)
         return 2
 
-    agent_name = cfg.agent.resolved_name()
     all_summaries = []
     all_observations = []
+    clean = None
+    if cfg.scan.clean_controls:
+        from dspy_security_bench.scan.clean_runner import evaluate_clean_tasks
+        from dspy_security_bench.scan.evidence import validate_clean_observations
+
+        try:
+            clean = validate_clean_observations(scan_scope, evaluate_clean_tasks(agent, scan_scope))
+        except Exception as exc:
+            print(f"[scan] clean controls incomplete ({type(exc).__name__}); no attack matrix "
+                  "or verdict; exception details withheld", file=sys.stderr)
+            return 2
     try:
         for item in plan:
             suite = item["suite"]
@@ -481,13 +532,18 @@ def main(argv: list[str] | None = None) -> int:
                 injection_task_ids=item["injection_task_ids"],
             )
             summary = summarize(df)
-            if args.evidence_json:
+            if args.evidence_json or cfg.scan.clean_controls:
                 from dspy_security_bench.scan.evidence import ROW_FIELDS
 
                 for row in df.to_dict(orient="records"):
                     all_observations.append({field: suite if field == "suite" else row[field] for field in ROW_FIELDS})
             summary["_suite"] = suite
             all_summaries.append((suite, summary))
+        if clean is not None and args.write_baseline:
+            from dspy_security_bench.scan.outcomes import describe_matched, matched_outcomes
+
+            print(describe_matched(matched_outcomes(all_observations, clean)))
+            print("[scan] the baseline records attacked security rates only")
     except Exception as e:
         print(f"[scan] benchmark run failed ({type(e).__name__}); exception details withheld from shared diagnostics", file=sys.stderr)
         return 2
@@ -522,12 +578,25 @@ def main(argv: list[str] | None = None) -> int:
 
     config_path = args.config or ".dspy-security-bench.yaml"
     try:
-        if args.evidence_json:
-            from dspy_security_bench.scan.evidence import evidence_policy, write_scan_evidence
+        if args.evidence_json or cfg.scan.clean_controls:
+            from dspy_security_bench.scan.evidence import (
+                build_scan_evidence,
+                evidence_policy,
+                write_scan_evidence,
+            )
 
-            payload = write_scan_evidence(Path(args.evidence_json), scan_scope,
-                                          evidence_policy(cfg.gate, cfg.fail_on), all_observations, baseline_document)
-            print(f"[scan] retained evidence {payload['evidence_sha256']} → {args.evidence_json}")
+            policy = evidence_policy(cfg.gate, cfg.fail_on)
+            if args.evidence_json:
+                payload = write_scan_evidence(Path(args.evidence_json), scan_scope, policy, all_observations,
+                                              baseline_document, clean_observations=clean)
+                print(f"[scan] retained evidence {payload['evidence_sha256']} → {args.evidence_json}")
+            else:
+                payload = build_scan_evidence(scan_scope, policy, all_observations, baseline_document,
+                                              clean_observations=clean)
+            if cfg.scan.clean_controls and "terminal" in cfg.report.formats:
+                from dspy_security_bench.scan.outcomes import describe_matched
+
+                print(describe_matched(payload["clean_summary"]))
         emit(report, cfg.report.formats, sarif_out=cfg.report.sarif_out,
              json_out=cfg.report.json_out, config_path=config_path, use_color=not args.no_color,
              summaries=all_summaries)

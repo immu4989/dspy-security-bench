@@ -29,7 +29,8 @@ def review_scan_policy(source: dict, proposed_policy: dict, expected_source_sha2
     baseline = source["baseline"] if proposed_policy.get("mode") == "regression" else None
     if proposed_policy.get("mode") == "regression" and baseline is None:
         raise ValueError("regression review requires a baseline already retained in the source")
-    reviewed = build_scan_evidence(source["scope"], proposed_policy, source["observations"], baseline)["report"]
+    reviewed = build_scan_evidence(source["scope"], proposed_policy, source["observations"], baseline,
+                                   clean_observations=source.get("clean_observations"))["report"]
     summary = {
         "observations_reused": len(source["observations"]), "model_calls_performed": 0,
         "policy_changed": canonical_sha256(source["policy"]) != canonical_sha256(proposed_policy),

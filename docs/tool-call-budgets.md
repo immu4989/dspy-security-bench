@@ -62,13 +62,19 @@ distributed budget authority.
 
 ## Preserve comparability
 
-Configured scans use measurement protocol
+Without clean controls, configured scans use measurement protocol
 `tool-budgeted-binary-observations-v4` and retain an exact
 `execution_controls.max_tool_calls_per_task` value in their frozen scope.
 Unconfigured scans use `complete-binary-observations-v4`. Both enforce the
 [typed agent-result boundary](scan-evidence.md) in addition to execution-error
 accounting. Legacy unbudgeted v1/v2 and budgeted v3 evidence remains replayable
 under its original scope; only budgeted protocols can claim this control.
+
+[Clean controls](scan-clean-controls.md) use
+`tool-budgeted-matched-clean-binary-observations-v1` with a tool limit or
+`matched-clean-binary-observations-v1` without it. The same per-call
+limit applies to clean, auxiliary and attacked runs, each on a fresh agent.
+Both matched protocols use the `scan-evidence-v4` format.
 
 Scope-bound baselines, matched comparisons, and repeated studies require the
 same budgeted protocol **and the same limit**. Do not relabel old evidence or

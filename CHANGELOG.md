@@ -17,6 +17,12 @@ several of them changed published numbers.
   upgrading does not remove old files.
 
 ### Measurement improvements
+- **Measure clean-task completion:** opt in with `scan --clean-controls` to
+  run the same user tasks without injections and see which completions were
+  retained, lost or gained. Plans include the extra work and request a fresh
+  agent per call. Replay both sets of observations from v4 evidence.
+  [Try two agents offline](docs/scan-clean-controls.md). Default scans and
+  existing evidence do not acquire extra runs or new gate requirements.
 - **See what the agent completed:** live scans now show security, task
   completion and same-case joint counts even with only a security gate.
   [Review a single capture](docs/scan-evidence.md#review-one-scan) with

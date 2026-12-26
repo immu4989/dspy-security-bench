@@ -18,6 +18,7 @@ from dspy_security_bench.scan.evidence import (
     expected_observation_keys,
     verify_scan_evidence,
 )
+from dspy_security_bench.scan.outcomes import MATCHED_PROTOCOLS
 
 MAX_TRIALS = 100
 AXES = ("security", "utility", "secure_and_useful")
@@ -31,6 +32,20 @@ CLAIM_BOUNDARY = (
     "authenticity. Truth, completeness outside the plan, and unreported attempts cannot be "
     "verified. Review identifiers before sharing; retain source evidence and provenance."
 )
+ATTACKED_ONLY = (
+    "Study rates, case counts and variability cover only outcomes under attack. "
+    "Clean controls are verified in each complete source but are not pooled or gated. "
+    "Review individual sources with scan verify."
+)
+
+
+def has_clean_controls(plan: dict) -> bool:
+    """Read the validated scope, even when no trial has complete evidence."""
+    return plan["scope"]["measurement_protocol"] in MATCHED_PROTOCOLS
+
+
+def study_boundary(plan: dict, base: str) -> str:
+    return base + " " + ATTACKED_ONLY if has_clean_controls(plan) else base
 
 
 def _identifier(value) -> bool:
@@ -162,7 +177,7 @@ def build_scan_study(plan: dict, trials: list, evidence_by_trial: dict,
         "trials": sources, "summary": summary, "cases": cases,
         "repeated_evidence_groups": [{"evidence_sha256": digest, "trial_ids": ids}
                                      for digest, ids in sorted(digest_groups.items()) if len(ids) > 1],
-        "claim_boundary": CLAIM_BOUNDARY,
+        "claim_boundary": study_boundary(plan, CLAIM_BOUNDARY),
     }
     report["study_sha256"] = canonical_sha256(report)
     return report
@@ -337,6 +352,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, TypeError) as exc:
         print(f"[scan study] invalid input or output ({type(exc).__name__}); no successful review", file=sys.stderr)
         return 2
+    if has_clean_controls(report["plan"]):
+        print(f"[scan study] {ATTACKED_ONLY}")
     if args.command == "record":
         print("[scan study] new manifest revision recorded; original retained. No model was executed; "
               "status declarations do not prove execution authenticity.")

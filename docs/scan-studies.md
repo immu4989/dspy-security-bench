@@ -140,6 +140,14 @@ an unexpected I/O failure can leave a partial output set.
 
 ## Read the results correctly
 
+For [matched clean controls](scan-clean-controls.md), each complete v4 source
+is verified in full, but study case counts, rates and variability summarize
+**only outcomes under attack**. Clean tasks do not add observations to the
+study denominator or impose an extra gate. Two trials can differ in clean
+completion and therefore have distinct evidence digests while every attacked
+case stays the same. Inspect each source with `scan verify FILE --html NEW_PAGE`
+for its clean results. Bundles retain those results in their source evidence.
+
 ### Share a self-contained, replayable bundle
 
 ```sh

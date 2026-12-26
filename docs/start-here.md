@@ -9,6 +9,8 @@ protocols; you do not need to adopt them all.
 Start with the [offline refusal example](scan-first-run.md) to see how an
 agent can pass a security-only gate while completing no tasks. It uses the
 normal local evaluator and shows where to plug in your own agent.
+Then [compare two scripted agents with and without injections](scan-clean-controls.md).
+Both resist the same two injections. Only one answers the calendar questions.
 
 For a credential-free introduction **on main**, run
 `dspy-security-bench scan demo --out fictional-scan-review` from a source install.
