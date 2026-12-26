@@ -1,5 +1,6 @@
 """JUnit reflects measured requirements, never permissive process exits or raw identifiers."""
 
+import os
 from copy import deepcopy
 from itertools import product
 from xml.etree import ElementTree as ET
@@ -9,6 +10,7 @@ import pytest
 from dspy_security_bench.scan.compare import compare_scan_evidence
 from dspy_security_bench.scan.config import GateSpec
 from dspy_security_bench.scan.evidence import (
+    MAX_ROWS,
     build_scan_evidence,
     evidence_policy,
     verify_scan_evidence,
@@ -56,6 +58,28 @@ def _review(gate, *, secure=1, complete=1, baseline=None, path=TARGET):
     assert report["passed"] and report["exit_code"] == 0
     xml = render_scan_junit(source, report, scope=path)
     return xml, _inspect(xml, report["requirements_met"])
+
+
+def test_last_observation_can_fail_three_requirements_without_one_test_per_row():
+    """Run the identical decision at the full evidence limit with DSB_FULL_SCAN_MATRIX=1."""
+    full = os.environ.get("DSB_FULL_SCAN_MATRIX") == "1"
+    size, width = (1000, 100) if full else (10, 10)
+    declared = scope(size)
+    ids = [f"i{i}" for i in range(width)]
+    declared["suites"][0]["attacks"][0]["injection_task_ids"] = ids
+    matrix = [dict(row, injection_task_id=key) for row in rows(size) for key in ids]
+    assert len(matrix) == (MAX_ROWS if full else 100)
+    policy = evidence_policy(GateSpec(min_security=1, min_utility=1, min_joint_success=1), "error")
+    for failed in (False, True):
+        if failed:
+            matrix[-1].update(utility=0, security=0, injection_succeeded=1)
+        source = build_scan_evidence(declared, policy, matrix)
+        report = verify_scan_evidence(source)
+        xml = render_scan_junit(source, report, scope="results.xml")
+        assert report["requirements_met"] is not failed
+        assert _inspect(xml, not failed) == dict.fromkeys(
+            ("security_threshold", "utility_threshold", "joint_success_threshold"), "fail" if failed else "pass",
+        )
 
 
 def test_optional_gates_use_distinct_tests_without_disclosing_labels_or_paths():

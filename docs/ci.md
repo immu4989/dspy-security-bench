@@ -433,6 +433,13 @@ path to avoid duplicate names, not a hash of the changing result. Reports
 omit raw paths, case labels and agent messages, but counts and review digests
 can still link runs. Restrict artifact access accordingly.
 
+**Check report size at the scan limit.** From a development checkout with
+test dependencies, run `DSB_FULL_SCAN_MATRIX=1 python -m pytest -q tests/test_scan_junit.py -k last_observation`.
+The synthetic 1,000 × 100 matrix tests three requirements at a 100% floor.
+Changing only the final observation from secure and useful to neither must
+flip all three tests. Both XML reports must stay under 16 KiB in this example.
+The default test runs the same check on 100 rows.
+
 #### GitHub Actions: show the failing requirement
 
 This step uses the repository's existing [annotation helper](../scripts/report_pytest_failures.py)
