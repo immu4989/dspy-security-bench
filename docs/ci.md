@@ -433,6 +433,34 @@ path to avoid duplicate names, not a hash of the changing result. Reports
 omit raw paths, case labels and agent messages, but counts and review digests
 can still link runs. Restrict artifact access accordingly.
 
+#### GitHub Actions: show the failing requirement
+
+This step uses the repository's existing [annotation helper](../scripts/report_pytest_failures.py)
+with a trusted checkout, Python 3.10+ and Bash. Supply the evidence file and
+set `REVIEWED_EVIDENCE_SHA256` independently in the job environment. Run in a
+fresh workspace. Never run scripts or read prebuilt XML from the evidence supplier.
+
+```yaml
+- name: Review pinned scan evidence
+  shell: bash
+  run: |
+    mkdir scan-results
+    status=0
+    python -I -S scripts/review_scan.py verify scan-evidence.json \
+      --expected-sha256 "$REVIEWED_EVIDENCE_SHA256" \
+      --junit scan-results/requirements.xml --fail-on-shortfalls || status=$?
+    if [ "$status" -eq 1 ] && [ -f scan-results/requirements.xml ]; then
+      python -I -S scripts/report_pytest_failures.py scan-results/requirements.xml
+    fi
+    exit "$status"
+```
+
+On a shortfall, a [GitHub error annotation](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands#setting-an-error-message)
+identifies the requirement and a short report identifier, such as
+`Scan - security threshold [a9b6bdc9bd43]`. The original exit code still
+fails the step. Invalid input fails the step without treating it as a
+measured shortfall. No source evidence is uploaded by this step.
+
 ## 4. GitHub Action
 
 Copy [`examples/injection-scan.yml`](../examples/injection-scan.yml) to

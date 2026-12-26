@@ -6,6 +6,7 @@ ASCII output keeps diagnostic rendering independent of the host console encoding
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
@@ -21,6 +22,18 @@ def escape(value: str, *, property_value: bool = False) -> str:
     if property_value:
         value = value.replace(":", "%3A").replace(",", "%2C")
     return value
+
+
+def annotation_title(case: ElementTree.Element) -> str:
+    """Shorten the repeated namespace in scan reports, never the JUnit identity."""
+    classname, name = case.get("classname", ""), case.get("name", "")
+    match = re.fullmatch(r"(verify|compare|study)\.([a-z_]{1,60})\.([0-9a-f]{24})", name)
+    if match:
+        kind, requirement, scope = match.groups()
+        if classname == f"dsb.scan.{kind}.{scope}":
+            family = {"verify": "Scan", "compare": "Upgrade comparison", "study": "Repeated study"}[kind]
+            return f"{family} - {requirement.replace('_', ' ')} [{scope[:12]}]"
+    return f"{classname}.{name}".strip(".")[:500]
 
 
 def report_failures(path: Path) -> None:
@@ -41,7 +54,7 @@ def report_failures(path: Path) -> None:
         details = (problem.text or problem.get("message") or "pytest failure").strip()
         if len(details) > MAX_DETAIL_CHARACTERS:
             details = details[:MAX_DETAIL_CHARACTERS] + "\n[diagnostic truncated]"
-        test_id = f"{case.get('classname', '')}.{case.get('name', '')}".strip(".")[:500]
+        test_id = annotation_title(case)
         print(f"::error title={escape(test_id, property_value=True)}::{escape(details)}")
     if len(failures) > MAX_FAILURES:
         print(f"::warning::Additional failures omitted; {len(failures)} failing/error cases in the JUnit report.")
