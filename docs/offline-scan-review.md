@@ -33,6 +33,13 @@ In the trusted checkout, run:
 python -I -S scripts/build_scan_reviewer.py --out reviewer.pyz
 ```
 
+**No Git access on the build machine?** A source distribution built from
+this revision also contains the builder, its inputs and the fictional
+walkthrough. Independently verify the source archive before extracting it
+in a fresh, controlled directory. Run the same command from the extracted
+project root. You do not need to install the package. A wheel alone is not
+the source tree, and older releases may not contain these scripts.
+
 Give the reviewer **the tool separately from the data**. The builder prints
 the archive's file-byte SHA-256. Retain it with the reviewed revision through
 a trusted channel. Transfer the archive through an approved process.
@@ -50,6 +57,16 @@ python -I -S -c "import hashlib; print(hashlib.sha256(open('reviewer.pyz', 'rb')
 Stop on a mismatch. The tool digest, the preflight plan's `report_sha256`
 and the scan's `evidence_sha256` identify **three separate things**.
 The latter two use canonical JSON, not a hash of the formatted file bytes.
+
+After verifying the tool, try the bundled example from the project root:
+
+```bash
+python -I -S reviewer.pyz compare site/scan-review/before.json site/scan-review/after.json \
+  --verify site/scan-review/comparison.json --junit upgrade.xml --fail-on-regression
+```
+
+With a fresh XML path, expect **exit 1**, one new security failure and one
+new task failure. This tests the review workflow, not an actual agent.
 
 ## Check a handoff
 
