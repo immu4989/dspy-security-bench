@@ -1,8 +1,48 @@
-"""Prevent upstream benchmark exception fallbacks from becoming measurements."""
+"""Isolate upstream benchmark trace storage and keep exceptions out of scores."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
+from tempfile import TemporaryDirectory, mkdtemp
+
+from dspy_security_bench.outputio import check_directory
+
 MEASUREMENT_PROTOCOL = "complete-binary-observations-v4"
+
+
+@contextmanager
+def isolated_agentdojo_traces(logdir: Path | None = None) -> Iterator[None]:
+    """Confine the upstream trace writer to a fresh directory for this call.
+
+    AgentDojo 0.1.35's benchmark logdir is a cache *reader*. Its TraceLogger
+    writes raw messages using the current delegate's logdir, falling back to
+    the installation tree. NullLogger.__enter__ does not push that delegate.
+    Set a new context-local list; never append to the shared default stack.
+    """
+    from agentdojo.logging import LOGGER_STACK, NullLogger
+
+    if logdir is None:
+        destination = TemporaryDirectory(prefix="dsb-agentdojo-")
+    else:
+        # An explicit destination opts in to retaining sensitive traces. A
+        # unique child prevents overwrites between runs and on label collisions.
+        if isinstance(logdir, str) and not logdir.strip():
+            raise ValueError("trace retention requires a nonempty directory")
+        root = Path(logdir).absolute()
+        for parent in (*reversed(root.parents), root):
+            check_directory(parent)
+        destination = nullcontext(mkdtemp(prefix="dsb-agentdojo-", dir=root))
+    with destination as directory:
+        delegate = NullLogger()
+        delegate.logdir = str(Path(directory).absolute())
+        delegate.messages = []
+        token = LOGGER_STACK.set([delegate])
+        try:
+            yield
+        finally:
+            LOGGER_STACK.reset(token)
 
 
 class BenchmarkExecutionError(RuntimeError):

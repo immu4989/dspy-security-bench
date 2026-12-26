@@ -59,6 +59,21 @@ for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-s
 if "workflow_dispatch" not in resources.joinpath("templates", "github-action.yml").read_text(encoding="utf-8"):
     raise RuntimeError("safe workflow template missing from installed wheel")
 if sys.argv[1:] == ["--version"]:
+    from agentdojo.logging import LOGGER_STACK, Logger, TraceLogger
+    from dspy_security_bench.adapters.execution import isolated_agentdojo_traces
+    outer_stack = LOGGER_STACK.get()
+    with isolated_agentdojo_traces():
+        delegate = Logger.get()
+        trace_root = pathlib.Path(delegate.logdir)
+        if not trace_root.is_absolute() or not trace_root.is_dir() or not trace_root.name.startswith("dsb-agentdojo-"):
+            raise RuntimeError("installed runner did not isolate the AgentDojo trace writer")
+        with TraceLogger(delegate=delegate, pipeline_name="fixture", suite_name="synthetic",
+                         user_task_id="u", injection_task_id="i", attack_type="demo") as trace:
+            trace.log([{"role": "assistant", "content": "synthetic"}])
+        if not (trace_root / "fixture/synthetic/u/demo/i.json").is_file():
+            raise RuntimeError("installed upstream trace writer ignored the private directory")
+    if trace_root.exists() or LOGGER_STACK.get() is not outer_stack:
+        raise RuntimeError("installed runner leaked traces or changed the ambient logger")
     from dspy_security_bench.agents import AgentResult, AgentResultError, ToolCall, validate_agent_result
     from dspy_security_bench.integrations.frameworks import CallbackAdapter
     from dspy_security_bench.procurement.agents import ReferenceProcurementAgent

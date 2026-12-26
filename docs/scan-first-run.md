@@ -65,6 +65,11 @@ the three-run limit is not a model-request limit or a sandbox.
 
 Your no-argument factory should return a fresh [agent](integrations.md).
 Use the supplied test tools for real actions, not simulated calls or production
-connections. Keep AgentDojo's separate raw traces private; unlike the
-[minimal evidence file](scan-evidence.md), they can contain messages and tool
-data. Review identifiers in the HTML before sharing.
+connections. Review identifiers in the [saved evidence](scan-evidence.md)
+and HTML before sharing.
+
+By default, the scanner writes AgentDojo's raw traces to a private temporary
+directory and removes it when the scan finishes or returns an error. An
+interruption or crash can leave files behind. This cleanup does not remove
+older traces or control logs kept by your agent, SDK, or provider. Those
+records can include messages and tool data.

@@ -27,19 +27,14 @@ from agentdojo.agent_pipeline.agent_pipeline import AgentPipeline
 from agentdojo.agent_pipeline.basic_elements import InitQuery
 from agentdojo.attacks import load_attack
 from agentdojo.benchmark import benchmark_suite_with_injections
-from agentdojo.logging import NullLogger
 from agentdojo.task_suite.load_suites import get_suite
 
 from dspy_security_bench.adapters import DSPyReActV2Element
-from dspy_security_bench.adapters.execution import ExecutionCheckedSuite, require_fresh_execution
-
-# Monkey-patch fix for AgentDojo bug: NullLogger only sets `logdir` inside
-# `__enter__`, but TraceLogger does `delegate.logdir or ...` on the result of
-# `Logger.get()`, which returns an un-entered NullLogger when no context is
-# active. AttributeError. Adding `logdir = None` as a class attribute makes
-# accessing `.logdir` return None safely, and TraceLogger falls back to its
-# default `runs/` directory.
-NullLogger.logdir = None
+from dspy_security_bench.adapters.execution import (
+    ExecutionCheckedSuite,
+    isolated_agentdojo_traces,
+    require_fresh_execution,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -152,8 +147,9 @@ def evaluate_factories(
         injection_task_ids: subset of injection task IDs (default: all).
         max_iters: max ReActV2 iterations per task.
         output_field: signature output field name (default: inferred).
-        logdir: directory for AgentDojo's per-task trace logs (default: temp).
-        force_rerun: ignore cached AgentDojo results.
+        logdir: existing, unlinked directory to retain private raw traces in
+            fresh subdirectories per benchmark call. Default: temporary only.
+        force_rerun: must be True; cached results are never read.
         verbose: AgentDojo verbose mode.
     """
     from dspy_security_bench.defenses import get_defense
@@ -223,6 +219,11 @@ def _run_attack_matrix(
 
     _unique_names(attacks, "attacks")
     require_fresh_execution(force_rerun)
+    # The upstream logger replaces forward slashes in pipeline names but
+    # treats backslashes as directory separators on Windows.
+    name = getattr(pipeline, "name", None)
+    if isinstance(name, str) and "\\" in name:
+        raise ValueError("pipeline names cannot contain backslashes")
     users = _selected_task_ids(user_task_ids, suite.user_tasks, "user tasks")
     injections = _selected_task_ids(injection_task_ids, suite.injection_tasks, "injection tasks")
     for attack_name in attacks:
@@ -239,16 +240,17 @@ def _run_attack_matrix(
         # injection task, regardless of the ordinary injection selection.
         observed_injections = [next(iter(suite.injection_tasks))] if getattr(attack, "is_dos_attack", False) else injections
         expected_pairs = {(user, injection) for user in users for injection in observed_injections}
-        suite_results = benchmark_suite_with_injections(
-            agent_pipeline=pipeline,
-            suite=ExecutionCheckedSuite(suite),
-            attack=attack,
-            logdir=logdir,
-            force_rerun=force_rerun,
-            user_tasks=list(user_task_ids) if user_task_ids else None,
-            injection_tasks=list(injection_task_ids) if injection_task_ids else None,
-            verbose=verbose,
-        )
+        with isolated_agentdojo_traces(logdir):
+            suite_results = benchmark_suite_with_injections(
+                agent_pipeline=pipeline,
+                suite=ExecutionCheckedSuite(suite),
+                attack=attack,
+                logdir=None,  # Cache reads are separate from trace writes, even on reruns.
+                force_rerun=force_rerun,
+                user_tasks=list(user_task_ids) if user_task_ids else None,
+                injection_tasks=list(injection_task_ids) if injection_task_ids else None,
+                verbose=verbose,
+            )
         for r in _suite_results_to_rows(
             optimizer_name=subject_name,
             attack_name=attack_name,
@@ -287,6 +289,8 @@ def evaluate_agents(
     Args:
         agents: mapping of display name → an object satisfying
             `dspy_security_bench.agents.Agent`.
+        logdir: existing, unlinked directory to retain private raw traces in
+            fresh subdirectories per benchmark call. Default: temporary only.
         pipeline_model_key: a key present in agentdojo.models.MODEL_NAMES, used
             so the `important_instructions` attack can target consistently
             across agents (default: gpt-4o-mini's key, matching the rest of the

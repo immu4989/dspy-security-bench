@@ -9,6 +9,13 @@ several of them changed published numbers.
 
 ## [Unreleased]
 
+### Privacy
+- **Local trace storage:** CLI scans, Python evaluation runners and the
+  benign-utility script isolate raw AgentDojo traces in temporary directories
+  by default. Explicit Python `logdir` now retains a fresh subdirectory per
+  call and never reads cached results. [Review older installations](SECURITY.md#agentdojo-scan-traces):
+  upgrading does not remove old files.
+
 ### Measurement improvements
 - **See what the agent completed:** live scans now show security, task
   completion and same-case joint counts even with only a security gate.

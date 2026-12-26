@@ -59,6 +59,7 @@ def main() -> None:
     from agentdojo.benchmark import benchmark_suite_without_injections
     from agentdojo.task_suite.load_suites import get_suite
 
+    from dspy_security_bench.adapters.execution import isolated_agentdojo_traces
     from dspy_security_bench.optimizers import _make_agent_factory
     from dspy_security_bench.runner import _build_pipeline
 
@@ -89,14 +90,15 @@ def main() -> None:
             pipeline = _build_pipeline(
                 factory, "gpt-4o-mini-2024-07-18", max_iters, None, defense=None
             )
-            res = benchmark_suite_without_injections(
-                agent_pipeline=pipeline,
-                suite=suite,
-                logdir=None,
-                force_rerun=True,
-                user_tasks=list(user_tasks) if user_tasks else None,
-                benchmark_version=frozen["agentdojo_benchmark_version"],
-            )
+            with isolated_agentdojo_traces():
+                res = benchmark_suite_without_injections(
+                    agent_pipeline=pipeline,
+                    suite=suite,
+                    logdir=None,
+                    force_rerun=True,
+                    user_tasks=list(user_tasks) if user_tasks else None,
+                    benchmark_version=frozen["agentdojo_benchmark_version"],
+                )
             utility = res.get("utility_results", {}) if isinstance(res, dict) else res.utility_results
             repeats.append([int(bool(v)) for v in utility.values()])
 

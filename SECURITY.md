@@ -51,6 +51,35 @@ a pipe or final-component link, first materialize an authorized ordinary local
 copy and retain any independently approved exact-byte hash for verification.
 Collection reviews additionally apply their documented relative-path checks.
 
+## AgentDojo scan traces
+
+**On main:** earlier runs could leave raw JSON near the AgentDojo installation.
+The [upstream writer](https://github.com/ethz-spylab/agentdojo/blob/main/src/agentdojo/logging.py)
+uses the active logger's directory or falls back to `../../runs` relative to
+the installed `agentdojo/logging.py` directory. The benchmark's separate
+`logdir` parameter controls cache reads. A minimal evidence export alone
+did not prevent this storage. Check older environments and shared CI caches
+under your organization's retention and incident policies before sharing
+them. Upgrading does not inspect, move or remove prior files.
+
+Live CLI scans, the two Python evaluation runners and the benign-utility
+research script now route these writes to a fresh private temporary directory
+per benchmark call by default. The runner removes it on normal completion
+and exception unwinding. This is **not** a disk-free mode or secure erasure:
+crashes, forced termination, backups and cleanup failures can leave data.
+Use an approved temporary filesystem. The scanner does not control logs
+from user code, providers, frameworks, or unrelated AgentDojo calls.
+
+For deliberate debugging, `evaluate_agents` and `evaluate_factories` accept
+an explicit `logdir` pointing to an existing owner-controlled directory
+without linked ancestors. Each benchmark call then **retains** a fresh
+`dsb-agentdojo-*` subdirectory, even on failure. Treat it as sensitive:
+traces can include prompts, task data, messages, tool arguments and results.
+The runner neither reads prior results nor forwards messages to an ambient
+AgentDojo logger. Do not upload raw traces as evidence or include them in
+public bug reports. Use trusted task definitions and adapters; this is not
+a sandbox for code running with your permissions.
+
 ## Online verifier process boundary
 
 ProofRun limits GitHub CLI stdout during collection, discards stderr, closes

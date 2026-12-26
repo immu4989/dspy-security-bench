@@ -147,8 +147,10 @@ before AgentDojo's selected provider-error fallbacks can turn them into binary
 scores. No completed gate or evidence file is emitted for that incomplete scan.
 This covers scored pairs and auxiliary task runs. Exceptions suppressed inside
 an agent/SDK/evaluator remain unobservable here; deliberate AgentDojo abort
-handling retains its environment-based evaluation. Existing raw provider/trace
-logging is outside the content-minimal export guarantee.
+handling retains its environment-based evaluation. AgentDojo's raw trace files
+are separate from this export. Live scans now use temporary storage by default;
+see [trace retention and older installations](../SECURITY.md#agentdojo-scan-traces)
+for the limits, explicit Python retention, and independent provider logging.
 
 V4 additionally checks the framework-neutral result contract before scoring:
 `AgentResult.final_answer` must be text; supplied traces must be lists of

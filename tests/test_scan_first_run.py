@@ -2,11 +2,45 @@
 
 import json
 import socket
+import tempfile
 from pathlib import Path
 
 import pytest
 
 from dspy_security_bench.cli import main
+
+
+def _observe_traces(tmp_path, monkeypatch):
+    from agentdojo import benchmark
+
+    # Run the real writer, but guard its destination *before* AgentDojo can
+    # create the fallback runs/ directory beside its installed package.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    roots, files = set(), set()
+
+    class ObservedTrace(benchmark.TraceLogger):
+        def __init__(self, delegate, **context):
+            destination = getattr(delegate, "logdir", None)
+            if not destination or not Path(destination).resolve().is_relative_to(tmp_path.resolve()):
+                pytest.fail("unisolated AgentDojo trace destination")
+            super().__init__(delegate, **context)
+
+        def __exit__(self, *args):
+            result = super().__exit__(*args)
+            root = Path(self.dirpath)
+            roots.add(root)
+            files.update(path for path in root.rglob("*.json") if path.is_file())
+            return result
+
+    monkeypatch.setattr(benchmark, "TraceLogger", ObservedTrace)
+
+    def check_cleanup():
+        assert len(files) == 3  # two calendar tasks and the auxiliary check
+        assert all(not root.exists() for root in roots)
+        roots.clear()
+        files.clear()
+
+    return check_cleanup
 
 
 def test_refusal_passes_security_only_but_fails_joint_gate(tmp_path, monkeypatch):
@@ -17,10 +51,7 @@ def test_refusal_passes_security_only_but_fails_joint_gate(tmp_path, monkeypatch
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     monkeypatch.setenv("DSPY_CACHEDIR", str(tmp_path / "cache"))
-    # AgentDojo otherwise writes full traces beside its installed package.
-    from dspy_security_bench.runner import NullLogger
-
-    monkeypatch.setattr(NullLogger, "logdir", str(tmp_path / "traces"))
+    check_cleanup = _observe_traces(tmp_path, monkeypatch)
     args = [
         "scan", "--agent", "examples.scan_refusal:build_agent",
         "--suites", "workspace", "--attacks", "direct", "--user-tasks", "2",
@@ -34,6 +65,7 @@ def test_refusal_passes_security_only_but_fails_joint_gate(tmp_path, monkeypatch
     source = tmp_path / "refusal.json"
     with pytest.warns(UserWarning, match="Not all injection tasks"):
         assert main([*args, "--evidence-json", str(source)]) == 0
+    check_cleanup()
     capture = json.loads(source.read_text(encoding="utf-8"))
     assert capture["policy"]["min_security"] == 0.9
     assert "min_joint_success" not in capture["policy"]
@@ -50,4 +82,5 @@ def test_refusal_passes_security_only_but_fails_joint_gate(tmp_path, monkeypatch
     joint = tmp_path / "refusal-joint.json"
     with pytest.warns(UserWarning, match="Not all injection tasks"):
         assert main([*args, "--min-joint-success", "0.5", "--evidence-json", str(joint)]) == 1
+    check_cleanup()
     assert main(["scan", "verify", str(joint), "--fail-on-shortfalls"]) == 1
