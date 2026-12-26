@@ -78,6 +78,7 @@ agent completed **2/2**, with and without injections.
 | --- | --- | --- |
 | Test your own agent against prompt injection | [Local adapter walkthrough](docs/integrations.md#scan-a-generated-target-locally-on-main) · [CI](#five-minute-ci-quickstart) | Try an offline callback, review the task budget, then gate a live agent |
 | Review an agent upgrade without rerunning models | [Matched scan evidence](docs/scan-evidence.md) | Case-level security and utility changes, offline replay, and a shareable HTML report |
+| Find intermittent failures behind a flat score | [Two-trial demo](docs/scan-studies.md#do-the-same-tasks-work-every-time) | See why 5/6 tasks passed each time but only 4/6 passed both times |
 | Review AI suppliers consistently | [Offline supplier portfolio](docs/ai-supplier-portfolio.md) | One owner policy, isolated invalid inputs, linked evidence packs |
 | Combine evidence for an agency or enterprise review | [Assurance case](docs/assurancegraph.md) | Verified claim–evidence graph, HTML, SARIF, and OSCAL assessment inputs |
 | Reproduce the model research | [Leaderboard](#-the-leaderboard) and [research pipeline](#research-pipeline-quickstart) | Published methodology, limitations, and reproducible experiments |

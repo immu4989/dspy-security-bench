@@ -474,13 +474,40 @@ See [migration guidance](migration-evidence-integrity.md#control-monitoring-exec
 
 Portable [scan study bundles](scan-studies.md#share-a-self-contained-replayable-bundle)
 are also supported as evidence kind `scan-study`. Native replay requires every
-embedded complete source. Snapshots separate coverage/error fractions from
-conditional outcome rates and bind both the fixed plan and completed-trial
-roster. A changed observed subset always requires identity review; absent rates
-remain absent. Study rates describe attacked pairs only, even when individual
-captures include clean controls. Monitor those captures as `scan` to track
-clean outcomes. Controller observations do not execute trials or establish
-independence, and unchanged nonpassing studies are still not approval.
+embedded complete source. Snapshots separate coverage and execution errors
+from outcome rates. They bind the fixed plan (including any clean consistency
+floor) and the IDs of completed trials. Changing either requires review, even
+with identical rates. If metric coverage changes, compare the native reports
+separately and retain a new baseline.
+
+V1 studies measure attacked pairs only, even with matched captures. Opting
+into `--include-clean-controls` when planning a v2 study adds these metrics
+under `summary`. Each clean task is distinct by suite, agent, defense and user
+task, regardless of how many attacks target it.
+
+- `study_clean_utility_rate`: clean successes divided by clean observations
+  across completed trials. Absent until one trial completes. Higher is better.
+- `study_clean_consistency_rate`: fraction of distinct clean tasks that
+  succeeded in **every planned trial**. Absent while any trial is missing or
+  errored. Higher is better.
+- `study_clean_varied_task_fraction`: fraction of distinct tasks with both
+  success and failure across completed trials. Absent until two trials complete.
+  Any change requires review, even within the regression allowance: consistent
+  failure is not an improvement.
+
+Standalone `watch verify` checks v2 metric ranges and whether coverage,
+execution errors, reuse and the presence of rates fit a possible trial roster.
+It cannot recover the roster from its digest. For example, 50% coverage could
+mean one of two trials (no variation metric) or two of four (variation
+required). Use
+`watch verify snapshot.json --evidence study-bundle.json` to check the actual
+completed trials, metric coverage and outcomes against the retained sources.
+
+For example, if only task A succeeds in both of two trials, completion and
+consistency are both 50% across tasks A and B. If only A succeeds in the first
+trial and only B in the second, completion stays at 50%, consistency falls to
+0%, and both tasks vary. Controller observations do not execute trials or
+establish independence. An unchanged nonpassing study is still not approval.
 
 Native `scan-evidence-v1`, utility-gated v2, joint-gated v3 and
 [matched clean-control v4](scan-clean-controls.md) captures are supported as

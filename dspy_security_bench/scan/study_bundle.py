@@ -8,12 +8,13 @@ from pathlib import Path
 
 from dspy_security_bench.jsonio import read_json_object
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.scan.study import (
-    ATTACKED_ONLY,
     MAX_BYTES,
     MAX_TRIALS,
     _digest,
     build_scan_study,
+    describe_controls,
     has_clean_controls,
     load_study_manifest,
     study_boundary,
@@ -34,8 +35,9 @@ def build_study_bundle(plan: dict, trials: list, evidence_by_trial: dict,
                        expected_plan_sha256: str | None = None) -> dict:
     study = build_scan_study(plan, trials, evidence_by_trial, expected_plan_sha256)
     sources = {item["evidence_sha256"]: item for item in evidence_by_trial.values()}
-    bundle = {"schema_version": 1, "proof_type": BUNDLE_TYPE,
-              "protocol_version": "scan-study-bundle-v1", "study": study,
+    version = study["schema_version"]
+    bundle = {"schema_version": version, "proof_type": BUNDLE_TYPE,
+              "protocol_version": f"scan-study-bundle-v{version}", "study": study,
               "sources": sources, "claim_boundary": study_boundary(plan, CLAIM_BOUNDARY)}
     bundle["bundle_sha256"] = canonical_sha256(bundle)
     # Detach from callers' mutable sources and plan without altering JSON types.
@@ -47,8 +49,9 @@ def verify_study_bundle(bundle: dict, expected_plan_sha256: str | None = None,
     fields = {"schema_version", "proof_type", "protocol_version", "study", "sources",
               "claim_boundary", "bundle_sha256"}
     if (not isinstance(bundle, dict) or set(bundle) != fields
-            or type(bundle["schema_version"]) is not int or bundle["schema_version"] != 1
-            or bundle["proof_type"] != BUNDLE_TYPE or bundle["protocol_version"] != "scan-study-bundle-v1"
+            or type(bundle["schema_version"]) is not int or bundle["schema_version"] not in (1, 2)
+            or bundle["proof_type"] != BUNDLE_TYPE
+            or bundle["protocol_version"] != f"scan-study-bundle-v{bundle['schema_version']}"
             or not _digest(bundle["bundle_sha256"])):
         raise ValueError("invalid study bundle structure")
     if expected_bundle_sha256 is not None and (
@@ -62,6 +65,8 @@ def verify_study_bundle(bundle: dict, expected_plan_sha256: str | None = None,
         raise ValueError("invalid study bundle report or source index")
     plan = study.get("plan")
     validate_study_plan(plan, expected_plan_sha256)
+    if bundle["schema_version"] != plan["schema_version"]:
+        raise ValueError("bundle version must match its study plan")
     if bundle["claim_boundary"] != study_boundary(plan, CLAIM_BOUNDARY):
         raise ValueError("study bundle claim boundary does not match the plan")
     declared = study.get("trials")
@@ -102,19 +107,17 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv[1:])
     try:
         if argv[0] == "bundle":
-            if args.out.exists() or args.out.is_symlink() or not args.out.parent.is_dir():
-                raise ValueError("bundle output must be a new file beneath an existing directory")
+            check_new_path(args.out)
             inputs = load_study_manifest(args.path, args.expected_plan_sha256)
             bundle = build_study_bundle(*inputs, args.expected_plan_sha256)
             raw = (json.dumps(bundle, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8")
             if len(raw) > MAX_BYTES:
                 raise ValueError("study bundle exceeds 50 MB")
             summary = verify_study_bundle(bundle, args.expected_plan_sha256)
-            with args.out.open("xb") as stream:
-                stream.write(raw)
+            write_new_file(args.out, raw)
         else:
-            if args.html and (args.html.exists() or args.html.is_symlink() or not args.html.parent.is_dir()):
-                raise ValueError("bundle HTML output must be a new file beneath an existing directory")
+            if args.html:
+                check_new_path(args.html)
             bundle = read_json_object(args.path, MAX_BYTES)
             summary = verify_study_bundle(bundle, args.expected_plan_sha256, args.expected_bundle_sha256)
             if args.html:
@@ -123,13 +126,12 @@ def main(argv: list[str]) -> int:
                 raw = render_scan_study_html(bundle["study"]).encode("utf-8")
                 if len(raw) > MAX_BYTES:
                     raise ValueError("bundle HTML exceeds 50 MB")
-                with args.html.open("xb") as stream:
-                    stream.write(raw)
+                write_new_file(args.html, raw)
     except (OSError, TypeError, ValueError) as exc:
         print(f"[scan study bundle] invalid input or output ({type(exc).__name__}); no verified bundle", file=sys.stderr)
         return 2
     if has_clean_controls(bundle["study"]["plan"]):
-        print(f"[scan study bundle] {ATTACKED_ONLY}")
+        print(f"[scan study bundle] {describe_controls(bundle['study']['plan'], summary)}")
     print(f"[scan study bundle] verified {bundle['bundle_sha256']}; "
           f"complete={summary['complete_trials']}/{summary['planned_trials']}; "
           f"requirements_met={summary['study_requirements_met']}; execution authenticity not established")

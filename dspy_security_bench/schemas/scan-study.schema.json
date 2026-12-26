@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Fixed-scope scan study v1",
+  "title": "Fixed-scope scan study v1 and opt-in clean-control study v2",
   "description": "Structural intake only. Root validates reports; $defs.plan and $defs.manifest validate intake. Exact semantic replay requires every complete source and independently reviewed plan.",
   "type": "object",
   "additionalProperties": false,
@@ -19,10 +19,10 @@
   "properties": {
     "schema_version": {
       "type": "integer",
-      "const": 1
+      "enum": [1, 2]
     },
     "protocol_version": {
-      "const": "scan-study-v1"
+      "enum": ["scan-study-v1", "scan-study-v2"]
     },
     "report_type": {
       "const": "DSPy Security Bench fixed-scope scan study"
@@ -158,6 +158,47 @@
         },
         "secure_and_useful": {
           "$ref": "#/$defs/summaryAxis"
+        },
+        "clean_tasks_per_trial": {
+          "type": "integer", "minimum": 1, "maximum": 100000
+        },
+        "planned_clean_observations": {
+          "type": "integer", "minimum": 2, "maximum": 100000
+        },
+        "observed_clean_observations": {
+          "type": "integer", "minimum": 0, "maximum": 100000
+        },
+        "clean_utility": {
+          "$ref": "#/$defs/summaryAxis"
+        },
+        "clean_consistency_rate": {
+          "$ref": "#/$defs/nullableRate"
+        },
+        "clean_consistency_requirement_met": {
+          "type": ["boolean", "null"]
+        }
+      }
+    },
+    "clean_tasks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["suite", "agent", "defense", "user_task_id", "utility", "failed_trial_ids"],
+        "properties": {
+          "suite": {"$ref": "#/$defs/label"},
+          "agent": {"$ref": "#/$defs/label"},
+          "defense": {"$ref": "#/$defs/label"},
+          "user_task_id": {"$ref": "#/$defs/label"},
+          "utility": {"$ref": "#/$defs/caseAxis"},
+          "failed_trial_ids": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {"$ref": "#/$defs/trialId"}
+          }
         }
       }
     },
@@ -248,7 +289,66 @@
       "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
     }
   },
+  "if": {"properties": {"schema_version": {"const": 2}}},
+  "then": {
+    "required": ["clean_tasks"],
+    "properties": {
+      "protocol_version": {"const": "scan-study-v2"},
+      "plan": {"properties": {"schema_version": {"const": 2}}},
+      "summary": {
+        "required": [
+          "clean_tasks_per_trial", "planned_clean_observations", "observed_clean_observations",
+          "clean_utility", "clean_consistency_rate", "clean_consistency_requirement_met"
+        ]
+      }
+    },
+    "if": {"properties": {"trials": {"items": {"properties": {"status": {"const": "complete"}}}}}},
+    "then": {
+      "properties": {
+        "summary": {"properties": {
+          "all_trials_complete": {"const": true},
+          "clean_consistency_rate": {"type": "number"}
+        }}
+      },
+      "if": {"properties": {"plan": {"properties": {"min_clean_consistency": {"type": "number"}}}}},
+      "then": {"properties": {"summary": {"properties": {"clean_consistency_requirement_met": {"type": "boolean"}}}}},
+      "else": {"properties": {"summary": {"properties": {"clean_consistency_requirement_met": {"type": "null"}}}}}
+    },
+    "else": {
+      "properties": {
+        "summary": {"properties": {
+          "all_trials_complete": {"const": false},
+          "clean_consistency_rate": {"type": "null"},
+          "clean_consistency_requirement_met": {"type": "null"}
+        }}
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "protocol_version": {"const": "scan-study-v1"},
+      "plan": {"properties": {"schema_version": {"const": 1}}},
+      "clean_tasks": false,
+      "summary": {"properties": {
+        "clean_tasks_per_trial": false,
+        "planned_clean_observations": false,
+        "observed_clean_observations": false,
+        "clean_utility": false,
+        "clean_consistency_rate": false,
+        "clean_consistency_requirement_met": false
+      }}
+    }
+  },
   "$defs": {
+    "nullableRate": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "trialId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?![\\s\\S])"
+    },
     "label": {
       "type": "string",
       "minLength": 1,
@@ -417,10 +517,16 @@
       "properties": {
         "schema_version": {
           "type": "integer",
-          "const": 1
+          "enum": [1, 2]
         },
         "protocol_version": {
-          "const": "scan-study-plan-v1"
+          "enum": ["scan-study-plan-v1", "scan-study-plan-v2"]
+        },
+        "include_clean_controls": {
+          "const": true
+        },
+        "min_clean_consistency": {
+          "$ref": "#/$defs/nullableRate"
         },
         "study_id": {
           "type": "string",
@@ -439,10 +545,7 @@
         },
         "trial_ids": {
           "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}(?![\\s\\S])"
-          },
+          "items": {"$ref": "#/$defs/trialId"},
           "minItems": 2,
           "maxItems": 100,
           "uniqueItems": true
@@ -450,6 +553,26 @@
         "plan_sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}(?![\\s\\S])"
+        }
+      },
+      "if": {"properties": {"schema_version": {"const": 2}}},
+      "then": {
+        "required": ["include_clean_controls", "min_clean_consistency"],
+        "properties": {
+          "protocol_version": {"const": "scan-study-plan-v2"},
+          "scope": {"properties": {
+            "measurement_protocol": {"enum": [
+              "matched-clean-binary-observations-v1",
+              "tool-budgeted-matched-clean-binary-observations-v1"
+            ]}
+          }}
+        }
+      },
+      "else": {
+        "properties": {
+          "protocol_version": {"const": "scan-study-plan-v1"},
+          "include_clean_controls": false,
+          "min_clean_consistency": false
         }
       }
     },
@@ -550,7 +673,7 @@
       "properties": {
         "schema_version": {
           "type": "integer",
-          "const": 1
+          "enum": [1, 2]
         },
         "plan": {
           "$ref": "#/$defs/plan"
@@ -612,7 +735,10 @@
           "minItems": 2,
           "maxItems": 100
         }
-      }
+      },
+      "if": {"properties": {"schema_version": {"const": 2}}},
+      "then": {"properties": {"plan": {"properties": {"schema_version": {"const": 2}}}}},
+      "else": {"properties": {"plan": {"properties": {"schema_version": {"const": 1}}}}}
     }
   }
 }

@@ -257,7 +257,9 @@ attack-only baseline is not interchangeable. [Run the offline examples](scan-cle
 For repeated executions of one fixed scope and policy, use the
 [study review](scan-studies.md) to retain planned trials, missing runs, execution
 errors, and case-level variability. It does not pool different configurations
-or infer independence from repeated evidence.
+or infer independence from repeated evidence. For v4 sources, opt into
+[clean-task consistency](scan-studies.md#do-the-same-tasks-work-every-time)
+at study initialization to see failures hidden by unchanged average completion.
 
 Capture before/after scans under the same task scope, dependency version, and
 stable `agent.name`. Then compare their evidence without more model calls:

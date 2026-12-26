@@ -766,6 +766,7 @@ def main() -> int:
         run_cli(directory, ["scan", "study", "review", "study/manifest.json",
                             "--verify", "study/tampered.json"], 2)
         smoke_portable_reviews(directory)
+        smoke_clean_study(directory)
         run_cli(directory, ["impact", "repeat", "--agent",
                             "dspy_security_bench.procurement.agents:build_bounded_reference",
                             "--trials", "2", "--json", "repeat.json"])
@@ -993,6 +994,78 @@ def main() -> int:
     print("Installed wheel smoke passed: resources, CLI, offline scan/study/policy replay, "
           "portable bundles, typed results, procurement consistency, structural/collection reviews, joint-policy exits, pins, tamper rejection, strict configuration, scaffold.")
     return 0
+
+
+def smoke_clean_study(directory: Path) -> None:
+    """Recreate the fictional study, then replay only its portable sources."""
+    from dspy_security_bench.mission.loader import canonical_sha256
+
+    study = ["scan", "study"]
+    run_cli(directory, [*study, "demo", "--include-clean-controls", "--out", "clean-study"])
+    root = directory / "clean-study"
+    if {path.name for path in root.iterdir()} != {
+        "trial-001.json", "trial-002.json", "manifest.json", "study.json", "review.html", "README.md",
+    }:
+        raise RuntimeError("installed clean study walkthrough is incomplete")
+    report = json.loads((root / "study.json").read_bytes())
+    plan, summary = report["plan"], report["summary"]
+    if (report["protocol_version"] != "scan-study-v2" or plan["min_clean_consistency"] != 0.8
+            or summary["completed_trials_meeting_requirements"] != 2
+            or summary["observed_clean_observations"] != 12 or summary["clean_utility"]["successes"] != 10
+            or summary["clean_utility"]["cases_with_varied_outcomes"] != 2
+            or summary["clean_consistency_rate"] != 4 / 6 or summary["clean_consistency_requirement_met"] is not False
+            or summary["study_requirements_met"] is not False):
+        raise RuntimeError("installed clean study confused observed completion with consistent completion")
+
+    options = ["--study-id", plan["study_id"], "--trials", "2", "--include-clean-controls",
+               "--min-clean-consistency", "0.8"]
+    run_cli(directory, [*study, "init", "demo/before.json", *options, "--out", "rejected-study.json"], 2)
+    if (directory / "rejected-study.json").exists():
+        raise RuntimeError("installed study inferred clean results from attacked-only evidence")
+    manifest = "clean-study/planned.json"
+    run_cli(directory, [*study, "init", "clean-study/trial-001.json", *options, "--out", manifest])
+    pin = ["--expected-plan-sha256", plan["plan_sha256"]]
+    for trial in ("trial-001", "trial-002"):
+        revision = f"clean-study/recorded-{trial}.json"
+        run_cli(directory, [*study, "record", manifest, "--trial", trial, "--status", "complete",
+                            "--evidence", trial + ".json", *pin, "--out", revision])
+        manifest = revision
+    if json.loads((directory / manifest).read_bytes()) != json.loads((root / "manifest.json").read_bytes()):
+        raise RuntimeError("installed study recording differs from the fictional manifest")
+    run_cli(directory, [*study, "review", manifest, *pin, "--verify", "clean-study/study.json",
+                        "--fail-on-shortfalls", "--html", "clean-review.html"], 1)
+    run_cli(directory, [*study, "bundle", manifest, *pin, "--out", "clean-bundle.json"])
+    bundle = json.loads((directory / "clean-bundle.json").read_bytes())
+    page = (root / "review.html").read_bytes()
+    root.rename(directory / "retained-clean-study")
+    run_cli(directory, [*study, "verify-bundle", "clean-bundle.json", *pin, "--expected-bundle-sha256",
+                        bundle["bundle_sha256"], "--html", "clean-bundle.html"])
+    if (bundle["protocol_version"] != "scan-study-bundle-v2" or b"Clean task consistency" not in page
+            or page != (directory / "clean-review.html").read_bytes()
+            or page != (directory / "clean-bundle.html").read_bytes()):
+        raise RuntimeError("installed clean study HTML does not replay exactly")
+    run_cli(directory, ["watch", "baseline", "clean-bundle.json", "--label", "fictional-clean-study",
+                        "--out", "clean-snapshot.json"])
+    metrics = json.loads((directory / "clean-snapshot.json").read_bytes())["metrics"]
+    if (metrics["summary.study_clean_utility_rate"] != 10 / 12
+            or metrics["summary.study_clean_consistency_rate"] != 4 / 6
+            or metrics["summary.study_clean_varied_task_fraction"] != 2 / 6):
+        raise RuntimeError("installed monitoring lost the clean study denominators")
+
+    # Exchange which trial failed each task. Preserve every aggregate and
+    # refresh both digests: only native replay can catch the false attribution.
+    left, right = [task for task in bundle["study"]["clean_tasks"] if task["utility"]["varied"]]
+    if left["failed_trial_ids"] == right["failed_trial_ids"]:
+        raise RuntimeError("installed example must have different clean failures in its two trials")
+    left["failed_trial_ids"], right["failed_trial_ids"] = right["failed_trial_ids"], left["failed_trial_ids"]
+    for payload, key in ((bundle["study"], "study_sha256"), (bundle, "bundle_sha256")):
+        del payload[key]
+        payload[key] = canonical_sha256(payload)
+    (directory / "altered-clean-bundle.json").write_text(json.dumps(bundle), encoding="utf-8")
+    run_cli(directory, [*study, "verify-bundle", "altered-clean-bundle.json", *pin,
+                        "--html", "altered-clean.html"], 2)
+    if (directory / "altered-clean.html").exists():
+        raise RuntimeError("installed replay published false clean failure attribution")
 
 
 def smoke_clean_controls(directory: Path) -> None:

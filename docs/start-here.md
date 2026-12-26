@@ -96,6 +96,8 @@ Read the [leaderboard](../LEADERBOARD.md),
 [research audit](research-audit-2026-08.md). Preserve unfavorable results and
 runtime failures. Distinguish synthetic demonstrations from measured external
 systems, and identify the exact revision, inputs, model settings, and limitations.
+Try a [two-trial offline study](scan-studies.md#do-the-same-tasks-work-every-time)
+where both scores are identical but the agent fails on different tasks.
 
 Useful contributions include independent reproductions, bounded importer
 fixtures, adversarial verifier tests, and worked integrations. See

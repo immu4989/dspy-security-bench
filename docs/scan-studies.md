@@ -26,6 +26,53 @@ error, and a repeated source digest. None of these are measured model results.
 Existing destinations are refused; unexpected I/O failures may leave partial
 files for inspection rather than deleting them.
 
+## Do the same tasks work every time?
+
+Two runs can have exactly the same score and fail on different tasks. Try
+this **fictional** example without a model, a network connection or API keys:
+
+```sh
+dspy-security-bench scan study demo --include-clean-controls --out fictional-clean-study
+dspy-security-bench scan study review fictional-clean-study/manifest.json \
+  --verify fictional-clean-study/study.json
+```
+
+Open `fictional-clean-study/review.html`. Each trial completes **5 of 6**
+tasks without injections. The failed task changes between trials, even though
+all outcomes under attack stay fixed. The two clean measures answer different questions:
+
+| Question | Result | Denominator |
+| --- | --- | --- |
+| How often did a clean attempt succeed? | 10/12 (83.3%) | All observed clean task-trials |
+| Which tasks succeeded every time? | 4/6 (66.7%) | Distinct clean tasks in the complete plan |
+
+Both scans pass their own requirements. The study misses its **80% consistency**
+minimum. Add `--fail-on-shortfalls` to the review command to get exit 1.
+The full JSON lists the failed trial IDs for each task under `clean_tasks`.
+One task counts once per suite, agent, defense and trial, even when it is
+tested against several attacks. Clean and attacked results are never pooled.
+
+The distinction between *at least one* and *every* successful attempt is
+discussed in [τ-bench](https://arxiv.org/abs/2406.12045) and
+[Anthropic's evaluation guide](https://www.anthropic.com/research/demystifying-evals-for-ai-agents).
+Here, consistency is an observed fraction for the exact planned roster, **not**
+an estimate of future success. Repeating the same file is not independent evidence.
+
+To use your own [matched v4 captures](scan-clean-controls.md), declare the
+clean requirement before recording any trials:
+
+```sh
+dspy-security-bench scan study init pilot-evidence.json --study-id calendar-repeat \
+  --trials 3 --include-clean-controls --min-clean-consistency 0.8 --out study-manifest.json
+```
+
+Use the recording steps below with this manifest. The plan digest binds both
+options. Omit the minimum for a descriptive review; otherwise it is inclusive
+from 0 to 1 and applies to `summary.clean_consistency_rate`, **not** the average
+completion rate. Missing or errored trials leave consistency and its decision
+`null`, even with a zero minimum. Observed completion uses only complete trials.
+The HTML and terminal show variability only after at least two complete trials.
+
 ## Declare a study before collecting its trials
 
 Start with verified pilot evidence from an authorized scan. Derive the scope,
@@ -119,12 +166,13 @@ plan is not suitable for pooling different models or benchmark versions.
 Exit codes:
 
 - **0:** valid review; without the policy flag this includes unmet requirements.
-- **1:** with `--fail-on-shortfalls`, at least one planned trial is incomplete or
-  at least one complete scan did not meet its original requirements.
+- **1:** with `--fail-on-shortfalls`, a trial is incomplete, an original scan
+  requirement failed, or a declared clean consistency minimum was missed.
 - **2:** invalid input, source evidence, plan pin, recomputation, or output.
 
 Valid but nonpassing reviews are still written. Outputs require new files and
-existing parents; archived reports are never overwritten. Exact replay compares
+existing parents without symlinks; archived reports are never overwritten.
+Exact replay compares
 the full report, including its cases, statuses, source digests, and limitations.
 The [schema](../dspy_security_bench/schemas/scan-study.schema.json) supports
 structural intake for reports and its `plan`/`manifest` definitions; it is not a
@@ -140,13 +188,11 @@ an unexpected I/O failure can leave a partial output set.
 
 ## Read the results correctly
 
-For [matched clean controls](scan-clean-controls.md), each complete v4 source
-is verified in full, but study case counts, rates and variability summarize
-**only outcomes under attack**. Clean tasks do not add observations to the
-study denominator or impose an extra gate. Two trials can differ in clean
-completion and therefore have distinct evidence digests while every attacked
-case stays the same. Inspect each source with `scan verify FILE --html NEW_PAGE`
-for its clean results. Bundles retain those results in their source evidence.
+By default, v1 studies verify each source in full but summarize only outcomes
+under attack, even for matched v4 captures. Their bundles retain the original
+clean results. [Opt in at planning time](#do-the-same-tasks-work-every-time)
+to create a v2 plan, report and portable bundle with a separate clean section.
+No existing plan acquires a new requirement.
 
 ### Share a self-contained, replayable bundle
 
@@ -221,8 +267,9 @@ An apparently good conditional rate can coexist with an incomplete, nonpassing
 study. There is no imputation, denominator reduction hidden from the report,
 or extrapolation to production reliability.
 
-`study_requirements_met` means all planned trials completed and each met its
-original scan requirements. It does not mean every case succeeded or every
+`study_requirements_met` means all planned trials completed, each met its
+original scan requirements, and any clean consistency minimum was met.
+It does not mean every case succeeded or every
 outcome was stable: that depends on the original thresholds. Review varied
 cases even if the gate passes. Security and useful completion do not compensate
 for each other, and the joint axis is descriptive rather than a new gate.
@@ -234,7 +281,11 @@ prove independent execution. Retain run provenance, configuration/code identity,
 model/version information, seed and environment controls separately.
 
 The study supports 2–100 planned trials, at most 100,000 planned case-trial
-observations, a 50 MB manifest, and **50 MB combined source files**. These bounds
+observations (attacked plus clean for v2), a 50 MB manifest, and **50 MB
+combined source files**. Before collection, v2 rejects plans whose required
+rows alone cannot fit even as compact UTF-8 JSON. It warns when repeating the
+pilot file size would exceed the limit. Leave room for findings: actual files
+can be larger, and each trial counts even when it reuses a source. These bounds
 are intake limits, not a provider budget or execution sandbox. Shared-tool and
 shared-case dependence, optional stopping, evaluator error, and selection bias
 are not statistically corrected. No output is a certification or deployment

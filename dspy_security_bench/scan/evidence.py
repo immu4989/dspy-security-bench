@@ -125,37 +125,45 @@ def expected_observation_keys(scope: dict) -> set[tuple[str, ...]]:
     return expected
 
 
-def _clean_keys(scope: dict):
+def declared_clean_keys(scope: dict):
+    """Yield distinct control identities after validating and bounding the scope."""
     for suite in scope["suites"]:
         yield from product([suite["suite"]], [scope["agent_name"]], scope["defenses"], suite["user_task_ids"])
 
 
-def check_capture_capacity(scope: dict) -> None:
-    """Reject impossible exports before paying for an agent invocation.
+def required_row_bytes(scope: dict, expected: set[tuple[str, ...]], *, compact: bool) -> int:
+    """Lower bound for the required rows of a validated scope.
 
-    Each result is one JSON digit. Count the required rows, including escaped
-    labels, using the writer's indentation. The rest of the evidence, notably
-    its findings, can still grow at runtime. Keep the final file-size check.
+    Each outcome takes one digit. Study inputs may use compact UTF-8 JSON,
+    while the capture writer uses indented ASCII with escaped labels. Cache
+    widths rather than materializing a second copy of the full matrix.
     """
-    expected = expected_observation_keys(scope)
     widths: dict[str, int] = {}
 
     def rows_size(identities, fields, outcomes):
         template = {**dict.fromkeys(fields, ""), **dict.fromkeys(outcomes, 0)}
-        fixed = len(indent(json.dumps(template, indent=2), "    ")) + 1  # row plus newline
-        total = 0
+        if compact:
+            fixed = len(json.dumps(template, separators=(",", ":"))) + 1  # row and comma
+        else:
+            fixed = len(indent(json.dumps(template, indent=2), "    ")) + 1  # row plus newline
+        total = 1 if compact else 0  # brackets minus the last comma
         for identity in identities:
             total += fixed
             for value in identity:
                 if value not in widths:
-                    widths[value] = len(json.dumps(value)) - 2  # quotes already included
+                    widths[value] = len(json.dumps(value, ensure_ascii=not compact).encode("utf-8")) - 2
                 total += widths[value]
         return total
 
     required = rows_size(expected, IDENTITY_FIELDS, OUTCOME_FIELDS)
     if scope["measurement_protocol"] in MATCHED_PROTOCOLS:
-        required += rows_size(_clean_keys(scope), CLEAN_IDENTITY, ("utility",))
-    if required > MAX_BYTES:
+        required += rows_size(declared_clean_keys(scope), CLEAN_IDENTITY, ("utility",))
+    return required
+
+
+def check_capture_capacity(scope: dict) -> None:
+    """Reject impossible exports before execution; findings still need a final size check."""
+    if required_row_bytes(scope, expected_observation_keys(scope), compact=False) > MAX_BYTES:
         raise ValueError("required scan evidence rows alone exceed 50 MB; shorten labels or reduce "
                          "the task matrix before running; no agent was constructed")
 
@@ -190,7 +198,7 @@ def _gate(policy: dict, baseline: dict | None) -> GateSpec:
 
 def validate_clean_observations(scope: dict, clean: list[dict] | None) -> list[dict]:
     """Validate controls against the already bounded scope before further calls."""
-    remaining = set(_clean_keys(scope))
+    remaining = set(declared_clean_keys(scope))
     if not isinstance(clean, list) or len(clean) != len(remaining):
         raise ValueError("clean observations must cover each declared user task and defense exactly once")
     for row in clean:

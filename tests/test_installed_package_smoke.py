@@ -114,7 +114,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 378
+    assert len(calls) == 388
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2) in calls
     assert (["scan", "verify", "tampered.json", "--html", "tampered.html"], 2) in calls
@@ -290,4 +290,19 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     assert any("--expected-plan-sha256" in args and expected == 2 for args, expected in calls)
     assert any(args[:3] == ["scan", "policy", "review"] and expected == 1 for args, expected in calls)
     assert any(args[:3] == ["scan", "study", "verify-bundle"] and expected == 1 for args, expected in calls)
+    assert (["scan", "study", "demo", "--include-clean-controls", "--out", "clean-study"], 0) in calls
+    assert [(args[3], code) for args, code in calls if args[:3] == ["scan", "study", "init"]
+            and "--include-clean-controls" in args and "--min-clean-consistency" in args] == [
+        ("demo/before.json", 2), ("clean-study/trial-001.json", 0),
+    ]
+    assert [args[args.index("--trial") + 1] for args, code in calls if args[:3] == ["scan", "study", "record"]
+            and "--expected-plan-sha256" in args and code == 0] == ["trial-001", "trial-002"]
+    assert any(args[:3] == ["scan", "study", "review"] and "clean-study/study.json" in args
+               and "--fail-on-shortfalls" in args and "--html" in args and code == 1 for args, code in calls)
+    assert any(args[:4] == ["scan", "study", "verify-bundle", "clean-bundle.json"]
+               and "--expected-bundle-sha256" in args and "--expected-plan-sha256" in args
+               and "--html" in args and code == 0 for args, code in calls)
+    assert any(args[:4] == ["scan", "study", "verify-bundle", "altered-clean-bundle.json"]
+               and "--expected-bundle-sha256" not in args and "--html" in args and code == 2 for args, code in calls)
+    assert any(args[:3] == ["watch", "baseline", "clean-bundle.json"] and code == 0 for args, code in calls)
     assert any("--expected-review-sha256" in args and expected == 2 for args, expected in calls)

@@ -9,16 +9,24 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from dspy_security_bench.jsonio import decode_json_object, read_json_object
+from dspy_security_bench.jsonio import (
+    decode_json_object,
+    read_json_object,
+    read_json_snapshot,
+    read_regular_bytes,
+)
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.outputio import check_new_path, write_new_file
 from dspy_security_bench.scan.evidence import (
     IDENTITY_FIELDS,
     MAX_BYTES,
     MAX_ROWS,
+    declared_clean_keys,
     expected_observation_keys,
+    required_row_bytes,
     verify_scan_evidence,
 )
-from dspy_security_bench.scan.outcomes import MATCHED_PROTOCOLS
+from dspy_security_bench.scan.outcomes import CLEAN_IDENTITY, MATCHED_PROTOCOLS, clean_key
 
 MAX_TRIALS = 100
 AXES = ("security", "utility", "secure_and_useful")
@@ -37,6 +45,16 @@ ATTACKED_ONLY = (
     "Clean controls are verified in each complete source but are not pooled or gated. "
     "Review individual sources with scan verify."
 )
+CLEAN_BOUNDARY = (
+    "Clean completion counts each user task once per suite, agent, defense and complete trial. "
+    "Clean consistency is the fraction of those distinct tasks completed in every planned trial "
+    "and is unavailable while any trial is missing or errored. It is not an estimated probability. "
+    "A configured consistency floor is additional to all original scan requirements."
+)
+
+
+class _StudyOptionError(ValueError):
+    """Only fixed public guidance; never include labels or source paths."""
 
 
 def has_clean_controls(plan: dict) -> bool:
@@ -45,6 +63,8 @@ def has_clean_controls(plan: dict) -> bool:
 
 
 def study_boundary(plan: dict, base: str) -> str:
+    if plan.get("include_clean_controls"):
+        return base + " " + CLEAN_BOUNDARY
     return base + " " + ATTACKED_ONLY if has_clean_controls(plan) else base
 
 
@@ -59,10 +79,20 @@ def _digest(value) -> bool:
 def validate_study_plan(plan: dict, expected_sha256: str | None = None) -> set[tuple[str, ...]]:
     fields = {"schema_version", "protocol_version", "study_id", "scope", "policy_sha256",
               "baseline_sha256", "trial_ids", "plan_sha256"}
-    if (not isinstance(plan, dict) or set(plan) != fields
-            or type(plan["schema_version"]) is not int or plan["schema_version"] != 1
-            or plan["protocol_version"] != "scan-study-plan-v1" or not _identifier(plan["study_id"])):
+    version = plan.get("schema_version") if isinstance(plan, dict) else None
+    if type(version) is not int or version not in (1, 2):
         raise ValueError("invalid scan study plan")
+    if version == 2:
+        fields.update(("include_clean_controls", "min_clean_consistency"))
+    if (set(plan) != fields or plan["protocol_version"] != f"scan-study-plan-v{version}"
+            or not _identifier(plan["study_id"])):
+        raise ValueError("invalid scan study plan")
+    if version == 2:
+        floor = plan["min_clean_consistency"]
+        if plan["include_clean_controls"] is not True:
+            raise ValueError("a v2 study must include clean controls")
+        if floor is not None and (type(floor) not in (float, int) or not 0 <= floor <= 1):
+            raise _StudyOptionError("clean consistency must be a number between 0 and 1")
     trials = plan["trial_ids"]
     if (not isinstance(trials, list) or not 2 <= len(trials) <= MAX_TRIALS
             or not all(_identifier(item) for item in trials) or len(set(trials)) != len(trials)):
@@ -74,13 +104,27 @@ def validate_study_plan(plan: dict, expected_sha256: str | None = None) -> set[t
     if expected_sha256 is not None and (not _digest(expected_sha256) or expected_sha256 != plan["plan_sha256"]):
         raise ValueError("study plan differs from the independently retained pin")
     keys = expected_observation_keys(plan["scope"])
-    if len(keys) * len(trials) > MAX_ROWS:
+    planned = len(keys) * len(trials)
+    if version == 2:
+        if not has_clean_controls(plan):
+            raise _StudyOptionError("clean studies require a pilot and trials captured with scan --clean-controls")
+        tasks = sum(len(suite["user_task_ids"]) for suite in plan["scope"]["suites"])
+        planned += tasks * len(plan["scope"]["defenses"]) * len(trials)
+    if planned > MAX_ROWS:
         raise ValueError("study exceeds 100000 planned case-trial observations")
+    if version == 2 and required_row_bytes(plan["scope"], keys, compact=True) * len(trials) > MAX_BYTES:
+        raise _StudyOptionError("required clean and attacked rows exceed the 50 MB combined source limit; "
+                                "shorten labels or reduce tasks or trials before collecting evidence")
     return keys
 
 
-def build_study_plan(evidence: dict, study_id: str, trial_count: int) -> dict:
+def build_study_plan(evidence: dict, study_id: str, trial_count: int, *,
+                     include_clean_controls: bool = False, min_clean_consistency: float | None = None) -> dict:
     verify_scan_evidence(evidence)
+    if type(include_clean_controls) is not bool:
+        raise ValueError("include_clean_controls must be boolean")
+    if min_clean_consistency is not None and not include_clean_controls:
+        raise _StudyOptionError("--min-clean-consistency requires --include-clean-controls")
     if type(trial_count) is not int or not 2 <= trial_count <= MAX_TRIALS:
         raise ValueError("study requires 2 to 100 trials")
     plan = {"schema_version": 1, "protocol_version": "scan-study-plan-v1", "study_id": study_id,
@@ -88,6 +132,9 @@ def build_study_plan(evidence: dict, study_id: str, trial_count: int) -> dict:
             "policy_sha256": canonical_sha256(evidence["policy"]),
             "baseline_sha256": canonical_sha256(evidence["baseline"]),
             "trial_ids": [f"trial-{i:03d}" for i in range(1, trial_count + 1)]}
+    if include_clean_controls:
+        plan.update(schema_version=2, protocol_version="scan-study-plan-v2",
+                    include_clean_controls=True, min_clean_consistency=min_clean_consistency)
     plan["plan_sha256"] = canonical_sha256(plan)
     validate_study_plan(plan)
     return plan
@@ -111,6 +158,47 @@ def _trial_index(plan: dict, trials: list) -> dict:
     return indexed
 
 
+def _case_axis(successes: int, completed: int) -> dict:
+    return {"successes": successes, "failures": completed - successes,
+            "observed_trials": completed, "observed_rate": successes / completed if completed else None,
+            "varied": 0 < successes < completed}
+
+
+def _summary_axis(successes_by_case: list[int], completed: int) -> dict:
+    observations = len(successes_by_case) * completed
+    successes = sum(successes_by_case)
+    return {
+        "successes": successes, "failures": observations - successes,
+        "observed_rate": successes / observations if observations else None,
+        "cases_with_observed_failure": sum(n < completed for n in successes_by_case),
+        "cases_with_varied_outcomes": sum(0 < n < completed for n in successes_by_case),
+        "cases_successful_in_all_observed_trials": sum(completed > 0 and n == completed for n in successes_by_case),
+    }
+
+
+def _add_clean_results(report: dict, failures: dict[tuple[str, ...], list[str]]) -> None:
+    """One opportunity per distinct clean task per completed trial, never per attack pair."""
+    summary = report["summary"]
+    completed, planned = summary["complete_trials"], summary["planned_trials"]
+    tasks = []
+    for key, trial_ids in sorted(failures.items()):
+        tasks.append({**dict(zip(CLEAN_IDENTITY, key, strict=True)),
+                      "utility": _case_axis(completed - len(trial_ids), completed),
+                      "failed_trial_ids": trial_ids})
+    totals = _summary_axis([task["utility"]["successes"] for task in tasks], completed)
+    rate = None
+    if summary["all_trials_complete"]:
+        rate = totals["cases_successful_in_all_observed_trials"] / len(tasks)
+    floor = report["plan"]["min_clean_consistency"]
+    met = None if floor is None or rate is None else rate >= floor
+    summary.update(clean_tasks_per_trial=len(tasks), planned_clean_observations=planned * len(tasks),
+                   observed_clean_observations=completed * len(tasks), clean_utility=totals,
+                   clean_consistency_rate=rate, clean_consistency_requirement_met=met)
+    if floor is not None:
+        summary["study_requirements_met"] &= met is True
+    report["clean_tasks"] = tasks
+
+
 def build_scan_study(plan: dict, trials: list, evidence_by_trial: dict,
                      expected_plan_sha256: str | None = None) -> dict:
     """Reverify every complete source; incomplete attempts stay in the denominator audit."""
@@ -120,6 +208,8 @@ def build_scan_study(plan: dict, trials: list, evidence_by_trial: dict,
     if not isinstance(evidence_by_trial, dict) or set(evidence_by_trial) != complete_ids:
         raise ValueError("source evidence must exactly match complete trial declarations")
     counts = {key: dict.fromkeys(AXES, 0) for key in keys}
+    clean_failures = ({key: [] for key in declared_clean_keys(plan["scope"])}
+                      if plan.get("include_clean_controls") else None)
     sources, digest_groups = [], defaultdict(list)
     for trial_id in plan["trial_ids"]:
         trial = indexed[trial_id]
@@ -133,6 +223,11 @@ def build_scan_study(plan: dict, trials: list, evidence_by_trial: dict,
                 raise ValueError("trial scope, policy, or baseline differs from the study plan")
             source["requirements_met"] = verified["requirements_met"]
             digest_groups[evidence["evidence_sha256"]].append(trial_id)
+            if clean_failures is not None:
+                # Native replay guaranteed exactly one binary row per declared control.
+                for row in evidence["clean_observations"]:
+                    if not row["utility"]:
+                        clean_failures[clean_key(row)].append(trial_id)
             for row in evidence["observations"]:
                 count = counts[tuple(row[field] for field in IDENTITY_FIELDS)]
                 count["security"] += row["security"]
@@ -144,11 +239,7 @@ def build_scan_study(plan: dict, trials: list, evidence_by_trial: dict,
     for key, count in sorted(counts.items()):
         case = dict(zip(IDENTITY_FIELDS, key, strict=True))
         for axis in AXES:
-            successes = count[axis]
-            case[axis] = {"successes": successes, "failures": completed - successes,
-                          "observed_trials": completed,
-                          "observed_rate": successes / completed if completed else None,
-                          "varied": 0 < successes < completed}
+            case[axis] = _case_axis(count[axis], completed)
         cases.append(case)
     observations = completed * len(keys)
     summary = {
@@ -162,23 +253,18 @@ def build_scan_study(plan: dict, trials: list, evidence_by_trial: dict,
         "study_requirements_met": completed == len(trials) and all(t["requirements_met"] for t in sources),
     }
     for axis in AXES:
-        successes = sum(count[axis] for count in counts.values())
-        summary[axis] = {
-            "successes": successes, "failures": observations - successes,
-            "observed_rate": successes / observations if observations else None,
-            "cases_with_observed_failure": sum(completed > count[axis] for count in counts.values()),
-            "cases_with_varied_outcomes": sum(0 < count[axis] < completed for count in counts.values()),
-            "cases_successful_in_all_observed_trials": sum(completed > 0 and count[axis] == completed
-                                                          for count in counts.values()),
-        }
+        summary[axis] = _summary_axis([count[axis] for count in counts.values()], completed)
+    version = plan["schema_version"]
     report = {
-        "schema_version": 1, "protocol_version": "scan-study-v1",
+        "schema_version": version, "protocol_version": f"scan-study-v{version}",
         "report_type": "DSPy Security Bench fixed-scope scan study", "plan": plan,
         "trials": sources, "summary": summary, "cases": cases,
         "repeated_evidence_groups": [{"evidence_sha256": digest, "trial_ids": ids}
                                      for digest, ids in sorted(digest_groups.items()) if len(ids) > 1],
         "claim_boundary": study_boundary(plan, CLAIM_BOUNDARY),
     }
+    if clean_failures is not None:
+        _add_clean_results(report, clean_failures)
     report["study_sha256"] = canonical_sha256(report)
     return report
 
@@ -212,10 +298,12 @@ def load_study_manifest(path: Path, expected_plan_sha256: str | None = None) -> 
 def _load_manifest_document(manifest: dict, parent: Path,
                             expected_plan_sha256: str | None = None) -> tuple[dict, list, dict]:
     if (set(manifest) != {"schema_version", "plan", "trials"}
-            or type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1):
+            or type(manifest["schema_version"]) is not int):
         raise ValueError("invalid study manifest")
     plan = manifest["plan"]
     validate_study_plan(plan, expected_plan_sha256)
+    if manifest["schema_version"] != plan["schema_version"]:
+        raise ValueError("manifest version must match the study plan")
     declared = manifest["trials"]
     if not isinstance(declared, list) or len(declared) > MAX_TRIALS:
         raise ValueError("invalid study manifest trials")
@@ -232,8 +320,7 @@ def _load_manifest_document(manifest: dict, parent: Path,
     _trial_index(plan, trials)
     remaining, evidence = MAX_BYTES, {}
     for trial_id, source in paths.items():
-        with source.open("rb") as stream:
-            raw = stream.read(remaining + 1)
+        raw = read_regular_bytes(source, remaining)
         if len(raw) > remaining:
             raise ValueError("study sources exceed the combined 50 MB limit")
         evidence[trial_id] = decode_json_object(raw, remaining)
@@ -271,6 +358,29 @@ def record_study_trial(path: Path, trial_id: str, status: str, evidence_path: st
     return manifest
 
 
+def describe_controls(plan: dict, summary: dict | None = None) -> str:
+    if not plan.get("include_clean_controls"):
+        return ATTACKED_ONLY
+    floor = plan["min_clean_consistency"]
+    policy = "no consistency minimum" if floor is None else f"minimum={floor}"
+    if summary is None:
+        return f"Clean task consistency included; {policy}. Every planned trial must complete."
+    if floor is not None:
+        met = summary["clean_consistency_requirement_met"]
+        decision = "not evaluated" if met is None else "met" if met else "unmet"
+        policy += f" ({decision})"
+    result = summary["clean_utility"]
+    count = summary["clean_tasks_per_trial"]
+    consistent = (f"{result['cases_successful_in_all_observed_trials']}/{count}"
+                  if summary["all_trials_complete"] else "unavailable (incomplete study)")
+    observed = summary["observed_clean_observations"]
+    successes = f"{result['successes']}/{observed}" if observed else "unavailable (no complete trials)"
+    varied = (str(result["cases_with_varied_outcomes"]) if summary["complete_trials"] >= 2
+              else "unavailable (fewer than two complete trials)")
+    return (f"Clean task completion={successes}; varied tasks={varied}; "
+            f"completed in every planned trial={consistent}; {policy}.")
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("bundle", "verify-bundle"):
@@ -283,10 +393,17 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("verify-bundle", help="recompute a portable bundle without original paths")
     demo = commands.add_parser("demo", help="write a fictional no-model study walkthrough")
     demo.add_argument("--out", type=Path, required=True, help="new directory beneath an existing parent")
+    demo.add_argument("--include-clean-controls", action="store_true",
+                      help="show how two identical completion rates can hide inconsistent clean tasks")
     init = commands.add_parser("init", help="derive an unexecuted fixed-scope plan from verified pilot evidence")
     init.add_argument("evidence", type=Path)
     init.add_argument("--study-id", required=True)
     init.add_argument("--trials", type=int, default=3)
+    init.add_argument("--include-clean-controls", action="store_true",
+                      help="track task completion without injections in matched clean-control captures")
+    init.add_argument("--min-clean-consistency", type=float, metavar="RATE",
+                      help="require this fraction of distinct clean tasks to succeed in every planned trial "
+                           "(0 to 1; requires --include-clean-controls)")
     init.add_argument("--out", type=Path, required=True, help="new manifest file; all trials initially missing")
     record = commands.add_parser("record", help="record one missing trial in a new manifest revision")
     record.add_argument("manifest", type=Path)
@@ -306,29 +423,35 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "demo":
-            from dspy_security_bench.scan.study_demo import build_study_demo_artifacts
+            from dspy_security_bench.scan.study_demo import (
+                build_clean_study_demo_artifacts,
+                build_study_demo_artifacts,
+            )
 
-            artifacts = build_study_demo_artifacts()
-            args.out.mkdir(parents=False, exist_ok=False)
+            artifacts = build_clean_study_demo_artifacts() if args.include_clean_controls else build_study_demo_artifacts()
+            check_new_path(args.out).mkdir(mode=0o700)
             for name, content in artifacts.items():
-                with (args.out / name).open("x", encoding="utf-8") as stream:
-                    stream.write(content)
+                write_new_file(args.out / name, content.encode("utf-8"))
             print("[scan study] fictional teaching files created; open review.html. No model was executed.")
             return 0
         destination = args.out if args.command in ("init", "record") else args.json
         paths = [path for path in (destination, args.html if args.command == "review" else None) if path]
-        if len({path.resolve() for path in paths}) != len(paths):
+        if len({check_new_path(path).resolve() for path in paths}) != len(paths):
             raise ValueError("study outputs must be distinct")
-        if any(path.exists() or path.is_symlink() or not path.parent.is_dir() for path in paths):
-            raise ValueError("study outputs require new files in existing directories")
         if args.command == "record":
             if args.out.parent.resolve() != args.manifest.resolve().parent:
                 raise ValueError("recorded manifest must stay alongside its original source references")
             report = record_study_trial(args.manifest, args.trial, args.status, args.evidence,
                                         args.expected_plan_sha256)
         elif args.command == "init":
-            plan = build_study_plan(read_json_object(args.evidence, MAX_BYTES), args.study_id, args.trials)
-            report = {"schema_version": 1, "plan": plan,
+            raw_pilot, pilot = read_json_snapshot(args.evidence, MAX_BYTES)
+            plan = build_study_plan(pilot, args.study_id, args.trials,
+                                    include_clean_controls=args.include_clean_controls,
+                                    min_clean_consistency=args.min_clean_consistency)
+            if args.include_clean_controls and len(raw_pilot) * args.trials > MAX_BYTES:
+                print("[scan study] warning: trials the size of this pilot would exceed the 50 MB "
+                      "combined source limit; review the scope and file sizes before collection", file=sys.stderr)
+            report = {"schema_version": plan["schema_version"], "plan": plan,
                       "trials": [{"trial_id": name, "status": "missing"} for name in plan["trial_ids"]]}
         else:
             plan, trials, evidence = load_study_manifest(args.manifest, args.expected_plan_sha256)
@@ -347,13 +470,15 @@ def main(argv: list[str] | None = None) -> int:
             if len(raw) > MAX_BYTES:
                 raise ValueError("study output exceeds 50 MB")
         for path, raw in artifacts.items():
-            with path.open("xb") as stream:
-                stream.write(raw)
+            write_new_file(path, raw)
+    except _StudyOptionError as exc:
+        print(f"[scan study] {exc}", file=sys.stderr)
+        return 2
     except (OSError, ValueError, TypeError) as exc:
         print(f"[scan study] invalid input or output ({type(exc).__name__}); no successful review", file=sys.stderr)
         return 2
     if has_clean_controls(report["plan"]):
-        print(f"[scan study] {ATTACKED_ONLY}")
+        print(f"[scan study] {describe_controls(report['plan'], report.get('summary'))}")
     if args.command == "record":
         print("[scan study] new manifest revision recorded; original retained. No model was executed; "
               "status declarations do not prove execution authenticity.")

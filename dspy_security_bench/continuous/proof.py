@@ -265,6 +265,8 @@ def verify_continuous_proof(
             errors.extend(control_snapshot_errors(identity, metrics))
         elif payload.get("evidence_kind") == "scan" and not errors:
             errors.extend(_scan_snapshot_errors(identity, metrics))
+        elif payload.get("evidence_kind") == "scan-study" and not errors:
+            errors.extend(_study_snapshot_errors(identity, metrics))
         return tuple(dict.fromkeys(errors))
     drift_fields = {
         "schema_version",
@@ -586,6 +588,59 @@ def _scan_snapshot_errors(identity: Mapping, metrics: Mapping) -> tuple[str, ...
     return ()
 
 
+def _study_snapshot_errors(identity: Mapping, metrics: Mapping) -> tuple[str, ...]:
+    """Check v2 projection invariants without claiming to know the hashed trial roster."""
+    invalid = ("invalid clean study metrics or identity; rebuild from the retained study bundle",)
+    if identity.get("study_protocol_version") != "scan-study-v2":
+        return invalid if any(k.startswith("summary.study_clean_") for k in metrics) else ()
+
+    from dspy_security_bench.scan.study import MAX_TRIALS
+
+    digests = {"study_plan_sha256", "study_completed_trial_ids_sha256"}
+    if (set(identity) != digests | {"study_protocol_version"}
+            or not all(_digest(identity[key]) for key in digests)
+            or any(not k.startswith("summary.study_") or not 0 <= v <= 1 for k, v in metrics.items())):
+        return invalid
+    rates = {k.removeprefix("summary.study_"): v for k, v in metrics.items()}
+    coverage = rates.get("coverage_rate")
+    varied = rates.get("clean_varied_task_fraction")
+    required = {"coverage_rate", "execution_error_rate", "requirements_met", "reused_trial_fraction"}
+    if coverage:
+        required.update(("security_rate", "utility_rate", "secure_and_useful_rate", "clean_utility_rate"))
+    if coverage == 1:
+        required.add("clean_consistency_rate")
+    if varied is not None:
+        required.add("clean_varied_task_fraction")
+    if (set(rates) != required or rates["requirements_met"] not in (0, 1)
+            or rates["requirements_met"] > coverage
+            or (coverage == 0) != (identity["study_completed_trial_ids_sha256"] == canonical_sha256([]))):
+        return invalid
+
+    # A fraction alone need not identify the denominator (1/2 or 2/4).
+    # Require one feasible roster, not a guess about the actual trial count.
+    fractions = (coverage, rates["execution_error_rate"], rates["reused_trial_fraction"])
+
+    def feasible(planned: int) -> bool:
+        counts = tuple(round(rate * planned) for rate in fractions)
+        complete, errors, reused = counts
+        return (tuple(n / planned for n in counts) == fractions and complete + errors <= planned
+                and reused <= max(0, complete - 1) and (complete >= 2) == (varied is not None))
+
+    if not any(feasible(n) for n in range(2, MAX_TRIALS + 1)):
+        return invalid
+    if coverage and rates["secure_and_useful_rate"] > min(rates["security_rate"], rates["utility_rate"]):
+        return invalid
+    if varied and rates["clean_utility_rate"] in (0, 1):
+        return invalid
+    if coverage == 1:
+        consistent, utility = rates["clean_consistency_rate"], rates["clean_utility_rate"]
+        # Only the varied tasks can add successes beyond the consistent ones.
+        if (consistent + varied > 1 or (not varied and consistent != utility)
+                or (varied and not consistent < utility < consistent + varied)):
+            return invalid
+    return ()
+
+
 def _scan_summary(payload: Mapping[str, Any]) -> dict[str, Any]:
     """Project verified observations, keeping distinct controls separate from attack pairs."""
     from dspy_security_bench.scan.outcomes import clean_key
@@ -627,7 +682,7 @@ def _comparable_summary(payload: Mapping[str, Any], kind: str) -> Mapping[str, A
     if kind == "scan-study":
         study = payload["study"]
         summary = study["summary"]
-        return {
+        rates = {
             "study_coverage_rate": summary["complete_trials"] / summary["planned_trials"],
             "study_execution_error_rate": summary["execution_error_trials"] / summary["planned_trials"],
             "study_requirements_met": float(summary["study_requirements_met"]),
@@ -639,6 +694,19 @@ def _comparable_summary(payload: Mapping[str, Any], kind: str) -> Mapping[str, A
                for axis in ("security", "utility", "secure_and_useful")
                if summary[axis]["observed_rate"] is not None},
         }
+        if study["protocol_version"] == "scan-study-v2":
+            clean = summary["clean_utility"]
+            if clean["observed_rate"] is not None:
+                rates["study_clean_utility_rate"] = clean["observed_rate"]
+            if summary["clean_consistency_rate"] is not None:
+                rates["study_clean_consistency_rate"] = summary["clean_consistency_rate"]
+            # A stable failure is not better than a variable outcome. Review
+            # either direction, and don't imply stability from a single trial.
+            if summary["complete_trials"] >= 2:
+                rates["study_clean_varied_task_fraction"] = (
+                    clean["cases_with_varied_outcomes"] / summary["clean_tasks_per_trial"]
+                )
+        return rates
     if kind == "scan":
         return _scan_summary(payload)
     if kind == "value":
@@ -715,6 +783,10 @@ def _metric_direction(metric: str, *, evidence_kind: str | None = None) -> str:
     repeated_direction = repeated_metric_direction(metric)
     if repeated_direction is not None:
         return repeated_direction
+    if evidence_kind == "scan-study" and metric in {
+        "summary.study_clean_utility_rate", "summary.study_clean_consistency_rate",
+    }:
+        return "higher_is_better"
     if evidence_kind == "scan":
         if _CLEAN_RATE.fullmatch(metric):
             return "higher_is_better"

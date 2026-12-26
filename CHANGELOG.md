@@ -27,6 +27,12 @@ several of them changed published numbers.
   upgrading does not remove old files.
 
 ### Measurement improvements
+- **Find intermittent failures behind identical scores.** With matched captures,
+  `scan study init --include-clean-controls` measures which distinct tasks
+  succeed in every planned trial. An optional `--min-clean-consistency` adds
+  a study requirement without changing any scan gate. Incomplete studies get
+  no consistency score. [Try the offline example](docs/scan-studies.md#do-the-same-tasks-work-every-time)
+  and replay the results in HTML, portable bundles or monitoring snapshots.
 - **Catch upgrade regressions hidden by equal scores:** compare two matched
   captures with `scan compare --max-new-clean-failures 0 --fail-on-regression`.
   A new success does not cancel a newly broken task. The offline review

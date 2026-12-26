@@ -105,8 +105,11 @@ Review identifiers before sharing. Captures omit prompts and tool logs.
 AgentDojo traces are normally temporary, but crashes and separate agent or
 provider logs can leave data.
 
-In each scan, clean completion is diagnostic. Scan gates, studies and policy
-reviews still score attacked pairs only. `--write-baseline` runs the controls but
+In each scan, clean completion is diagnostic. Scan gates, default studies and
+policy reviews still score attacked pairs only. For repeated scans, [measure
+which tasks work every time](scan-studies.md#do-the-same-tasks-work-every-time)
+with `scan study init --include-clean-controls` and an optional consistency
+minimum. `--write-baseline` runs the controls but
 stores only scoped security rates. Regression requires a matching scope,
 including the clean mode and any tool limit; legacy unscoped baselines cannot
 be used here.

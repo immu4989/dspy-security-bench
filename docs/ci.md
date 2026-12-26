@@ -215,6 +215,11 @@ plan before changing it. Replay derives the conjunction from primitive rows,
 not from a saved joint score. V3 is the **evidence policy format**, independent
 of the separately versioned tool-budgeted measurement protocol.
 
+For repeated scans with clean controls, [declare a consistency minimum](scan-studies.md#do-the-same-tasks-work-every-time)
+before collecting the trials. Use `scan study review` with a separately retained
+`--expected-plan-sha256` and `--fail-on-shortfalls` in CI. No single scan can
+establish that the same tasks succeeded every time.
+
 ### Sample size and uncertainty (on main)
 
 By default the absolute gate compares the observed rate (`statistic: point`).
