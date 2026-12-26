@@ -62,10 +62,15 @@ uninjected runs and a read-only calendar agent that uses the supplied tools.
 ## Use your own agent
 
 Replace `examples.scan_refusal:build_agent` with a trusted, importable
-`mypackage:build_agent` and choose a new evidence path. Add `--plan` first
-to inspect the matrix without importing the target. Remove it only after
+`mypackage:build_agent` and choose a new evidence path. **Replace**
+`--evidence-json PATH` with `--plan` to inspect the matrix without importing
+the target. Switch back to the evidence option only after
 reviewing the code, credentials, and budget. Importing Python executes code;
 the three-run limit is not a model-request limit or a sandbox.
+
+If you used `integrate` to generate an adapter in a local project, use
+[`--integration-root DIR`](integrations.md#scan-a-generated-target-locally-on-main)
+instead of `--agent`. This works from outside the project directory.
 
 Your no-argument factory should return a fresh [agent](integrations.md).
 Use the supplied test tools for real actions, not simulated calls or production

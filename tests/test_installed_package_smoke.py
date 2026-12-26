@@ -31,6 +31,21 @@ def test_cli_smoke_uses_isolated_interpreter_and_bounded_child(tmp_path, monkeyp
     compile(smoke.BOOTSTRAP, "<wheel smoke>", "exec")
 
 
+def test_generated_project_smoke_does_not_forward_ambient_imports_or_secrets(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONPATH", "unreviewed-project")
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-api-key")
+    monkeypatch.setenv("UNRELATED_SECRET", "synthetic-secret")
+
+    def execute(command, **kwargs):
+        assert command[:4] == [smoke.sys.executable, "-I", "-c", smoke.BOOTSTRAP]
+        assert kwargs["cwd"] == tmp_path
+        assert not {"PYTHONPATH", "OPENAI_API_KEY", "UNRELATED_SECRET"}.intersection(kwargs["env"])
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(smoke.subprocess, "run", execute)
+    smoke.run_cli(tmp_path, ["scan", "--integration-root", "doctor-intake", "--plan"])
+
+
 def test_unexpected_exit_and_timeout_fail_the_smoke(tmp_path, monkeypatch):
     monkeypatch.setattr(smoke.subprocess, "run", lambda *a, **k:
                         SimpleNamespace(returncode=0, stdout="unexpected success", stderr=""))
@@ -99,7 +114,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 375
+    assert len(calls) == 378
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html"], 2) in calls
     assert (["scan", "verify", "tampered.json", "--html", "tampered.html"], 2) in calls
@@ -206,8 +221,17 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     assert any(args[:2] == ["federal", "verify"] and "--require-objectives" in args
                and "--expected-profile-sha256" in args and "--expected-pack-sha256" in args and expected == 1
                for args, expected in calls)
-    assert sum(args[0] == "scan" and "--plan-json" in args for args, _ in calls) == 3
-    matched = [(args, code) for args, code in calls if "--clean-controls" in args]
+    assert sum(args[0] == "scan" and "--plan-json" in args for args, _ in calls) == 4
+    project = [(args, code) for args, code in calls if "--integration-root" in args]
+    assert [code for _, code in project] == [0, 0, 2]
+    assert all(args[:3] == ["scan", "--integration-root", "doctor-intake"]
+               and "--agent" not in args and "--clean-controls" in args for args, _ in project)
+    preview, live, changed = [args for args, _ in project]
+    assert preview[-2:] == ["--plan-json", "project-plan.json"]
+    assert "--expected-plan-sha256" in live and live[:-2] == changed[:-2]
+    assert live[-2:] == ["--evidence-json", "project-scan.json"]
+    assert changed[-2:] == ["--evidence-json", "project-rejected.json"]
+    matched = [(args, code) for args, code in calls if "--clean-controls" in args and "--integration-root" not in args]
     assert [(args[args.index("--max-task-runs") + 1], code) for args, code in matched] == [
         ("3", 0), ("2", 2), ("3", 1),
     ]

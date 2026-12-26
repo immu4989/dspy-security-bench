@@ -19,6 +19,10 @@ invented outcomes, not model measurements. The [scan evidence guide](scan-eviden
 then covers capturing real evidence, pinning a reviewed plan, and checking an
 upgrade without paying to rerun its models.
 
+Already ran `integrate`? On main, try
+[`scan --integration-root . --plan`](integrations.md#scan-a-generated-target-locally-on-main)
+in that project. The adapter does not have to be installed as a Python package.
+
 Install the published package with `python -m pip install dspy-security-bench`.
 Run `dspy-security-bench init --agent mypackage:build_agent`, then
 `dspy-security-bench scan --config .dspy-security-bench.yaml --plan` to inspect

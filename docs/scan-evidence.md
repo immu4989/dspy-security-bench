@@ -78,8 +78,10 @@ agent model/import/name selection **before agent construction**. V2 plans add a
 digest of the configured agent selection, so changing a model behind a stable
 display name changes the plan. Output destinations do not affect its identity.
 V1 plan digests are not accepted as v2 plans; regenerate and review them.
-The pin is not authenticated approval or code provenance: it does not bind
-imported source, dependencies beyond the declared version, environment variables,
+The pin is not authenticated approval or code provenance. Ordinary `--agent`
+plans do not bind source bytes. [Explicit integration-root plans](integrations.md#what-the-plan-binds)
+also bind the manifest and selected local Python sources. Neither mode covers
+transitive imports, dependencies beyond the declared version, environment variables,
 provider-side model changes, or network inputs. Pin those separately. A digest
 of a guessable identifier is not a confidentiality guarantee, and reading the
 pin from an unreviewed plan in the same job defeats the independent review.

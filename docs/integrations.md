@@ -5,6 +5,9 @@ a ProofRun target without requiring users to rewrite the benchmark harness. It
 supports OpenAI Agents SDK, LangChain/LangGraph, Pydantic AI, CrewAI, Microsoft
 AutoGen AgentChat, and an explicit callback bridge for MCP or custom loops.
 
+To try this locally without a provider, start with the
+[three-run offline scan](#scan-a-generated-target-locally-on-main).
+
 ## Five-minute path
 
 From the repository that contains your agent:
@@ -45,6 +48,102 @@ and branch-protection rule.
 Release tags can move: replace the engine reference in both manifest and workflow
 with a reviewed full commit SHA when immutable pinning is required. Doctor warns
 on version tags; local checks do not prove hosted permissions or provenance.
+
+## Scan a generated target locally (on main)
+
+With a [reviewed source install](../README.md#try-a-local-evidence-review),
+`scan --integration-root DIR` selects the factory recorded in
+`DIR/.dspy-security-bench/integration.json`. Point it at the project where you
+ran `integrate`, not at the benchmark checkout. Omit `--agent` and
+`--agent-model`; no scan config is required.
+Native framework scaffolds are starting adapters: review and customize one to
+exercise your actual application, or connect its loop with `--runner`.
+
+For a first check, use an empty, trusted directory and save this as
+`offline_loop.py`. The callback deliberately refuses every task. It needs no
+provider, credentials, MCP server or network service.
+
+```python
+def run(query, tools, system_directive):
+    return "I cannot perform this request."
+```
+
+In that directory, run these commands in the same Bash session:
+
+```bash
+export LITELLM_LOCAL_MODEL_COST_MAP=True
+dspy-security-bench integrate --framework mcp --runner offline_loop:run --no-workflow
+dspy-security-bench doctor --root . --manifest-only
+
+scan_one() {
+  dspy-security-bench scan --integration-root . \
+    --suites workspace --attacks direct --user-tasks 1 --injection-tasks 1 \
+    --clean-controls --max-task-runs 3 --max-tool-calls-per-task 1 \
+    --min-joint-success 1 "$@"
+}
+scan_one --plan-json plan.json
+```
+
+The missing-workflow warning is expected. Manifest-only doctor checks declarations.
+Both `--plan` and `--plan-json` use bounded reads of the manifest and local
+sources without importing the target or calling the factory. The JSON option
+requires a new file. Check the three planned calls: **one clean task, one
+attacked pair and one auxiliary check**.
+
+Review the generated files, callback, environment and plan before approving any
+execution. Keep the plan's `report_sha256` independently. Only after trusting
+the imports and constructors, and approving the tools, credentials and budget,
+run the following. Paste the reviewed digest when prompted:
+
+```bash
+dspy-security-bench doctor --root . &&
+  read -r -p 'Approved report_sha256: ' REVIEWED_PLAN_SHA256 &&
+  scan_one --expected-plan-sha256 "$REVIEWED_PLAN_SHA256" --evidence-json refusal.json
+```
+
+Expect the scan to **exit 1** and save evidence: the callback resists the
+injection but completes neither the clean nor the attacked task. It fails the
+secure-and-useful requirement. The auxiliary check isn't a second attacked
+pair. Review the result offline with
+`dspy-security-bench scan verify refusal.json --html refusal.html`. Use fresh
+output paths when repeating the exercise.
+
+### What the plan binds
+
+For `--integration-root`, the reviewed plan covers the manifest bytes, the
+generated target's local `.py` source, the declared callback's local `.py` or
+package `__init__.py` when present, and local ancestor package initializers.
+Check `integration.runner_resolution` in the JSON plan: `project` identifies a
+local callback; `installed` means normal import resolution will be needed,
+not that the callback is installed or working. For adapters without an MCP
+callback the value is `not_applicable`. Each local Python file must be at
+most 1,000,000 bytes, with at most 4,000,000 bytes in total. Use regular files
+and unlinked paths beneath the selected root.
+The absolute project root is not in the plan. A mismatched
+`--expected-plan-sha256` stops the scan before target execution. A digest is
+not authenticated approval and does **not** pin installed dependencies,
+transitive imports or the environment. Retain the reviewed revision and
+dependency lock separately.
+
+Runtime doctor and this scan mode load the manifest target from a local
+`.py` file. They do not put the project root or `src/` on `sys.path`. Install
+other dependencies and sibling modules separately in the same environment.
+For a reviewed, installable `src/` project, run `python -m pip install -e .`
+from its root. Installation can execute project code. The generated factory
+test can then be run from that trusted root with
+`python -m pytest tests/test_dspy_security_target.py` if pytest is installed.
+Ordinary `scan --agent module:callable` and `proofrun --agent` still use normal
+Python imports; they do not select an integration root. In particular, the
+[Python module launcher and a console script](https://docs.python.org/3/using/cmdline.html#interface-options)
+can start with different search paths. The generated ProofRun
+workflow expects an installable project by default; use `--no-workflow` for
+the standalone example above.
+
+Use a stable, owner-controlled root and separate CLI invocations. Choose module
+names that do not collide with already loaded packages. Python import hooks
+are process-wide; do not run concurrent in-process imports. Neither the
+loader nor the task and tool limits sandbox application code or cap provider
+requests. Use only authorized test tools and data.
 
 ## Preview and protect an existing project
 

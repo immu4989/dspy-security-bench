@@ -10,7 +10,7 @@ import yaml
 
 from dspy_security_bench.integrations.catalog import get_framework
 from dspy_security_bench.integrations.identifiers import valid_target as valid_target
-from dspy_security_bench.jsonio import read_json_object, read_regular_bytes
+from dspy_security_bench.jsonio import read_json_snapshot, read_regular_bytes
 from dspy_security_bench.scan.yaml_config import ConfigLoader
 
 MAX_CONTROL_BYTES = 1_000_000
@@ -28,8 +28,8 @@ def local_control_file(root: Path, relative: Path) -> Path:
     return current
 
 
-def read_manifest(root: Path, relative: Path) -> dict:
-    manifest = read_json_object(local_control_file(root, relative), MAX_CONTROL_BYTES)
+def read_manifest_snapshot(root: Path, relative: Path) -> tuple[bytes, dict]:
+    raw, manifest = read_json_snapshot(local_control_file(root, relative), MAX_CONTROL_BYTES)
     if (set(manifest) != FIELDS or type(manifest["schema_version"]) is not int
             or manifest["schema_version"] != 1 or not isinstance(manifest["framework"], str)):
         raise ValueError("invalid integration envelope")
@@ -54,7 +54,11 @@ def read_manifest(root: Path, relative: Path) -> dict:
     if (not isinstance(ref, str) or len(ref) > 100
             or re.fullmatch(r"(?:[a-f0-9]{40}|v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9][A-Za-z0-9.-]*)?)", ref) is None):
         raise ValueError("versioned or immutable engine reference required")
-    return manifest
+    return raw, manifest
+
+
+def read_manifest(root: Path, relative: Path) -> dict:
+    return read_manifest_snapshot(root, relative)[1]
 
 
 class WorkflowLoader(ConfigLoader):

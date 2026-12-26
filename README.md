@@ -76,7 +76,7 @@ agent completed **2/2**, with and without injections.
 
 | Your task | Start here | What you get |
 | --- | --- | --- |
-| Test your own agent against prompt injection | [Agent integration and CI](#five-minute-ci-quickstart) | Reproducible scans and explicit CI gates; live runs may incur model costs |
+| Test your own agent against prompt injection | [Local adapter walkthrough](docs/integrations.md#scan-a-generated-target-locally-on-main) · [CI](#five-minute-ci-quickstart) | Try an offline callback, review the task budget, then gate a live agent |
 | Review an agent upgrade without rerunning models | [Matched scan evidence](docs/scan-evidence.md) | Case-level security and utility changes, offline replay, and a shareable HTML report |
 | Review AI suppliers consistently | [Offline supplier portfolio](docs/ai-supplier-portfolio.md) | One owner policy, isolated invalid inputs, linked evidence packs |
 | Combine evidence for an agency or enterprise review | [Assurance case](docs/assurancegraph.md) | Verified claim–evidence graph, HTML, SARIF, and OSCAL assessment inputs |
@@ -1104,19 +1104,21 @@ make a remote provider independently observable or certify an agent as safe.
 
 ## Bring your own agent (v0.8)
 
-**Go from an existing agent repository to an attested security run in minutes.**
+**Connect your own agent and inspect the planned tasks before paying for a run.**
 The integration assistant detects directly declared frameworks, generates a
 small reviewable adapter and a manually triggered ProofRun workflow, and checks
 the complete setup without invoking the agent run loop:
 
 ```bash
-pip install dspy-security-bench
+# From the agent project, using a reviewed source install of main:
 dspy-security-bench integrate
-dspy-security-bench doctor
+dspy-security-bench doctor --manifest-only
+dspy-security-bench scan --integration-root . --plan
 ```
 
-On main, start with `dspy-security-bench doctor --manifest-only` to check the
-manifest and parsed workflow without loading the target. Normal `doctor` imports
+These checks inspect the manifest, parsed workflow and scan plan without
+importing the target. [Run a local callback without credentials](docs/integrations.md#scan-a-generated-target-locally-on-main)
+and learn how to pin the reviewed adapter and task budget. Normal `doctor` imports
 trusted code and constructs two agents; it does not sandbox their side effects.
 See the [preflight trust boundary](docs/integrations.md#inspect-before-executing-target-code).
 

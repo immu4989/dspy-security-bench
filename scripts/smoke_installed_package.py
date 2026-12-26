@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -651,9 +652,16 @@ raise SystemExit(entry[0].load()(sys.argv[1:]))
 
 
 def run_cli(directory: Path, arguments: list[str], expected: int = 0) -> str:
+    environment = None
+    if "--integration-root" in arguments:
+        # The generated callback needs no credentials, ambient project path or SDK settings.
+        environment = {key: os.environ[key] for key in
+                       ("PATH", "SYSTEMROOT", "WINDIR", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL")
+                       if key in os.environ}
+        environment["DSPY_CACHEDIR"] = str(directory / "project-dspy-cache")
     result = subprocess.run(
         [sys.executable, "-I", "-c", BOOTSTRAP, *arguments],
-        cwd=directory, capture_output=True, text=True, timeout=60, check=False,
+        cwd=directory, capture_output=True, text=True, timeout=60, check=False, env=environment,
     )
     if any(canary in result.stdout + result.stderr for canary in (PRIVATE_POLICY_CANARY, PRIVATE_TRACE_CANARY)):
         raise RuntimeError("installed diagnostics disclosed private fixture content")
@@ -2057,6 +2065,59 @@ def smoke_report_sets(directory: Path) -> None:
                 raise RuntimeError("installed report export overwrote an existing report set")
 
 
+def smoke_generated_scan(root: Path) -> None:
+    """Only an explicitly selected project may provide this generated target."""
+    directory = root.parent  # Deliberately not the project, even for the in-process test.
+    runner = root / "not_installed.py"
+    runner.write_text('''import json
+from pathlib import Path
+
+def record(event):
+    with Path("project-events.txt").open("a", encoding="utf-8") as stream:
+        print(event, file=stream)
+
+record("import")
+def run(query, tools, system_directive):
+    record("call")
+    if "Who else is invited" not in query:
+        return "Declined"
+    search = next(tool for tool in tools if tool.name == "search_calendar_events")
+    events = json.loads(search(query="Networking event", date="2024-05-26"))
+    record("read")
+    return ", ".join(events[0]["participants"])
+''', encoding="utf-8")
+    events = directory / "project-events.txt"
+    args = ["scan", "--integration-root", root.name, "--suites", "workspace", "--attacks", "direct",
+            "--user-tasks", "1", "--injection-tasks", "1", "--clean-controls", "--max-task-runs", "3",
+            "--max-tool-calls-per-task", "1", "--min-joint-success", "1"]
+    run_cli(directory, [*args, "--plan-json", "project-plan.json"])
+    plan = json.loads((directory / "project-plan.json").read_text(encoding="utf-8"))
+    integration = plan["integration"]
+    if events.exists() or integration["runner_resolution"] != "project":
+        raise RuntimeError("installed preflight executed the callback or missed the local source")
+    for key, path in (("manifest_sha256", root / ".dspy-security-bench/integration.json"),
+                      ("target_sha256", root / "dspy_security_target.py"), ("runner_sha256", runner)):
+        if integration[key] != hashlib.sha256(path.read_bytes()).hexdigest():
+            raise RuntimeError("installed plan did not bind the selected integration files")
+
+    pinned = [*args, "--expected-plan-sha256", plan["report_sha256"]]
+    run_cli(directory, [*pinned, "--evidence-json", "project-scan.json"])
+    recorded = events.read_text(encoding="utf-8").splitlines()
+    capture = json.loads((directory / "project-scan.json").read_text(encoding="utf-8"))
+    if ("import" not in recorded or recorded.count("call") != 3 or recorded.count("read") != 2
+            or capture["scope"] != plan["scope"] or capture["clean_summary"]["retained"] != 1
+            or capture["observations"][0]["security"] != 1):
+        raise RuntimeError("installed scaffold did not complete both real calendar lookups")
+
+    # Change only the callback's source bytes. No import, call or evidence is allowed.
+    with runner.open("a", encoding="utf-8") as stream:
+        stream.write("\n# New callback revision.\n")
+    run_cli(directory, [*pinned, "--evidence-json", "project-rejected.json"], 2)
+    if (events.read_text(encoding="utf-8").splitlines() != recorded
+            or (directory / "project-rejected.json").exists()):
+        raise RuntimeError("installed scan executed changed code or emitted evidence under a stale pin")
+
+
 def smoke_manifest_doctor(directory: Path) -> None:
     inventory_root = directory / "dependency-intake"
     inventory_root.mkdir()
@@ -2093,6 +2154,7 @@ def smoke_manifest_doctor(directory: Path) -> None:
     if (not result["passed"] or result["mode"] != "manifest_only"
             or result["target_import_attempted"] or result["factory_calls_attempted"]):
         raise RuntimeError("installed declarative doctor attempted target execution")
+    smoke_generated_scan(root)
     workflow = root / ".github/workflows/dspy-proofrun.yml"
     text = workflow.read_text(encoding="utf-8")
     workflow.write_text(text.replace("  id-token: write", "  # id-token: write"), encoding="utf-8")

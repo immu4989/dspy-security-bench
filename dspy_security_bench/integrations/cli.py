@@ -4,12 +4,30 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 
 from dspy_security_bench.integrations.catalog import FRAMEWORKS, detect_frameworks, get_framework
 from dspy_security_bench.integrations.doctor import render_doctor, run_doctor
 from dspy_security_bench.integrations.scaffold import integrate_project, plan_integration
 from dspy_security_bench.integrations.scaffold_io import ScaffoldWriteError
+
+
+def _next_steps(root: str, *, after_integrate: bool) -> None:
+    """Offer static checks only. Never paste terminal controls into a command."""
+    print("\nNext (POSIX shell; no target imports):")
+    if not root.isprintable():
+        print("  Run from the selected project directory; its path contains nonprinting characters.")
+        root = "."
+
+    def command(subcommand: str, option: str, mode: str) -> str:
+        args = [f"{option}={root}"] if root.startswith("-") else [option, root]
+        return shlex.join(["dspy-security-bench", subcommand, *args, mode])
+
+    if after_integrate:
+        print("  " + command("doctor", "--root", "--manifest-only"))
+    print("  " + command("scan", "--integration-root", "--plan"))
+    print("Runtime doctor and live scans execute project code. Review it and approve tools, credentials and budget first.")
 
 
 def integrate_main(argv: list[str]) -> int:
@@ -98,13 +116,12 @@ def integrate_main(argv: list[str]) -> int:
             print(f"  conflict: {str(path)!r}", file=sys.stderr)
         return 1
     for path in result.created:
-        print(f"[integrate] created {path}")
+        print(f"[integrate] created {str(path)!r}")
     for path in result.replaced:
-        print(f"[integrate] replaced {path}")
+        print(f"[integrate] replaced {str(path)!r}")
     for path in result.skipped:
-        print(f"[integrate] unchanged {path}")
-    print(f"\nNext: dspy-security-bench doctor --root {args.root} --manifest-only")
-    print("After reviewing and trusting the target imports and factory, omit --manifest-only to check construction.")
+        print(f"[integrate] unchanged {str(path)!r}")
+    _next_steps(args.root, after_integrate=True)
     return 0
 
 
@@ -120,4 +137,6 @@ def doctor_main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     report = run_doctor(args.root, agent_import=args.agent, manifest_only=args.manifest_only)
     print(json.dumps(report.to_dict(), indent=2) if args.json else render_doctor(report))
+    if report.passed and not args.json and args.agent is None:
+        _next_steps(args.root, after_integrate=False)
     return 0 if report.passed else 1

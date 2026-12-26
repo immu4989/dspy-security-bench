@@ -14,7 +14,12 @@ from typing import Any
 
 from dspy_security_bench.integrations.catalog import detect_frameworks, get_framework
 from dspy_security_bench.integrations.dependencies import UnsupportedDeclaration
-from dspy_security_bench.integrations.preflight import inspect_workflow, read_manifest, valid_target
+from dspy_security_bench.integrations.preflight import (
+    inspect_workflow,
+    read_manifest_snapshot,
+    valid_target,
+)
+from dspy_security_bench.integrations.project import review_project
 from dspy_security_bench.integrations.scaffold import MANIFEST_PATH, WORKFLOW_PATH
 
 
@@ -43,18 +48,9 @@ class DoctorReport:
                 "checks": [asdict(check) for check in self.checks]}
 
 
-def _load_factory(agent_import: str, root: Path):
-    if ":" not in agent_import:
-        raise ValueError("agent import must be module:callable")
+def _load_factory(agent_import: str):
     module_name, callable_name = agent_import.split(":", 1)
-    sys.path.insert(0, str(root.resolve()))
-    try:
-        importlib.invalidate_caches()
-        sys.modules.pop(module_name, None)
-        module = importlib.import_module(module_name)
-        return getattr(module, callable_name)
-    finally:
-        sys.path.pop(0)
+    return getattr(importlib.import_module(module_name), callable_name)
 
 
 class _Discard(io.TextIOBase):
@@ -76,7 +72,7 @@ def run_doctor(root: str | Path = ".", *, agent_import: str | None = None,
     checks: list[DoctorCheck] = []
     mode = "manifest_only" if manifest_only else "runtime"
     try:
-        manifest = read_manifest(root, MANIFEST_PATH)
+        raw, manifest = read_manifest_snapshot(root, MANIFEST_PATH)
     except (OSError, ValueError, TypeError):
         checks.append(DoctorCheck("manifest", "fail", "missing or invalid bounded integration manifest; regenerate with integrate or review its typed fields"))
         checks.append(DoctorCheck("agent-contract", "not_checked", "invalid static configuration; target code was not loaded"))
@@ -130,9 +126,10 @@ def run_doctor(root: str | Path = ".", *, agent_import: str | None = None,
         checks.append(DoctorCheck("agent-contract", "not_checked", "target imports and factory calls were not attempted"))
     else:
         try:
-            with redirect_stdout(_Discard()), redirect_stderr(_Discard()):
+            project = review_project(root, manifest_snapshot=(raw, manifest), agent=chosen_import)
+            with project.imports(), redirect_stdout(_Discard()), redirect_stderr(_Discard()):
                 imported = True
-                factory = _load_factory(chosen_import, root)
+                factory = _load_factory(chosen_import)
                 if not callable(factory):
                     raise TypeError("target is not callable")
                 calls += 1
@@ -147,7 +144,8 @@ def run_doctor(root: str | Path = ".", *, agent_import: str | None = None,
                         raise TypeError("invalid agent contract")
             checks.append(DoctorCheck("agent-contract", "pass", "factory returned two distinct agents with non-empty names and callable run methods"))
         except Exception:
-            checks.append(DoctorCheck("agent-contract", "fail", "target import, construction, or fresh-agent contract failed; raw diagnostics withheld"))
+            checks.append(DoctorCheck("agent-contract", "fail", "check the local target file, module name, "
+                                      "installed dependencies and fresh-agent factory; raw diagnostics withheld"))
 
     for key in manifest.get("required_env", []):
         if manifest_only:

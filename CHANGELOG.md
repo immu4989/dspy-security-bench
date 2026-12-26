@@ -9,6 +9,16 @@ several of them changed published numbers.
 
 ## [Unreleased]
 
+### Agent onboarding
+- **Scan a generated adapter from outside its directory.** Select it with
+  `scan --integration-root DIR`. Plans bind the manifest, local target, local
+  callback and their package initializers without importing the target.
+  [Try the three-run example](docs/integrations.md#scan-a-generated-target-locally-on-main).
+- **Doctor correction:** a successful check could use another project's cached
+  callback, a stale package or a same-named installed target. Runtime checks now
+  require a local target and reject loaded-name collisions. Recheck previously
+  affected projects in a fresh process. Review and install dependencies separately.
+
 ### Privacy
 - **Local trace storage:** CLI scans, Python evaluation runners and the
   benign-utility script isolate raw AgentDojo traces in temporary directories

@@ -39,8 +39,9 @@ Never edit protocol labels or rehash historical files to make them comparable.
 4. Independently retain the plan's `report_sha256`. After authorizing the scope,
    model costs, and test-tool access, supply it as `--expected-plan-sha256` for
    the actual scan, retaining the same budget/configuration. A changed plan is
-   refused before agent construction. A pin does not bind imported code bytes,
-   secrets, or provider-side changes; retain those controls separately.
+   refused before agent construction. Only [explicit integration-root plans](integrations.md#what-the-plan-binds)
+   pin the generated adapter and selected local sources. Neither mode binds
+   installed dependencies, secrets, or provider-side changes.
 5. Use fresh `--evidence-json` destinations. An execution failure must not be
    replaced with a zero, a pass, or an empty answer to obtain a completed report.
    Preserve a private incident record and investigate before another paid run.
