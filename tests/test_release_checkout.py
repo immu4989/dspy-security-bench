@@ -11,7 +11,7 @@ from scripts.build_scan_reviewer import build
 from scripts.release_inventory import CONFIG_SHA256
 
 ROOT = Path(__file__).resolve().parents[1]
-INPUTS = (".github/syft-release.yaml", "scripts/release-tools.lock", "uv.lock",
+INPUTS = (".github/syft-release.yaml", "scripts/release-tools.lock", "uv.lock", "site/data.json",
           "scripts/build_scan_reviewer.py", *REVIEWER_INPUTS)
 
 

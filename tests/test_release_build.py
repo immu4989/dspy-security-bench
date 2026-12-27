@@ -15,6 +15,8 @@ import yaml
 from packaging.requirements import Requirement
 
 from scripts import check_distribution_contents as inventory
+from scripts.build_scan_reviewer import INPUTS as REVIEWER_INPUTS
+from scripts.build_scan_reviewer import build
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -164,6 +166,20 @@ def test_real_locked_tool_environment_and_two_source_tree_builds(tmp_path):
                        check=True, capture_output=True, timeout=30)
         results.append(inventory.audited_digests(output, tracked, version, source_hashes))
     assert results[0] == results[1]
+
+    # A byte-identical pair of releases could still both omit a reviewer input.
+    # Rebuild from the audited sdist alone, writing only the known input paths.
+    recipient = tmp_path / "disconnected"
+    builder = "scripts/build_scan_reviewer.py"
+    with tarfile.open(next(output.glob("*.tar.gz"))) as archive:
+        members = {m.name.partition("/")[2]: m for m in archive if m.isfile()}
+        for name in (builder, *REVIEWER_INPUTS):
+            target = recipient / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.extractfile(members[name]).read())
+    subprocess.run([executable, "-I", "-S", builder, "--out", "reviewer.pyz"],
+                   cwd=recipient, check=True, capture_output=True, timeout=20)
+    assert (recipient / "reviewer.pyz").read_bytes() == build(ROOT)
 
 
 def test_real_build_excludes_private_recovery_without_vcs_ignore_rules(tmp_path):
