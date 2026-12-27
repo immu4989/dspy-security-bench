@@ -73,6 +73,73 @@ completion rate. Missing or errored trials leave consistency and its decision
 `null`, even with a zero minimum. Observed completion uses only complete trials.
 The HTML and terminal show variability only after at least two complete trials.
 
+## Compare two repeated studies
+
+**Would you ship an upgrade with identical averages?** In this fictional
+example both studies pass their original requirements. Each has 9/12 security
+successes, 9/12 task completions under attack, 8/12 successes on both together
+and 10/12 clean completions. But `case-0` goes from **2/2 to 0/2** on all four
+measures. `case-1` improves by exactly as much. The totals hide the swap.
+
+Try it with Python 3.10+ from a trusted checkout. No installation, model,
+network access or credentials are needed:
+
+```sh
+python -I -S scripts/review_scan.py study demo --compare --out upgrade
+python -I -S scripts/review_scan.py study compare upgrade/before.json upgrade/after.json \
+  --verify upgrade/comparison.json
+```
+
+Open **`upgrade/review.html`** locally. The second command exits **0** because
+the comparison recomputes. Repeat it with `--fail-on-regression` to get **1**:
+each measure has one decline and a default allowance of zero. The HTML
+prioritizes declines and previews up to 50 changed rows per table. Keep the
+JSON and both source bundles for the complete list and replay.
+
+### Compare your own bundles
+
+Use [`study bundle`](#share-a-self-contained-replayable-bundle) separately on
+each study. Independently retain each **bundle_sha256**, not the study or
+plan digest. With those values set in the environment:
+
+```sh
+dspy-security-bench scan study compare previous.bundle.json candidate.bundle.json \
+  --before-sha256 "$PREVIOUS_BUNDLE_SHA256" --after-sha256 "$CANDIDATE_BUNDLE_SHA256" \
+  --json changes.json --html changes.html --junit changes.xml --fail-on-regression
+```
+
+Use distinct new output paths under existing directories. Replace `--json`
+with `--verify changes.json` and omit the other exports to replay. The CLI
+requires the same caller-selected allowances; a saved report cannot silently
+relax a job's gate. The [JSON schema](../dspy_security_bench/schemas/scan-study-comparison.schema.json)
+checks structure, not the evidence or arithmetic. The [offline reviewer](offline-scan-review.md)
+supports the same command without the package.
+
+| What to check | How the comparison handles it |
+| --- | --- |
+| Comparable cases | Same exact scope, including stable agent label, defenses, measurement protocol and tasks. Both plans must use the same study mode and number of trials. Different plan IDs and scan preflight references are allowed. |
+| Coverage | If either roster is incomplete, there are **no** case results. JSON records `comparable: false`; JUnit fails coverage and skips all decline tests. No partial overlap is scored. |
+| Declines | One case with fewer successes counts once on that measure, whether it loses one success or several. The report also counts losses of a previously perfect record. Gains never compensate for losses. |
+| Separate measures | Security, utility under attack, and both on the same case **and trial** are measured separately. Clean-enabled studies additionally count each clean task once per suite, agent and defense, regardless of the number of attacks. |
+| Original requirements | The comparison discloses both original decisions, policy, baseline and clean-floor changes but does not enforce those decisions. Also run `study verify-bundle --fail-on-shortfalls` on the candidate when its absolute performance matters. |
+
+Choose limits **before** examining results: `--max-security-declines`,
+`--max-utility-declines`, `--max-joint-declines` and, for two clean-enabled
+studies only, `--max-clean-declines`. Each is a nonnegative integer up to
+100,000, default 0. They are case counts, not percentage points. With
+`--fail-on-regression`, incomplete coverage or an exceeded allowance exits
+**1**. Invalid evidence, a wrong pin, an incompatible design, an output
+error or a report mismatch exits **2**. Do not reuse outputs from a failed job.
+
+This is **descriptive**, not a significance test. We pair the same cases
+across studies, not arbitrary trial numbers or presumed identical random
+draws. The [paired-evaluation and clustering discussion](https://arxiv.org/html/2411.00640v1)
+explains why related observations should not be treated as independent
+questions. As with [repeated task evaluations](https://arxiv.org/abs/2406.12045),
+getting a task right once differs from getting it right every time. Here
+we report observed counts only. Repeated or shared evidence digests can mean
+identical outcomes or reuse; different digests do not prove independence.
+
 ## Declare a study before collecting its trials
 
 Start with verified pilot evidence from an authorized scan. Derive the scope,

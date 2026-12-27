@@ -148,6 +148,11 @@ jobs:
           tests/test_scan_study_html.py
           tests/test_scan_study_record.py
           tests/test_scan_study_bundle.py
+          tests/test_scan_study_compare.py
+          tests/test_scan_study_compare_cli.py
+          tests/test_scan_study_compare_demo.py
+          tests/test_scan_study_compare_html.py
+          tests/test_scan_study_comparison_schema.py
           tests/test_continuous_study.py
           tests/test_scan_policy_review.py
           tests/test_scan_policy_html.py

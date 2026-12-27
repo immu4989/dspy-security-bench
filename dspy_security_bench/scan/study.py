@@ -415,6 +415,10 @@ def _write_study_outputs(report: dict, *, json_path: Path | None = None,
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "compare":
+        from dspy_security_bench.scan.study_compare import main as comparison_main
+
+        return comparison_main(argv[1:])
     if argv and argv[0] in ("bundle", "verify-bundle"):
         from dspy_security_bench.scan.study_bundle import main as bundle_main
 
@@ -423,10 +427,14 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("bundle", help="export a self-contained, source-verified study bundle")
     commands.add_parser("verify-bundle", help="recompute a portable bundle without original paths")
+    commands.add_parser("compare", help="find case-level declines between two retained study bundles")
     demo = commands.add_parser("demo", help="write a fictional no-model study walkthrough")
     demo.add_argument("--out", type=Path, required=True, help="new directory beneath an existing parent")
-    demo.add_argument("--include-clean-controls", action="store_true",
-                      help="show how two identical completion rates can hide inconsistent clean tasks")
+    example = demo.add_mutually_exclusive_group()
+    example.add_argument("--include-clean-controls", action="store_true",
+                         help="show how two identical completion rates can hide inconsistent clean tasks")
+    example.add_argument("--compare", action="store_true",
+                         help="show a repeated upgrade where unchanged totals hide a newly failing task")
     init = commands.add_parser("init", help="derive an unexecuted fixed-scope plan from verified pilot evidence")
     init.add_argument("evidence", type=Path)
     init.add_argument("--study-id", required=True)
@@ -461,7 +469,14 @@ def main(argv: list[str] | None = None) -> int:
                 build_study_demo_artifacts,
             )
 
-            artifacts = build_clean_study_demo_artifacts() if args.include_clean_controls else build_study_demo_artifacts()
+            if args.compare:
+                from dspy_security_bench.scan.study_compare_demo import (
+                    build_study_comparison_demo_artifacts,
+                )
+
+                artifacts = build_study_comparison_demo_artifacts()
+            else:
+                artifacts = build_clean_study_demo_artifacts() if args.include_clean_controls else build_study_demo_artifacts()
             check_new_path(args.out).mkdir(mode=0o700)
             for name, content in artifacts.items():
                 write_new_file(args.out / name, content.encode("utf-8"))

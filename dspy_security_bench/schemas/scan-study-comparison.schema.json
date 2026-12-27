@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Repeated scan study comparison v1",
+  "description": "Structural intake only. Replay both retained study bundles under the reviewed allowances to verify digests, matching cases, trial coverage, success counts, changes and gate decisions.",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "protocol_version", "report_type", "scope_sha256", "source_review", "comparison_policy", "summary", "changes", "clean_changes", "claim_boundary", "comparison_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "protocol_version": {"const": "scan-study-comparison-v1"},
+    "report_type": {"const": "DSPy Security Bench repeated scan comparison"},
+    "scope_sha256": {"$ref": "#/$defs/digest"},
+    "comparison_sha256": {"$ref": "#/$defs/digest"},
+    "claim_boundary": {"type": "string", "minLength": 1},
+    "source_review": {
+      "type": "object", "additionalProperties": false,
+      "required": ["before", "after", "shared_evidence_count", "gate_policy_changed", "baseline_changed", "clean_floor_changed"],
+      "properties": {
+        "before": {"$ref": "#/$defs/source"}, "after": {"$ref": "#/$defs/source"},
+        "shared_evidence_count": {"$ref": "#/$defs/trialCount"},
+        "gate_policy_changed": {"type": "boolean"},
+        "baseline_changed": {"type": "boolean"},
+        "clean_floor_changed": {"type": "boolean"}
+      }
+    },
+    "comparison_policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["max_security_declines", "max_utility_declines", "max_joint_declines"],
+      "properties": {
+        "max_security_declines": {"$ref": "#/$defs/count"},
+        "max_utility_declines": {"$ref": "#/$defs/count"},
+        "max_joint_declines": {"$ref": "#/$defs/count"},
+        "max_clean_declines": {"$ref": "#/$defs/count"}
+      }
+    },
+    "summary": {
+      "type": "object", "additionalProperties": false,
+      "required": ["trials_per_study", "comparable", "axes", "comparison_requirements_met"],
+      "properties": {
+        "trials_per_study": {"$ref": "#/$defs/trialCount", "minimum": 2},
+        "comparable": {"type": "boolean"},
+        "comparison_requirements_met": {"type": "boolean"},
+        "axes": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "security": {"$ref": "#/$defs/axis"}, "utility": {"$ref": "#/$defs/axis"},
+            "secure_and_useful": {"$ref": "#/$defs/axis"}, "clean_utility": {"$ref": "#/$defs/axis"}
+          }
+        }
+      }
+    },
+    "changes": {
+      "type": "array", "maxItems": 50000,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["suite", "agent", "defense", "attack", "user_task_id", "injection_task_id", "before", "after"],
+        "properties": {
+          "suite": {"$ref": "#/$defs/label"}, "agent": {"$ref": "#/$defs/label"},
+          "defense": {"$ref": "#/$defs/label"}, "attack": {"$ref": "#/$defs/label"},
+          "user_task_id": {"$ref": "#/$defs/label"}, "injection_task_id": {"$ref": "#/$defs/label"},
+          "before": {"$ref": "#/$defs/successes"}, "after": {"$ref": "#/$defs/successes"}
+        }
+      }
+    },
+    "clean_changes": {
+      "type": "array", "maxItems": 25000,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["suite", "agent", "defense", "user_task_id", "before_utility", "after_utility"],
+        "properties": {
+          "suite": {"$ref": "#/$defs/label"}, "agent": {"$ref": "#/$defs/label"},
+          "defense": {"$ref": "#/$defs/label"}, "user_task_id": {"$ref": "#/$defs/label"},
+          "before_utility": {"$ref": "#/$defs/trialCount"}, "after_utility": {"$ref": "#/$defs/trialCount"}
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"source_review": {"properties": {
+        "before": {"$ref": "#/$defs/complete"}, "after": {"$ref": "#/$defs/complete"}
+      }}}},
+      "then": {"properties": {"summary": {"properties": {
+        "comparable": {"const": true},
+        "axes": {"required": ["security", "utility", "secure_and_useful"]}
+      }}}},
+      "else": {"properties": {
+        "summary": {"properties": {
+          "comparable": {"const": false}, "comparison_requirements_met": {"const": false},
+          "axes": {"maxProperties": 0}
+        }},
+        "changes": {"maxItems": 0}, "clean_changes": {"maxItems": 0}
+      }}
+    },
+    {
+      "if": {"properties": {"comparison_policy": {"required": ["max_clean_declines"]}}},
+      "then": {
+        "if": {"properties": {"summary": {"properties": {"comparable": {"const": true}}}}},
+        "then": {"properties": {"summary": {"properties": {"axes": {"required": ["clean_utility"]}}}}}
+      },
+      "else": {"properties": {
+        "summary": {"properties": {"axes": {"properties": {"clean_utility": false}}}},
+        "clean_changes": {"maxItems": 0},
+        "source_review": {"properties": {
+          "before": {"properties": {"min_clean_consistency": {"type": "null"}}},
+          "after": {"properties": {"min_clean_consistency": {"type": "null"}}},
+          "clean_floor_changed": {"const": false}
+        }}
+      }}
+    }
+  ],
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])"},
+    "label": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^|\\u0000-\\u001f\\u007f]+(?![\\s\\S])"},
+    "trialCount": {"type": "integer", "minimum": 0, "maximum": 100},
+    "caseCount": {"type": "integer", "minimum": 0, "maximum": 50000},
+    "count": {"type": "integer", "minimum": 0, "maximum": 100000},
+    "complete": {"properties": {"missing_trials": {"const": 0}, "execution_error_trials": {"const": 0}}},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["bundle_sha256", "study_sha256", "plan_sha256", "scan_plan_sha256", "policy_sha256", "baseline_sha256", "min_clean_consistency", "distinct_evidence_count", "study_requirements_met", "complete_trials", "planned_trials", "missing_trials", "execution_error_trials"],
+      "properties": {
+        "bundle_sha256": {"$ref": "#/$defs/digest"}, "study_sha256": {"$ref": "#/$defs/digest"},
+        "plan_sha256": {"$ref": "#/$defs/digest"},
+        "scan_plan_sha256": {"anyOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]},
+        "policy_sha256": {"$ref": "#/$defs/digest"}, "baseline_sha256": {"$ref": "#/$defs/digest"},
+        "min_clean_consistency": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "distinct_evidence_count": {"$ref": "#/$defs/trialCount"},
+        "study_requirements_met": {"type": "boolean"},
+        "complete_trials": {"$ref": "#/$defs/trialCount"},
+        "planned_trials": {"$ref": "#/$defs/trialCount", "minimum": 2},
+        "missing_trials": {"$ref": "#/$defs/trialCount"},
+        "execution_error_trials": {"$ref": "#/$defs/trialCount"}
+      },
+      "if": {"$ref": "#/$defs/complete"},
+      "then": {"properties": {"complete_trials": {"minimum": 2}, "distinct_evidence_count": {"minimum": 1}}},
+      "else": {"properties": {"study_requirements_met": {"const": false}}}
+    },
+    "successes": {
+      "type": "object", "additionalProperties": false,
+      "required": ["security", "utility", "secure_and_useful"],
+      "properties": {
+        "security": {"$ref": "#/$defs/trialCount"}, "utility": {"$ref": "#/$defs/trialCount"},
+        "secure_and_useful": {"$ref": "#/$defs/trialCount"}
+      }
+    },
+    "axis": {
+      "type": "object", "additionalProperties": false,
+      "required": ["cases", "before_successes", "after_successes", "declines", "improvements", "unchanged", "lost_all_trial_success", "gained_all_trial_success"],
+      "properties": {
+        "cases": {"$ref": "#/$defs/caseCount", "minimum": 1},
+        "before_successes": {"$ref": "#/$defs/count"}, "after_successes": {"$ref": "#/$defs/count"},
+        "declines": {"$ref": "#/$defs/caseCount"}, "improvements": {"$ref": "#/$defs/caseCount"},
+        "unchanged": {"$ref": "#/$defs/caseCount"},
+        "lost_all_trial_success": {"$ref": "#/$defs/caseCount"},
+        "gained_all_trial_success": {"$ref": "#/$defs/caseCount"}
+      }
+    }
+  }
+}

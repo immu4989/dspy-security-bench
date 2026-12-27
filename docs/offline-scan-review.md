@@ -101,10 +101,11 @@ Subcommand flags, JSON formats and exit codes stay the same.
 | Find new failures behind equal averages | [compare](scan-evidence.md#compare-an-upgrade-case-by-case) |
 | Recompute an alternative policy without changing the source | [policy](scan-policy-review.md) |
 | Check a planned roster, repeated clean tasks or portable bundle | [study](scan-studies.md) |
+| Detect fewer successes on the same tasks across two repeated studies | [study compare](scan-studies.md#compare-two-repeated-studies) · try `study demo --compare --out upgrade` |
 | Practice with fictional files | `demo` or `study demo --include-clean-controls` |
 
 For CI, add [`--junit requirements.xml`](ci.md#junit-from-verified-scans-on-main)
-to `verify`, `compare`, `study review` or `study verify-bundle`. The XML reports
+to `verify`, `compare`, `study compare`, `study review` or `study verify-bundle`. The XML reports
 unmet requirements even without a strict exit flag.
 
 This is a **scan** reviewer. For live scans, agent integrations, monitoring

@@ -119,3 +119,24 @@ def render_study_junit(report: dict, *, scope: str) -> bytes:
                              f"planned trial; minimum fraction {floor}." if met is not None else
                              "Clean consistency requires every planned trial to complete."))
     return _render("study", scope, checks, summary["study_requirements_met"], report["study_sha256"])
+
+
+def render_study_comparison_junit(report: dict, *, scope: str) -> bytes:
+    """Never represent partial trial coverage as a passing comparison."""
+    from dspy_security_bench.scan.study_compare import LIMITS
+
+    summary, policy = report["summary"], report["comparison_policy"]
+    sides = report["source_review"]
+    checks = [_Check("coverage", summary["comparable"],
+                     f"Completed trials: {sides['before']['complete_trials']} before, "
+                     f"{sides['after']['complete_trials']} after; {summary['trials_per_study']} required per side.")]
+    for axis, key in LIMITS.items():
+        if key not in policy:
+            continue
+        if not summary["comparable"]:
+            checks.append(_Check(axis, None, "Both trial rosters must be complete."))
+        else:
+            count = summary["axes"][axis]["declines"]
+            checks.append(_Check(axis, count <= policy[key],
+                                 f"Cases with fewer successes: {count}; allowed: {policy[key]}."))
+    return _render("study_compare", scope, checks, summary["comparison_requirements_met"], report["comparison_sha256"])

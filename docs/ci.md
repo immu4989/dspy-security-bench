@@ -395,6 +395,7 @@ it is not input to verification, a new model run or deployment approval.
 | [`verify`](scan-evidence.md#review-one-scan) | Recorded security, coverage and configured utility or joint requirements | `--fail-on-shortfalls` |
 | [`compare`](scan-evidence.md#compare-an-upgrade-case-by-case) | New failures against each selected allowance, not changes to plans or policies | `--fail-on-regression` |
 | [`study review` or `study verify-bundle`](scan-studies.md#recompute-the-review) | Trial coverage, original requirements in completed trials and any clean consistency minimum | `--fail-on-shortfalls` |
+| [`study compare`](scan-studies.md#compare-two-repeated-studies) | Both rosters complete, plus separate case-decline limits for security, utility, joint success and, when included, clean tasks | `--fail-on-regression` |
 
 An incomplete study fails coverage. If no trials completed, the original
 requirements are **skipped**, not passed. A clean consistency minimum needs

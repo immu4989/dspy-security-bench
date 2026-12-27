@@ -114,7 +114,7 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 398
+    assert len(calls) == 402
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html",
              "--junit", "outcomes.xml"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html", "--junit", "blocked.xml"], 2) in calls
@@ -311,6 +311,15 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     assert any(args[:3] == ["scan", "policy", "review"] and expected == 1 for args, expected in calls)
     assert any(args[:3] == ["scan", "study", "verify-bundle"] and expected == 1 for args, expected in calls)
     assert (["scan", "study", "demo", "--include-clean-controls", "--out", "clean-study"], 0) in calls
+    assert (["scan", "study", "demo", "--compare", "--out", "upgrade"], 0) in calls
+    upgrade = ["scan", "study", "compare", "upgrade/before.json", "upgrade/after.json"]
+    assert ([*upgrade, "--verify", "upgrade/comparison.json", "--junit", "repeated.xml",
+             "--html", "repeated.html", "--fail-on-regression"], 1) in calls
+    assert ([*upgrade, "--max-security-declines", "1", "--max-utility-declines", "1",
+             "--max-joint-declines", "1", "--max-clean-declines", "1",
+             "--fail-on-regression", "--junit", "allowed-repeated.xml"], 0) in calls
+    assert ([*upgrade, "--before-sha256", "0" * 64, "--json", "rejected-repeated.json",
+             "--html", "rejected-repeated.html", "--junit", "rejected-repeated.xml"], 2) in calls
     assert [(args[3], code) for args, code in calls if args[:3] == ["scan", "study", "init"]
             and "--include-clean-controls" in args and "--min-clean-consistency" in args] == [
         ("demo/before.json", 2), ("clean-study/trial-001.json", 0),

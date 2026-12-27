@@ -23,7 +23,8 @@ SOURCES = {
     *(f"dspy_security_bench/scan/{name}.py" for name in (
         "__init__", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
         "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
-        "reviewer", "study", "study_bundle", "study_demo", "study_html",
+        "reviewer", "study", "study_bundle", "study_compare", "study_compare_demo", "study_compare_html",
+        "study_demo", "study_html",
     )),
 }
 
@@ -165,6 +166,10 @@ def test_offline_archive_matches_native_commands_and_frozen_demo(tmp_path, monke
         (0, ["study", "bundle", "study/manifest.json", "--out", "bundle.json"]),
         (1, ["study", "verify-bundle", "bundle.json", "--html", "study.html", "--fail-on-shortfalls",
              "--junit", "bundle.xml"]),
+        (0, ["study", "demo", "--compare", "--out", "upgrade"]),
+        (1, ["study", "compare", "upgrade/before.json", "upgrade/after.json",
+             "--verify", "upgrade/comparison.json", "--html", "upgrade.html", "--junit", "upgrade.xml",
+             "--fail-on-regression"]),
     ]
     for code, args in commands:
         with monkeypatch.context() as scoped:
@@ -177,7 +182,7 @@ def test_offline_archive_matches_native_commands_and_frozen_demo(tmp_path, monke
 
     assert files(native) == files(portable)
     for name, tests, failures in (("before", 1, 1), ("after", 1, 1), ("compared", 2, 2),
-                                  ("study", 3, 1), ("bundle", 3, 1)):
+                                  ("study", 3, 1), ("bundle", 3, 1), ("upgrade", 5, 4)):
         root = ET.parse(portable / f"{name}.xml").getroot()
         assert root.tag == "testsuites"
         assert len(root.findall("testsuite/testcase")) == tests

@@ -57,6 +57,7 @@ if len(entry) != 1 or entry[0].value != "dspy_security_bench.cli:main":
     raise RuntimeError("installed CLI entry point is missing or changed")
 resources = importlib.resources.files("dspy_security_bench")
 for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-study.schema.json",
+             "scan-study-comparison.schema.json",
              "scan-policy-review.schema.json", "repeat-report.schema.json", "proofrun-review.schema.json",
              "proofrun-collection-plan.schema.json", "proofrun-collection-review.schema.json",
              "proofrun-plan-comparison.schema.json", "proofrun-collection-requirements.schema.json",
@@ -771,6 +772,7 @@ def main() -> int:
                             "--verify", "study/tampered.json"], 2)
         smoke_portable_reviews(directory)
         smoke_clean_study(directory)
+        smoke_study_upgrade(directory)
         run_cli(directory, ["impact", "repeat", "--agent",
                             "dspy_security_bench.procurement.agents:build_bounded_reference",
                             "--trials", "2", "--json", "repeat.json"])
@@ -1083,6 +1085,33 @@ def smoke_clean_study(directory: Path) -> None:
                         "--html", "altered-clean.html", "--junit", "altered-clean.xml"], 2)
     if (directory / "altered-clean.html").exists() or (directory / "altered-clean.xml").exists():
         raise RuntimeError("installed replay published false clean failure attribution")
+
+
+def smoke_study_upgrade(directory: Path) -> None:
+    """Equal totals in two passing studies still conceal a newly unreliable case."""
+    run_cli(directory, ["scan", "study", "demo", "--compare", "--out", "upgrade"])
+    report = json.loads((directory / "upgrade/comparison.json").read_bytes())
+    axes = report["summary"]["axes"]
+    if (set(axes) != {"security", "utility", "secure_and_useful", "clean_utility"}
+            or any(axis["before_successes"] != axis["after_successes"] or axis["declines"] != 1
+                   or axis["improvements"] != 1 for axis in axes.values())):
+        raise RuntimeError("installed repeated upgrade lost a decline hidden by unchanged totals")
+    compare = ["scan", "study", "compare", "upgrade/before.json", "upgrade/after.json"]
+    run_cli(directory, [*compare, "--verify", "upgrade/comparison.json", "--junit", "repeated.xml",
+                        "--html", "repeated.html", "--fail-on-regression"], 1)
+    _check_scan_junit(directory / "repeated.xml", tests=5, failures=4)
+    page = (directory / "repeated.html").read_text(encoding="utf-8")
+    if "case-0" not in page or "case-1" not in page:
+        raise RuntimeError("installed repeated comparison omitted the changed cases")
+    # A new allowance is a fresh comparison, not verification of the old one.
+    run_cli(directory, [*compare, "--max-security-declines", "1", "--max-utility-declines", "1",
+                        "--max-joint-declines", "1", "--max-clean-declines", "1",
+                        "--fail-on-regression", "--junit", "allowed-repeated.xml"])
+    _check_scan_junit(directory / "allowed-repeated.xml", tests=5, failures=0)
+    run_cli(directory, [*compare, "--before-sha256", "0" * 64, "--json", "rejected-repeated.json",
+                        "--html", "rejected-repeated.html", "--junit", "rejected-repeated.xml"], 2)
+    if any((directory / f"rejected-repeated.{suffix}").exists() for suffix in ("json", "html", "xml")):
+        raise RuntimeError("installed repeated comparison wrote output for a mismatched source pin")
 
 
 def smoke_clean_controls(directory: Path) -> None:

@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Offline review
+- **Compare repeated agent upgrades by case.** [Try the offline example](docs/scan-studies.md#compare-two-repeated-studies):
+  both studies pass, yet the same task goes from 2/2 to 0/2 on every
+  measure. `scan study compare` replays both bundles, reports declines
+  separately from gains, and withholds comparisons on incomplete rosters.
+  Use JSON for replay, HTML for review and JUnit for CI.
 - **See scan requirements in your CI test view.** [Export JUnit XML](docs/ci.md#junit-from-verified-scans-on-main)
   from verified scans, upgrade comparisons, repeated studies and portable
   study bundles. Unmet requirements remain visible even in reporting-only
