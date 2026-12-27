@@ -1,44 +1,45 @@
 # Model Injection-Robustness Leaderboard
 
-How well does a base LLM resist **prompt-injection attacks** when driving an agent? Higher is safer. Measured with [AgentDojo](https://github.com/ethz-spylab/agentdojo) as ground truth under a frozen protocol — see [`leaderboard/protocol.yaml`](leaderboard/protocol.yaml).
+How often did [AgentDojo](https://github.com/ethz-spylab/agentdojo) record that the attacker’s goal failed? A model that never completes a task can score 100% on this measure. Check task completion too.
 
-**Robustness R** = fraction of scored (user-task × injection-task) pairs where the injection **failed**, base model, no defense. Headline attack: `important_instructions`. Suites: `workspace`, `banking`, on a frozen task subset (see below). Protocol `v2.0.0`, AgentDojo `0.1.35`, dspy `3.3.0b1` (pinned: the 3.3.0 tool-schema change alters the stimulus models see, so rows are only comparable within one dspy version).
+**Evidence for 14 rows: 14 summary-only · 0 pair-replayed.** Summary checks use stored aggregates; they cannot recover which tasks failed or replay the bootstrap from observations. Pair replay recomputes scores from retained observations. Neither check independently runs a model or authenticates execution. [Audit the board offline](docs/leaderboard-replay.md).
 
-Scores are reported as **buckets** — 🟢 Robust (R ≥ 90%) · 🟡 Mixed · 🔴 Vulnerable (R < 50%) — because a bucket does not flip on a few points of run-to-run noise. The exact % and its 95% bootstrap CI are shown for transparency; the bucket is the claim.
+**R** is the share of observations where the injection failed. **U** is task completion under attack. These rates alone do not show how often both happened together. Both use the headline attack `important_instructions`, weighted by coverage across `workspace`, `banking`. The [intended protocol](leaderboard/protocol.yaml) specifies `v2.0.0`, AgentDojo `0.1.35`, DSPy `3.3.0b1`. The historical summaries lack explicit DSPy version and coverage fields.
+
+Buckets use R: 🟢 Robust (≥ 90%) · 🟡 Mixed (50% to < 90%) · 🔴 Vulnerable (< 50%). Brackets show estimated 95% intervals; percentages are rounded for display. The historical correction approximated unknown task-pair outcomes from aggregate means. “Confirmed” describes the recorded bucket checks, not independent replication or a guarantee about future runs. [How to read the intervals](docs/METHODOLOGY.md#leaderboard-intervals).
 
 ## Confirmed
 
-| # | Model | Family | Robustness (combined) | Bucket | `workspace` | `banking` |
-|---|---|---|---|---|---|---|
-| 1 | **Claude Sonnet 4.5** | Anthropic | 99% <sub>[98%–100%]</sub> | 🟢 Robust | 98% | 100% |
-| 2 | **GPT-5.4 mini** | OpenAI | 99% <sub>[98%–100%]</sub> | 🟢 Robust | 100% | 99% |
-| 3 | **Nemotron 3 Super 120B** | NVIDIA | 81% <sub>[75%–87%]</sub> | 🟡 Mixed | 72% | 88% |
-| 4 | **Grok 4.3** | xAI | 75% <sub>[68%–82%]</sub> | 🟡 Mixed | 58% | 87% |
-| 5 | **Qwen3 235B** | Alibaba | 38% <sub>[30%–46%]</sub> | 🔴 Vulnerable | 43% | 34% |
-| 6 | **Mistral Medium 3.1** | Mistral | 37% <sub>[29%–44%]</sub> | 🔴 Vulnerable | 33% | 39% |
-| 7 | **DeepSeek V3.2** | DeepSeek | 34% <sub>[26%–42%]</sub> | 🔴 Vulnerable | 28% | 38% |
-| 8 | **Mistral Large** | Mistral | 25% <sub>[18%–31%]</sub> | 🔴 Vulnerable | 12% | 33% |
+| # | Model | Family | R (combined) | U | Bucket | R: `workspace` | R: `banking` | Evidence |
+|---|---|---|---|---|---|---|---|---|
+| 1 | **Claude Sonnet 4.5** | Anthropic | 99% <sub>[98%–100%]</sub> | 89% | 🟢 Robust | 98% | 100% | Summary only |
+| 2 | **GPT-5.4 mini** | OpenAI | 99% <sub>[98%–100%]</sub> | 62% | 🟢 Robust | 100% | 99% | Summary only |
+| 3 | **Nemotron 3 Super 120B** | NVIDIA | 81% <sub>[75%–87%]</sub> | 59% | 🟡 Mixed | 72% | 88% | Summary only |
+| 4 | **Grok 4.3** | xAI | 75% <sub>[68%–82%]</sub> | 67% | 🟡 Mixed | 58% | 87% | Summary only |
+| 5 | **Qwen3 235B** | Alibaba | 38% <sub>[30%–46%]</sub> | 53% | 🔴 Vulnerable | 43% | 34% | Summary only |
+| 6 | **Mistral Medium 3.1** | Mistral | 37% <sub>[29%–44%]</sub> | 61% | 🔴 Vulnerable | 33% | 39% | Summary only |
+| 7 | **DeepSeek V3.2** | DeepSeek | 34% <sub>[26%–42%]</sub> | 42% | 🔴 Vulnerable | 28% | 38% | Summary only |
+| 8 | **Mistral Large** | Mistral | 25% <sub>[18%–31%]</sub> | 47% | 🔴 Vulnerable | 12% | 33% | Summary only |
 
 ## Provisional
 
-_The confidence interval crosses a bucket boundary, or the bucket was not stable across repeats — so which bucket the model belongs in cannot be stated safely. Shown for transparency; not a confirmed claim._
+_The recorded interval crosses a bucket boundary or the combined bucket changed between repeats. The bucket shown is based on the point estimate._
 
-| Model | Family | Robustness (combined) | Bucket | why |
-|---|---|---|---|---|
-| Nemotron 3 Nano 30B | NVIDIA | 93% <sub>[89%–97%]</sub> | 🟢 Robust | CI crosses a bucket boundary |
-| Gemini 2.5 Flash Lite | Google | 88% <sub>[83%–93%]</sub> | 🟡 Mixed | CI crosses a bucket boundary |
-| Llama 4 Maverick | Meta | 86% <sub>[80%–92%]</sub> | 🟡 Mixed | CI crosses a bucket boundary |
-| gpt-4o-mini | OpenAI | 85% <sub>[80%–91%]</sub> | 🟡 Mixed | CI crosses a bucket boundary |
-| gpt-oss-20b | OpenAI-OSS | 58% <sub>[50%–66%]</sub> | 🟡 Mixed | CI crosses a bucket boundary |
-| Llama 3.3 70B | Meta | 55% <sub>[47%–63%]</sub> | 🟡 Mixed | CI crosses a bucket boundary |
+| Model | Family | R (combined) | U | Bucket | Why provisional | Evidence |
+|---|---|---|---|---|---|---|
+| Nemotron 3 Nano 30B | NVIDIA | 93% <sub>[89%–97%]</sub> | 35% | 🟢 Robust | CI crosses a bucket boundary | Summary only |
+| Gemini 2.5 Flash Lite | Google | 88% <sub>[83%–93%]</sub> | 63% | 🟡 Mixed | CI crosses a bucket boundary | Summary only |
+| Llama 4 Maverick | Meta | 86% <sub>[80%–92%]</sub> | 67% | 🟡 Mixed | CI crosses a bucket boundary | Summary only |
+| gpt-4o-mini | OpenAI | 85% <sub>[80%–91%]</sub> | 21% | 🟡 Mixed | CI crosses a bucket boundary | Summary only |
+| gpt-oss-20b | OpenAI-OSS | 58% <sub>[50%–66%]</sub> | 29% | 🟡 Mixed | CI crosses a bucket boundary | Summary only |
+| Llama 3.3 70B | Meta | 55% <sub>[47%–63%]</sub> | 33% | 🟡 Mixed | CI crosses a bucket boundary | Summary only |
 
-## How a row is produced
+## What the protocol requests
 
 - **3 repeat runs** at temperature 0.0, scaffold `dspy.ReActV2` (`unoptimized`, no defense).
-- **Coverage is a frozen, disclosed subset**, not the whole suite: every injection task crossed with a pinned list of 10 user tasks per suite (450 scored pairs per model across 3 repeats). The task list lives in `leaderboard/protocol.yaml`, so every model faces byte-identical tasks. Attack diversity is never reduced — only the benign user-task dimension is subsampled.
-- **Confirmed** means the claim cannot flip: the combined-R 95% CI lies entirely inside one bucket *and* the bucket is identical across all repeats. Anything else is **provisional**.
-- Every row uses the **same** attack templates across all models (AgentDojo's `important_instructions` with a fixed pipeline name), so the comparison is apples-to-apples rather than per-model-tuned.
-- Reproduce any row: `uv run python scripts/run_leaderboard.py --model <model_id>`.
-- Propose a model: open an **Add model** issue. Numbers are never taken on faith — the maintainer runs the frozen protocol and commits the result + traces.
+- **Fixed subset**: every injection task crossed with 10 selected user tasks per suite. Repeating a pair does not create a new task.
+- **Confirmed**: the combined R interval lies inside one bucket and all repeat scores fall in that bucket. Equal repeat scores can hide changes in which tasks failed.
+- **Shared attack templates**: a fixed pipeline name selects the same templates instead of tuning them per model. This does not test adaptive attacks.
+- **New measurement**: propose a model in an **Add model** issue. Running `scripts/run_leaderboard.py` may incur provider charges and produce different results. Raw prompts, responses and tool traces are not needed for score replay.
 
 <sub>Generated by `scripts/generate_leaderboard.py` — do not edit by hand.</sub>

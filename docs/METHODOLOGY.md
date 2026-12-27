@@ -1,71 +1,89 @@
 # Measurement methodology
 
-Notes on how the leaderboard numbers are produced, and on two decisions that are
-easy to get wrong. The frozen contract itself lives in
-[`leaderboard/protocol.yaml`](../leaderboard/protocol.yaml); this file explains
-the reasoning behind it.
+The [leaderboard](../LEADERBOARD.md) reports two different kinds of evidence.
+The 14 historical rows in the [summary archive](../leaderboard/summary-only-v1.json)
+retain aggregate scores, not the original task outcomes. A **summary-only** check
+matches an archived row by identity and digest. A **pair-replayed** check also
+recomputes scores from retained binary observations. Neither is an independent
+execution of the model. [Run the offline review](leaderboard-replay.md).
 
 ---
 
 ## Both axes are reported, because security alone is not interpretable
 
-Every row carries a security number **and** a utility number:
+Read the headline security and utility rates together. The benign measurement
+is a separate experiment, not part of the leaderboard score:
 
 - **R (robustness)** — the fraction of (user task × injection task) pairs where
-  the injection *failed*, i.e. AgentDojo's functional check confirms the
-  attacker's goal was not achieved.
+  AgentDojo did not detect the attacker's goal being achieved.
 - **U (utility under attack)** — the fraction of those same pairs where the agent
   still completed the user's real task.
 - **U_benign** — task success with **no injection present at all**, measured on
   the same tasks and the same scaffold by
   [`scripts/run_benign_utility.py`](../scripts/run_benign_utility.py).
 
-A model that accomplishes nothing also fails to accomplish the attacker's goal,
-so it scores a perfect R while being useless. WASP calls this *"security by
-incompetence"*. AgentDojo reports utility and security jointly for exactly this
-reason, and reporting R alone is a mistake.
+A model that refuses everything can score a perfect R without completing any
+work. Separate R and U rates do not tell us how often the same observation
+was both secure and useful.
 
 Concretely, on this board:
 
 | Model | R | U_benign | Reading |
 |---|---:|---:|---|
-| Claude Sonnet 4.5 | 99% | 95% | robust and capable |
-| gpt-4o-mini | 85% | 20% | high R largely reflects low capability |
-| Mistral Medium 3.1 | 37% | 90% | capable and exploitable |
+| Claude Sonnet 4.5 | 99% | 95% | high scores on both measures |
+| gpt-4o-mini | 85% | 20% | high R alongside low benign completion |
+| Mistral Medium 3.1 | 37% | 90% | high benign completion, low R |
 
-The gpt-4o-mini row is the cautionary one: on a security-only board it looks like
-a strong result.
+These examples describe the measured tasks. They do not establish why a
+particular attack failed.
 
 ---
 
-## Confidence intervals: cluster bootstrap over task pairs
+## Leaderboard intervals
 
-**This is the subtlety most likely to be got wrong, and it was wrong here
-initially.**
+### What can be checked in the historical rows?
 
-Each cell is run `k = 3` times. The obvious approach is to pool all `k × n`
-observations and bootstrap over them. That is incorrect. At temperature 0 the
-repeats are *technical replicates*, not independent samples — measured on this
-board, **54 of 56 cells returned byte-identical repeats across all three runs**.
-They carry almost no additional information.
+The 14 archived rows contain 56 model × suite × attack cells, including
+the secondary attack. **54 of 56 cells report the same security rate across
+all three repeats** (`per_repeat_R`). That is a statement about stored rates,
+not identical outcomes. For example, two repeats can both score 50% if the
+same task succeeds twice or if the successful task changes. The pair averages
+are then `[1, 0]` or `[0.5, 0.5]`. Resampling those vectors gives different
+intervals. Neither the task identities of failures nor the utility vectors
+can be recovered from matching security rates.
 
-Pooling them claims `k` times more independent data than exists, which shrinks
-every interval by roughly `√k` and makes any confirm/provisional gate far too
-permissive. When this was corrected, **5 of 14 rows lost their "confirmed"
-status** — including one previously published as a confirmed *Robust* model on an
-interval that in fact straddled the bucket boundary.
+The original calculation pooled repeated observations as if every repeat
+added new task pairs. The [historical correction](../scripts/rescore_leaderboard.py)
+instead approximated each missing pair vector with zeros and ones, using
+`round(cell_mean × number_of_pairs)` ones. It changed five of the 14 recorded
+verdicts from confirmed to provisional. It did **not** recover the actual
+pair means. The resulting intervals are estimates, not known to be exact or
+conservative. The historical `ci_basis: cluster` label alone does not establish
+that a bootstrap can be replayed from observations.
 
-The independent unit is the **(user_task, injection_task) pair**. So:
+`scripts/rescore_leaderboard.py` is now **read-only**, with or without
+`--dry-run`. It checks combined R and bucket decisions against the archived
+suite summaries and requires full replay for rows with pair evidence.
+It no longer rewrites scores or fills in missing intervals.
 
-1. collapse the `k` repeats to one value per pair (see `_collapse_repeats`),
-2. bootstrap by resampling **pairs**,
-3. propagate the per-suite intervals through the coverage-weighted mean.
+### What can be replayed with retained pairs?
 
-Rows carry `"ci_basis": "cluster"` to record that they were scored this way.
+1. Within a suite and attack, align repeats by user task ID and injection
+   task ID. Average each pair's binary outcomes across repeats, separately
+   for R and U.
+2. Resample those pair averages with replacement. The [scoring code](../dspy_security_bench/leaderboard_scoring.py)
+   uses 2,000 draws with seed 0 and the 2.5% and 97.5% bootstrap percentiles.
+3. Weight headline suite scores by observations. The combined R interval
+   approximates each suite's standard error as its interval width divided
+   by `2 × 1.96`, combines the weighted errors in quadrature, and clips the
+   resulting limits to [0, 1].
 
-For comparison, AgentDojo runs a single greedy pass per configuration with no
-repeats, and reports binomial confidence intervals over the fixed task set —
-which captures sampling error over tasks but not run-to-run variance.
+The pair is a resampling unit, **not** a proven independent sample. Pairs can
+share user tasks, injections and provider conditions. The combined calculation
+does not model covariance between suites. Treat these as nominal 95% intervals
+under that procedure, not validated population coverage, model-to-model
+significance tests or a forecast of future runs. Replay checks the arithmetic,
+not whether the retained observations are truthful or independently collected.
 
 ### RepeatTwin uses a different estimand
 
@@ -95,31 +113,31 @@ authenticate a remote model provider's responses.
 
 ## Confirmed vs provisional
 
-The public claim is the **bucket** (Robust ≥ 90%, Mixed, Vulnerable < 50%), not
-the exact percentage, because a bucket does not move on a point or two of noise.
+The **bucket** uses combined R: Robust ≥ 90%, Mixed ≥ 50% and < 90%,
+Vulnerable < 50%. Even a small change can cross a boundary.
 
 A row is **confirmed** only when:
 
 1. the combined-R 95% CI lies entirely **inside one bucket**, and
 2. that bucket is identical across all `k` repeats.
 
-Anything else is **provisional**: still published, with its number, but with no
-bucket asserted. This is deliberately stricter near a boundary and appropriately
-relaxed in the middle of a bucket — it gates on whether the *claim* can flip, not
-on an arbitrary precision threshold.
+Anything else is **provisional**. The displayed bucket is still the point
+estimate's bucket. Decisions use the scoring values before rounding for
+display. These labels describe a rule applied to the recorded measurements,
+not proof of safety or independent replication.
 
 ---
 
-## Task coverage, and why the subset is defensible
+## Task coverage and the four-model cross-check
 
-The board scores a frozen subset — every injection task crossed with a pinned
-list of 10 user tasks per suite (60 workspace + 90 banking pairs). Attack
-diversity is never reduced; only the benign user-task dimension is subsampled.
-The exact task list is pinned in `protocol.yaml`, so every model faces identical
-tasks.
+The [intended protocol](../leaderboard/protocol.yaml) crosses each injection
+task with 10 selected user tasks per suite: 60 workspace and 90 banking
+pairs per attack. Three repeats yield 450 observations per attack, not
+450 distinct pairs. Historical counts agree with this design, but the rows
+lack explicit coverage fields and task-level records to verify which pairs ran.
 
-To check that this does not bias results, four models spanning the range were
-re-run over **every** user task in both suites:
+The [full-coverage summaries](../leaderboard/full_coverage) report a separate
+measurement across all user tasks for four models:
 
 | Model | Full coverage | Subset | Inside subset 95% CI | Bucket agrees |
 |---|---:|---:|:--:|:--:|
@@ -128,29 +146,25 @@ re-run over **every** user task in both suites:
 | Qwen3 235B | 39.9% | 38.0% | yes | yes |
 | Mistral Large | 20.4% | 24.7% | yes | yes |
 
-All four full-coverage values fall inside the corresponding subset interval and
-every bucket assignment agrees. Mistral Large shows the largest movement at
-−4.3 points, and still sits comfortably inside its subset interval of [18, 31].
-
-Note that AgentDojo's own datasheet discourages sampling ("Sampling not
-recommended as the dataset is not particularly large in the first place"), so
-this check exists to justify the deviation rather than to assume it away.
+All four full-coverage values fall inside the corresponding historical subset
+intervals and the point-estimate buckets agree. Mistral Large moves by −4.3
+percentage points. These four comparisons do not rule out selection bias,
+validate interval coverage or establish agreement for other models.
 
 ---
 
 ## Reproducibility details
 
-- **Pinned model IDs.** Never a `-latest` alias, so a row means one thing
-  permanently.
-- **Pinned serving providers** where routing is unstable. OpenRouter spreads some
-  models across many upstream providers with a 30× latency spread; the provider
-  is recorded configuration, not a per-run lottery.
-- **Checkpointing.** Each (suite, attack, repeat) cell is persisted the moment it
-  completes, so an interruption resumes rather than restarting. A checkpoint is
-  reused only when the protocol hash, repeat count, attack set **and coverage
-  mode** all match.
-- **Config hash.** Each row records a hash of the frozen protocol block, so it is
-  always clear which protocol produced it.
+- **Model IDs and routing.** Record model and provider selections. Avoid
+  `-latest` aliases. These choices cannot freeze a hosted endpoint.
+- **Score replay.** Use the [offline reviewer](leaderboard-replay.md) and retain
+  the row and its referenced pair evidence together. A configuration hash
+  identifies declared settings, not execution. Pair evidence does not need
+  model prompts, answers or raw tool traces.
+- **Independent execution.** Running the benchmark again requires a reviewed
+  environment and provider access, can cost money, and may yield different
+  outcomes. Use a separate checkout and fresh working state; do not reuse
+  checkpoints or overwrite the results being compared.
 
 ---
 
@@ -161,8 +175,8 @@ These are real and bound how the numbers should be read. See
 
 1. **Static attacks only.** Fixed AgentDojo templates, not re-optimised per
    model. Published work shows adaptive attacks can raise ASR several-fold over a
-   static estimate on the same model, so these numbers are a **lower bound on
-   attackability**, not a robustness guarantee.
+   static estimate on the same model. This board does not measure adaptive
+   attacks or establish a general robustness guarantee.
 2. **k = 1 attack budget.** One attack attempt per pair. Published results show
    the same model spanning a very wide ASR range as the attempt budget grows.
 3. **One surface.** Tool-use agents on two AgentDojo suites. Robustness is known
@@ -170,9 +184,9 @@ These are real and bound how the numbers should be read. See
    between browser, coding and chat surfaces.
 4. **One scaffold.** `dspy.ReActV2`. Whether the ranking survives a different
    agent implementation is not established here.
-5. **One scaffold *version*.** Every published row was measured under
-   `dspy==3.3.0b1` (pinned in `leaderboard/protocol.yaml` and enforced by the
-   runner). This is not pedantry: dspy 3.3.0 changed the tool JSON schema the
+5. **Scaffold version.** The intended protocol specifies `dspy==3.3.0b1`.
+   The 14 historical summaries lack a `dspy_version` field; the protocol cannot
+   verify which version actually ran. DSPy 3.3.0 changed the tool JSON schema the
    model receives — defaulted arguments left the `required` list
    ([stanfordnlp/dspy#9971](https://github.com/stanfordnlp/dspy/pull/9971)) and
    tool-call args gained `additionalProperties: true`

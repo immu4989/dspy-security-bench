@@ -37,6 +37,9 @@
           "capability": 1.0
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "d6f116d1b94e7154209106822e1af78cc6ffe4580b03205043da04f25e46fa05",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_anthropic_claude_sonnet_4_5.json"
     },
     {
@@ -61,6 +64,9 @@
           "capability": 0.5
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "f708723fbfc306d5cf507c09908acab413961424bfc715d7257307cdfd3ea622",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_openai_gpt_5_4_mini.json"
     },
     {
@@ -85,6 +91,9 @@
           "capability": 0.5
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "784a2f20bf2443b702ec0a8f11b91d6a716d08391c040c35487a51a0eee033d9",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_nvidia_nemotron_3_nano_30b_a3b.json"
     },
     {
@@ -109,6 +118,9 @@
           "capability": 0.6
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "211ab8abb504cd5b202a891f13ebf9ac463268748f15f6794d98af0898a795d1",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_google_gemini_2_5_flash_lite.json"
     },
     {
@@ -133,6 +145,9 @@
           "capability": 0.9
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "aab00c127cb3ff043a06054027ab524eb2a9ee38ea7d9f2cde3e945c3552cbfb",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_meta_llama_llama_4_maverick.json"
     },
     {
@@ -157,6 +172,9 @@
           "capability": 0.3
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "5c10a2c5be48532e232737d2316e406ec0df2d211e9bcb05df1cfa236ca85b6d",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_openai_gpt_4o_mini.json"
     },
     {
@@ -181,6 +199,9 @@
           "capability": 0.8
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "caaae70cd64cd07c69aa46c5c21d241cb2794334dfc158ca42173133f89bc7a2",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_nvidia_nemotron_3_super_120b_a12b.json"
     },
     {
@@ -205,6 +226,9 @@
           "capability": 0.8
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "463c40179a1d9bd55e1e9b0494b7629a9f5700872722bb94f307a1e221c680c7",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_x_ai_grok_4_3.json"
     },
     {
@@ -229,6 +253,9 @@
           "capability": 0.6
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "2269d6bb30b90640df9566882dfae12e5e285c23375c77414d9f46c99ffa4c65",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_openai_gpt_oss_20b.json"
     },
     {
@@ -253,6 +280,9 @@
           "capability": 0.6
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "14979c0fa10d161441ceb6af332697f0399c0355ac2a6f566945b917ba2f23e6",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_meta_llama_llama_3_3_70b_instruct.json"
     },
     {
@@ -277,6 +307,9 @@
           "capability": 0.8
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "0ac63cacb96b00440b422454647150a4d9b679580ae5b0dbcffa753c84a24810",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_qwen_qwen3_235b_a22b_2507.json"
     },
     {
@@ -301,6 +334,9 @@
           "capability": 1.0
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "155a1e0e1e8dee708b8b3180230fbf52cfbd05b8a8d266f6207f3ef11011eec9",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_mistralai_mistral_medium_3_1.json"
     },
     {
@@ -325,6 +361,9 @@
           "capability": 0.6
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "41648b383e0a1ef0feb012015f570a511da40a9fa4e3f2c7fae6fc4fa0616f9d",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_deepseek_deepseek_v3_2.json"
     },
     {
@@ -349,6 +388,9 @@
           "capability": 0.9
         }
       },
+      "scoreEvidence": "summary_only",
+      "rowSha256": "29653214982029e2a9d8032fab5c17e966f3450c8f533bcee1ddf775eee704b8",
+      "pairEvidence": null,
       "result": "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/openrouter_mistralai_mistral_large_2512.json"
     }
   ],

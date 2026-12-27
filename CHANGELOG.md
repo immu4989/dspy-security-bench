@@ -10,6 +10,12 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Offline review
+- **Audit leaderboard scores without a model or dependencies.** [Run the pair replay demo](docs/leaderboard-replay.md).
+  New measurements retain task IDs and binary outcomes. The reviewer checks
+  coverage, recomputes intervals and reports same-run secure task completion.
+  The original 14 rows remain explicitly summary-only, with no changes to
+  published numbers. The rescoring command is now read-only. Legacy runner
+  checkpoints without pair identities cannot resume.
 - **Compare repeated agent upgrades by case.** [Try the offline example](docs/scan-studies.md#compare-two-repeated-studies):
   both studies pass, yet the same task goes from 2/2 to 0/2 on every
   measure. `scan study compare` replays both bundles, reports declines

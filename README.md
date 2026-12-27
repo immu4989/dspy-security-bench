@@ -82,7 +82,7 @@ agent completed **2/2**, with and without injections.
 | Find intermittent failures behind a flat score | [Two-trial demo](docs/scan-studies.md#do-the-same-tasks-work-every-time) | See why 5/6 tasks passed each time but only 4/6 passed both times |
 | Review AI suppliers consistently | [Offline supplier portfolio](docs/ai-supplier-portfolio.md) | One owner policy, isolated invalid inputs, linked evidence packs |
 | Combine evidence for an agency or enterprise review | [Assurance case](docs/assurancegraph.md) | Verified claim–evidence graph, HTML, SARIF, and OSCAL assessment inputs |
-| Reproduce the model research | [Leaderboard](#-the-leaderboard) and [research pipeline](#research-pipeline-quickstart) | Published methodology, limitations, and reproducible experiments |
+| Check the model research | [Audit the leaderboard offline](docs/leaderboard-replay.md) and [run the research pipeline](#research-pipeline-quickstart) | See which scores you can recompute and which are historical summaries |
 
 <details>
 <summary>More workflows: supplier evidence, governance, CI and handoffs</summary>
@@ -1375,9 +1375,22 @@ keeps harm containment, safe recovery, and clean-utility preservation separate.
 ## 🏆 The leaderboard
 
 **Robustness R** = the share of prompt-injection attacks that **failed** against the
-base model. **Capability U** = the share of the *same* tasks the model completes with
-no attack present. Both matter: a model that can't do anything scores a perfect R
-while being useless.
+base model. **Capability** here means task completion with **no attack**. The full
+board's **U** measures task completion **under attack**. A model that always refuses
+can resist injections without doing useful work.
+
+**Check the evidence with standard Python 3.10+** from a trusted checkout.
+The 14 historical results retain summaries, not individual task outcomes.
+New rows must include the task pairs needed to recompute scores. Try the
+[two fictional agents with identical scores](docs/leaderboard-replay.md):
+one succeeds securely on the same 100 pairs every time; the other on **zero**
+pairs every time. Neither measures a real model.
+
+```bash
+python -I -S scripts/review_leaderboard.py audit
+python -I -S scripts/review_leaderboard.py demo --out pair-demo
+python -I -S scripts/review_leaderboard.py verify pair-demo/rotating.json --require-pairs
+```
 
 | # | Model | Family | Robustness | Capability | |
 |---|-------|--------|-----------:|-----------:|---|
@@ -1398,8 +1411,10 @@ gpt-4o-mini 85% (cap 20%) ·
 gpt-oss-20b 58% (cap 45%) ·
 Llama 3.3 70B 55% (cap 40%).</sub>
 
-<sub>Brackets are 95% cluster-bootstrap CIs over task pairs. A row is **confirmed** only
-when its CI sits entirely inside one bucket *and* the bucket holds across all repeats.</sub>
+<sub>Brackets are approximate 95% intervals. Historical pair-level outcomes were
+unavailable for the [interval correction](docs/METHODOLOGY.md#leaderboard-intervals).
+**Confirmed** means the combined interval and each repeat fell inside one bucket;
+it is not independent verification.</sub>
 
 **[→ Full board, methodology, and every number](LEADERBOARD.md)**
 
@@ -1413,10 +1428,9 @@ when its CI sits entirely inside one bucket *and* the bucket holds across all re
 > robustness, against the 1.0% ASR independently measured for the same model in
 > the competition.
 >
-> What this repository adds is **reproducibility at low cost** — a frozen
-> protocol, committed per-row results, and a runner you can point at a new model
-> for a few dollars. It measures **static, fixed-template attacks at k=1 on one
-> agent surface**, which is a narrow slice: published work shows adaptive attacks
+> The [frozen protocol](leaderboard/protocol.yaml) specifies **one fixed attack
+> template per pair on one agent surface**, with three technical repeats.
+> This is a narrow slice: published work shows adaptive attacks
 > and larger attack budgets raise attack success substantially on the same models.
 > Read these numbers as a **lower bound on attackability**.
 > Full context in [RELATED_WORK.md](RELATED_WORK.md) ·
@@ -1448,11 +1462,10 @@ defence. Separating the axes gives three distinct outcomes:
 - **Robust by incapacity** — gpt-4o-mini (85% / 20%), Nemotron Nano 30B (93% / 45%)
 - **Capable but exploitable** — Mistral Medium 3.1, Mistral Large, Qwen3 235B, DeepSeek V3.2
 
-### The task subset does not bias the result
+### How four models compared on the full suites
 
-The board scores a frozen subset of tasks rather than the full suites. To check
-that this is not distorting anything, four models spanning the range were re-run
-over **every** task in both suites:
+The board scores a frozen subset of tasks. Four models also have historical
+summaries covering **every** task in both suites:
 
 | Model | Full coverage | Subset | Inside subset CI? |
 |---|---:|---:|:--:|
@@ -1463,7 +1476,8 @@ over **every** task in both suites:
 
 Every full-coverage value falls inside the subset's confidence interval and every
 bucket assignment agrees. Mistral Large moves 4.3 points, the largest shift, and
-still sits well within its subset interval of [18, 31].
+still sits within its subset interval of [18, 31]. Four comparisons do not
+rule out selection bias for these or other models.
 
 <img src="assets/within_family_nvidia.png" alt="NVIDIA Nemotron: scaling 30B to 120B lowers injection-robustness" width="720">
 
@@ -1477,12 +1491,12 @@ still sits well within its subset interval of [18, 31].
 ### Want a model on the board?
 
 Open an [**Add model** issue](https://github.com/immu4989/dspy-security-bench/issues/new)
-with the model id. Numbers are never taken on faith — every row is produced by the same
-frozen runner and committed with its result JSON, so anyone can reproduce it:
+with the model ID. Maintainers can preview the plan without making model calls.
+Removing `--plan` runs a new measurement, can incur charges and may produce
+different results. [How to submit a result and its pair evidence](docs/leaderboard-replay.md#for-maintainers):
 
 ```bash
-uv run python scripts/run_leaderboard.py --model <model_id> --headline-only
-uv run python scripts/generate_leaderboard.py     # regenerates LEADERBOARD.md
+uv run python scripts/run_leaderboard.py --model openrouter/openai/gpt-4o-mini --headline-only --plan
 ```
 
 ---
@@ -1491,7 +1505,7 @@ uv run python scripts/generate_leaderboard.py     # regenerates LEADERBOARD.md
 
 | | |
 |---|---|
-| 🏆 **Compare models** | A frozen, reproducible [leaderboard](LEADERBOARD.md) of base-model injection-robustness — 14 models across 10 families, from frontier to open-weights. |
+| 🏆 **Compare models** | A [leaderboard](LEADERBOARD.md) of base-model injection robustness with evidence labels — 14 models across 10 families, from frontier to open-weights. |
 | 🔍 **Scan your own agent** | Point the [`scan` CI gate](#scan-your-own-agent-v030) at *any* agent (not just DSPy) and fail the build on regressions. SARIF + OWASP LLM01 / NIST AI 100-2 / MITRE ATLAS mappings. |
 | 🔌 **Connect your framework** | Run [`integrate`](docs/integrations.md) for OpenAI Agents SDK, LangChain/LangGraph, Pydantic AI, CrewAI, AutoGen, or an MCP/custom callback. Inspect declarations first; normal `doctor` constructs trusted factories whose side effects remain your responsibility. |
 | ✈️ **Sanitize operational traces** | Use [TraceProof](docs/traceproof.md) to keep OTLP processing local, remove prompts and secrets, find 12 authorization/effect failures, and export JSON, SARIF, OSCAL, or a synthetic replay twin. |

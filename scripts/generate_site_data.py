@@ -28,6 +28,7 @@ from dspy_security_bench.procurement.registry_metadata import (
 )
 from dspy_security_bench.proofrun_review import ALL_FAMILIES
 from dspy_security_bench.trace.assessment import project_trace_assessment
+from scripts.review_leaderboard import audit_board, scoring_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = ROOT / "leaderboard/results"
@@ -66,10 +67,9 @@ def build_payload(
 ) -> dict:
     models = []
     protocol_versions = set()
-    for path in sorted(results_dir.glob("*.json")):
-        row = json.loads(path.read_text())
-        if row.get("smoke"):
-            continue
+    for checked in audit_board(results_dir, scoring_profile()):
+        path = results_dir / checked["filename"]
+        row = checked["row"]
         benign_path = benign_dir / path.name
         if not benign_path.is_file():
             raise ValueError(f"missing benign capability evidence for {path.name}")
@@ -102,6 +102,12 @@ def build_payload(
                     for attack in attacks.values()
                 ),
                 "suites": suites,
+                "scoreEvidence": checked["status"],
+                "rowSha256": checked["row_sha256"],
+                "pairEvidence": (
+                    f"{GITHUB}/leaderboard/results/pairs/{checked['evidence_sha256']}.json"
+                    if checked["status"] == "pair_replayed" else None
+                ),
                 "result": f"{GITHUB}/leaderboard/results/{path.name}",
             }
         )

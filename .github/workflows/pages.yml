@@ -6,6 +6,9 @@ on:
     paths:
       - "site/**"
       - "leaderboard/results/**"
+      - "leaderboard/protocol.yaml"
+      - "leaderboard/scoring-profile.json"
+      - "leaderboard/summary-only-v1.json"
       - "leaderboard/benign/**"
       - "submissions/impact/**"
       - "submissions/control/**"
@@ -20,6 +23,8 @@ on:
       - "submissions/attestations.json"
       - "dspy_security_bench/**"
       - "scripts/generate_site_data.py"
+      - "scripts/generate_leaderboard.py"
+      - "scripts/review_leaderboard.py"
       - "scripts/validate_impact_submissions.py"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
@@ -52,6 +57,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/validate_impact_submissions.py
+      - name: Check leaderboard scores and disclosures
+        run: |
+          python -I -S scripts/review_leaderboard.py audit
+          python scripts/generate_leaderboard.py --check
       - name: Regenerate leaderboard data
         run: python scripts/generate_site_data.py
       - name: Verify generated data is committed

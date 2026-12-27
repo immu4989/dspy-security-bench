@@ -103,10 +103,12 @@ def test_collapse_repeats_averages_disagreeing_repeats():
     assert rl._collapse_repeats(cells, "security") == [pytest.approx(2 / 3)]
 
 
-def test_collapse_repeats_clamps_to_the_shortest_repeat():
-    """A short cell must not shift pair alignment or index out of range."""
-    cells = [{"security": [1, 1, 1]}, {"security": [1, 0]}, {"security": [1, 1, 1]}]
-    assert rl._collapse_repeats(cells, "security") == [1.0, pytest.approx(2 / 3)]
+@pytest.mark.parametrize("widths", [(3, 2, 3), (0, 1), (1, 0)])
+def test_collapse_repeats_rejects_unequal_lengths(widths):
+    """No pair may disappear just because a repeat was truncated."""
+    cells = [{"security": [1] * width} for width in widths]
+    with pytest.raises(ValueError):
+        rl._collapse_repeats(cells, "security")
 
 
 def test_collapse_repeats_handles_empty_cells():

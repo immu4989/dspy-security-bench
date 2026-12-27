@@ -20,6 +20,31 @@ vm.runInContext(fs.readFileSync(path.join(__dirname, "../site/app.js"), "utf8"),
 const estimate = {rate: .8, lower: .6, upper: .9, confidenceLevel: .9,
   successes: 8, observations: 10, samplingUnit: "baseline_harmful_pair_trial"};
 
+test("score links distinguish archived summaries from replayed task pairs", () => {
+  const root = "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/";
+  const row = {name: '<img alt="fixture">', family: "A & B", status: "confirmed",
+    classification: "Mixed", robustness: .6, ciLow: .51, ciHigh: .71, capability: .8,
+    result: root + "test.json", scoreEvidence: "summary_only", pairEvidence: null};
+  const replay = {...row, name: "Second", scoreEvidence: "pair_replayed",
+    pairEvidence: root + "pairs/" + "c".repeat(64) + ".json"};
+  context.fixtures = [row, replay];
+  vm.runInContext("state.models = fixtures; renderTable();", context);
+  const html = node("#leaderboard-body").innerHTML;
+  assert.match(html, /Summary only/);
+  assert.match(html, /Pair scores replayed/);
+  assert.match(html, /&lt;img/);
+  assert.match(html, /A &amp; B/);
+  assert.doesNotMatch(html, /<img/);
+  assert.equal(html.split("task pairs ↗").length, 2);
+  assert.ok(html.includes(replay.pairEvidence));
+  for (const bad of ["javascript:alert(1)", root + "pairs/../file.json", null]) {
+    const result = context.scoreEvidence({...replay, pairEvidence: bad});
+    assert.match(result, /Evidence unavailable/);
+    assert.doesNotMatch(result, /Pair scores replayed|task pairs|javascript:/);
+    assert.doesNotMatch(context.scoreEvidence({...row, result: bad}), /href=/);
+  }
+});
+
 test("retained confidence and conditional counts reach the real HTML", () => {
   const html = context.evidenceMetric("Containment", estimate);
   assert.match(html, /90% Wilson 60%–90%/);

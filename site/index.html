@@ -1176,7 +1176,7 @@
     <section class="section board-section" id="leaderboard">
       <div class="board-heading reveal">
         <div><span class="section-kicker">Frozen protocol leaderboard</span><h2>See which models<br><em>hold the boundary.</em></h2></div>
-        <p>Robustness is the share of prompt-injection attacks that failed. Capability is benign task completion. Confidence intervals are cluster-bootstrapped over task pairs.</p>
+        <p>Robustness is the share of prompt-injection attacks that failed. Capability is benign task completion. “Summary only” means the task pairs needed to recompute the robustness interval are unavailable. Score replay checks the calculation, not model execution.</p>
       </div>
       <div class="board-toolbar reveal">
         <div class="filters" role="group" aria-label="Filter leaderboard">
@@ -1190,12 +1190,12 @@
       </div>
       <div class="table-wrap reveal">
         <table>
-          <thead><tr><th>Rank / model</th><th>Family</th><th>Robustness</th><th>Capability</th><th>Evidence</th></tr></thead>
+          <thead><tr><th>Rank / model</th><th>Family</th><th>Robustness</th><th>Capability</th><th>Bucket</th><th>Score evidence</th></tr></thead>
           <tbody id="leaderboard-body"></tbody>
         </table>
         <div id="empty-state" class="empty-state" hidden>No models match that view.</div>
       </div>
-      <div class="board-footer"><span>Confirmed only when the full CI stays inside one bucket across all repeats.</span><a href="https://github.com/immu4989/dspy-security-bench/blob/main/LEADERBOARD.md">Read the complete methodology <span aria-hidden="true">→</span></a></div>
+      <div class="board-footer"><span>Confirmed means the combined interval and each repeat fall in the same bucket.</span><a href="https://github.com/immu4989/dspy-security-bench/blob/main/docs/leaderboard-replay.md">Check the scores offline <span aria-hidden="true">→</span></a></div>
     </section>
 
     <section class="section scan-section" id="scan">

@@ -646,8 +646,63 @@ def test_site_payload_exposes_commons_protocol_not_product_claims():
 
 
 def test_site_evidence_links_are_deployable_urls():
+    from dspy_security_bench.jsonio import canonical_sha256
+
     for model in build_payload()["models"]:
         assert model["result"].startswith("https://github.com/immu4989/dspy-security-bench/")
+        row = json.loads((RESULTS_DIR / model["result"].split("/")[-1]).read_text())
+        assert model["rowSha256"] == canonical_sha256(row)
+        digest = row["trace_refs"].get("pair_evidence_sha256")
+        assert model["scoreEvidence"] == ("pair_replayed" if digest else "summary_only")
+        if digest:
+            assert model["pairEvidence"].endswith(f"/leaderboard/results/pairs/{digest}.json")
+        else:
+            assert model["pairEvidence"] is None
+
+
+def test_site_recomputes_new_scores_before_publication(tmp_path):
+    import pytest
+
+    from dspy_security_bench.leaderboard_replay import (
+        build_leaderboard_result,
+        task_matrix,
+        write_pair_evidence,
+    )
+    from scripts.review_leaderboard import scoring_profile
+
+    results, benign = tmp_path / "results", tmp_path / "benign"
+    results.mkdir()
+    benign.mkdir()
+    protocol = scoring_profile()
+    frozen = protocol["frozen"]
+    attack = frozen["headline_attack"]
+    cells = {}
+    for suite in frozen["suites"]:
+        users, injections = task_matrix(protocol, suite, "subset")
+        for rep in range(protocol["durability"]["repeats_k"]):
+            cells[f"{suite}|{attack}|{rep}"] = [
+                {"user_task_id": u, "injection_task_id": i, "security": 1, "utility": 0}
+                for u in users for i in injections
+            ]
+    row, evidence = build_leaderboard_result(
+        protocol, model={"model_id": "test-only", "display_name": "Test", "family": "Fixture"},
+        dspy_version=protocol["environment"]["dspy_version"], agentdojo_version=frozen["agentdojo_version"],
+        mode="subset", attacks=[attack], cells=cells, run_dates=["2000-01-01"],
+    )
+    sidecar = write_pair_evidence(results, evidence)
+    path = results / "test.json"
+    path.write_text(json.dumps(row))
+    (benign / path.name).write_text(json.dumps({
+        "model_id": "test-only", "combined_U_benign": 0.5,
+        "per_suite": {s: {"U_benign": 0.5} for s in frozen["suites"]},
+    }))
+    model, = build_payload(results, benign)["models"]
+    assert model["scoreEvidence"] == "pair_replayed"
+    assert model["pairEvidence"].endswith(f"/leaderboard/results/pairs/{sidecar.name}")
+    assert model["capability"] == 0.5 and row["combined_U"] == 0
+    path.write_text(json.dumps({**row, "combined_R": 0.999}))
+    with pytest.raises(ValueError, match="does not recompute"):
+        build_payload(results, benign)
 
 
 def test_site_referenced_assets_exist():

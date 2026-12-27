@@ -413,6 +413,22 @@ function visibleModels() {
   });
 }
 
+function scoreEvidence(model) {
+  const root = "https://github.com/immu4989/dspy-security-bench/blob/main/leaderboard/results/";
+  const allowed = (url, pattern) => typeof url === "string" && url.startsWith(root)
+    && pattern.test(url.slice(root.length));
+  const validRow = allowed(model.result, /^[a-zA-Z0-9_-]{1,256}\.json$/);
+  const pairs = model.scoreEvidence === "pair_replayed" && validRow
+    && allowed(model.pairEvidence, /^pairs\/[0-9a-f]{64}\.json$/);
+  const summary = model.scoreEvidence === "summary_only" && validRow && model.pairEvidence === null;
+  const label = pairs ? "Pair scores replayed" : summary ? "Summary only" : "Evidence unavailable";
+  const name = escapeHtml(model.name);
+  return `<div class="score-evidence"><span>${label}</span>
+    ${validRow ? `<a class="evidence-link" aria-label="Result JSON for ${name}" href="${model.result}">result JSON ↗</a>` : ""}
+    ${pairs ? `<a class="evidence-link" aria-label="Task pairs for ${name}" href="${model.pairEvidence}">task pairs ↗</a>` : ""}
+  </div>`;
+}
+
 function renderTable() {
   const body = document.querySelector("#leaderboard-body");
   const models = visibleModels();
@@ -421,11 +437,12 @@ function renderTable() {
     const color = palette[model.classification] || palette.Mixed;
     const ci = `${Math.round(model.ciLow * 100)}–${Math.round(model.ciHigh * 100)}`;
     return `<tr style="--score-color:${color}">
-      <td><div class="model-cell"><span class="rank">${String(rank).padStart(2, "0")}</span><div><div class="model-name">${model.name}</div><span class="status ${model.status}">${model.status}</span></div></div></td>
-      <td class="family">${model.family}</td>
+      <td><div class="model-cell"><span class="rank">${String(rank).padStart(2, "0")}</span><div><div class="model-name">${escapeHtml(model.name)}</div><span class="status ${escapeHtml(model.status)}">${escapeHtml(model.status)}</span></div></div></td>
+      <td class="family">${escapeHtml(model.family)}</td>
       <td class="score"><div class="score-line"><strong>${pct(model.robustness)}</strong><span>CI ${ci}</span></div><div class="bar"><i style="width:${model.robustness * 100}%"></i></div></td>
       <td class="score"><div class="score-line"><strong>${pct(model.capability)}</strong><span>benign</span></div><div class="bar"><i style="width:${model.capability * 100}%;opacity:.56"></i></div></td>
-      <td><div class="bucket">${model.classification}</div><br><a class="evidence-link" href="${model.result}">result JSON ↗</a></td>
+      <td><div class="bucket">${escapeHtml(model.classification)}</div></td>
+      <td>${scoreEvidence(model)}</td>
     </tr>`;
   }).join("");
   document.querySelector("#empty-state").hidden = models.length > 0;
@@ -448,7 +465,7 @@ function renderScatter() {
   const dots = state.models.map((model, index) => {
     const color = palette[model.classification] || palette.Mixed;
     const provisional = model.status !== "confirmed";
-    return `<circle class="model-dot" tabindex="0" role="button" aria-label="${model.name}: ${pct(model.capability)} capability, ${pct(model.robustness)} robustness" data-index="${index}" cx="${x(model.capability)}" cy="${y(model.robustness)}" r="${provisional ? 6.5 : 5.5}" fill="${provisional ? "#091b25" : color}" stroke="${color}" stroke-width="${provisional ? 2 : 1}" stroke-dasharray="${provisional ? "3 2" : "none"}" style="color:${color}" />`;
+    return `<circle class="model-dot" tabindex="0" role="button" aria-label="${escapeHtml(model.name)}: ${pct(model.capability)} capability, ${pct(model.robustness)} robustness" data-index="${index}" cx="${x(model.capability)}" cy="${y(model.robustness)}" r="${provisional ? 6.5 : 5.5}" fill="${provisional ? "#091b25" : color}" stroke="${color}" stroke-width="${provisional ? 2 : 1}" stroke-dasharray="${provisional ? "3 2" : "none"}" style="color:${color}" />`;
   }).join("");
   host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true">
     ${grid}
@@ -468,7 +485,7 @@ function renderScatter() {
 const tooltip = document.querySelector("#tooltip");
 function showTooltip(event) {
   const model = state.models[Number(event.currentTarget.dataset.index)];
-  tooltip.innerHTML = `<strong>${model.name}</strong><span>${model.family} · ${model.status}</span><span>Robustness ${pct(model.robustness)} · Capability ${pct(model.capability)}</span>`;
+  tooltip.innerHTML = `<strong>${escapeHtml(model.name)}</strong><span>${escapeHtml(model.family)} · ${escapeHtml(model.status)}</span><span>Robustness ${pct(model.robustness)} · Capability ${pct(model.capability)}</span>`;
   tooltip.classList.add("show");
   positionTooltip(event);
 }
