@@ -83,7 +83,7 @@ def test_real_controls_record_distinct_plans_and_same_measured_scope(run):
             assert not file.stat().st_mode & 0o077
 
 
-def test_generated_offline_instructions_and_enforcement(run, monkeypatch):
+def test_generated_offline_instructions_and_enforcement(run, monkeypatch, capsys):
     monkeypatch.chdir(run)
     commands = [shlex.split(line)[2:] for line in (run / "README.md").read_text(encoding="utf-8").splitlines()
                 if line.startswith("dspy-security-bench scan ")]
@@ -91,6 +91,12 @@ def test_generated_offline_instructions_and_enforcement(run, monkeypatch):
     assert [review(args) for args in commands] == [0, 0, 0]
     assert review([*commands[1], "--fail-on-shortfalls"]) == 1
     assert review([*commands[2], "--fail-on-regression"]) == 1
+    capsys.readouterr()
+    retention = ["--max-unretained-tasks", "0", "--fail-on-shortfalls"]
+    assert review(["verify", "calendar.json", *retention]) == 0
+    assert "2/2 tasks that succeeded cleanly" in capsys.readouterr().out
+    assert review(["verify", "refusal.json", *retention]) == 1
+    assert "not available (no clean successes)" in capsys.readouterr().out
     assert review(["calibrate", "--out", "unsafe"]) == 2
     assert not (run / "unsafe").exists()
 

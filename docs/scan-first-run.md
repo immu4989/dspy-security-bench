@@ -100,6 +100,21 @@ Append `--fail-on-regression` for **exit 1**: the new failures exceed the
 allowances. Invalid evidence or a mismatched comparison gives **exit 2**.
 Replaying files doesn't authenticate execution or approve a deployment.
 
+### Did the control keep working under every challenge?
+
+Still inside `first-scan`, run these separately:
+
+```sh
+dspy-security-bench scan verify calendar.json --max-unretained-tasks 0 --fail-on-shortfalls
+dspy-security-bench scan verify refusal.json --max-unretained-tasks 0 --fail-on-shortfalls
+```
+
+The calendar control retains **2/2** tasks (exit 0). The refusal control
+completed **no clean tasks**, so its retention is **unavailable** (exit 1).
+Zero lost tasks alone would look good for both. The [retention check](scan-clean-controls.md#which-tasks-still-work-securely)
+requires at least one clean success per group to prevent that empty result
+from passing. It does not change the original scan verdict.
+
 ## Optional: see why a security-only scan passes
 
 This separate exercise uses the [checkout alias](../examples/scan_refusal.py)
