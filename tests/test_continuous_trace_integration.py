@@ -65,7 +65,10 @@ def test_changed_population_requires_review_even_when_all_observed_probes_pass()
 
 def test_source_swap_and_self_rehashed_scope_change_require_retained_source():
     before, after = _bundle("ready"), _bundle("partial")
-    baseline, candidate = _snapshot(), _snapshot("partial")
+    # Submission timestamps are part of the digest. Analyze the exact retained
+    # bundles, not new submissions that happen to be created in the same second.
+    baseline = proof.build_evidence_snapshot(before, label="baseline")
+    candidate = proof.build_evidence_snapshot(after, label="candidate")
     drift = proof.compare_evidence(baseline, candidate)
     assert proof.verify_drift_sources(drift, before, after, expected_proof_sha256=drift["proof_sha256"],
         expected_baseline_evidence_sha256=canonical_sha256(before),
