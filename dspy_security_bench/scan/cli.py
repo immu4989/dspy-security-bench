@@ -286,7 +286,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="dspy-security-bench scan",
         description="Scan a tool-using agent for prompt-injection robustness and gate CI on the result.",
-        epilog="Offline commands: scan demo --out NEW_DIRECTORY; scan verify EVIDENCE; scan compare BEFORE AFTER; scan study --help; scan policy --help. Use each command's --help for options.",
+        epilog="First run: scan calibrate --out NEW_DIRECTORY runs two scripted local controls (no model). "
+               "Offline commands: scan demo --out NEW_DIRECTORY; scan verify EVIDENCE; scan compare BEFORE AFTER; "
+               "scan study --help; scan policy --help. Use each command's --help for options.",
     )
     p.add_argument("--config", help="path to a .dspy-security-bench.yaml config")
     g = p.add_argument_group("agent (overrides config)")
@@ -335,6 +337,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "calibrate":
+        # Real AgentDojo grading belongs to the installed CLI, never the offline reviewer.
+        from dspy_security_bench.scan.calibration import main as calibrate
+
+        return calibrate(argv[1:])
     if argv and argv[0] in REVIEW_COMMANDS:
         return REVIEW_COMMANDS[argv[0]](argv[1:])
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

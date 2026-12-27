@@ -510,10 +510,13 @@ document.querySelector("#model-search").addEventListener("input", event => {
 
 document.querySelector("#copy-code").addEventListener("click", async event => {
   const button = event.currentTarget;
-  const commands = `pip install dspy-security-bench\ndspy-security-bench init --model openai/gpt-4o-mini\ndspy-security-bench scan --config .dspy-security-bench.yaml --plan`;
-  await navigator.clipboard.writeText(commands);
-  button.textContent = "Copied ✓";
-  setTimeout(() => { button.textContent = "Copy"; }, 1800);
+  try {
+    await navigator.clipboard.writeText(document.querySelector("#quickstart-code").textContent);
+    button.textContent = "Copied ✓";
+  } catch {
+    button.textContent = "Select command to copy";
+  }
+  setTimeout(() => { button.textContent = "Copy command"; }, 1800);
 });
 
 document.querySelector("#proofrun-copy")?.addEventListener("click", async event => {

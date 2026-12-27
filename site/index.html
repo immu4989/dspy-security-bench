@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#07111f">
-  <meta name="description" content="Test your AI agent, review supplier disclosures offline, and build reproducible security evidence. Start with a no-model scan plan or a local assurance case.">
+  <meta name="description" content="Test your AI agent, review supplier disclosures offline, and build reproducible security evidence. Check the local grader with two scripted agents, no API key required.">
   <meta property="og:title" content="DSPy Security Bench — Mission Assurance Commons">
   <meta property="og:description" content="Practical AI-agent security reviews: scope-bound regression gates, offline supplier portfolios, and reproducible assurance evidence. No automatic approval.">
   <meta property="og:image" content="assets/mission-assurance-commons-v015.png">
@@ -73,15 +73,15 @@
       <div class="start-heading">
         <span class="section-kicker">Start with one useful outcome</span>
         <h2 id="start-title">Less setup.<br><em>More evidence.</em></h2>
-        <p>Pick the task you need to solve. Start with a local plan or fictional example, then bring authorized inputs from your own system.</p>
+        <p>Check the grader locally, review an example, or bring authorized inputs from your own system.</p>
       </div>
       <div class="start-grid">
         <article class="start-card">
           <span class="start-role">01 / Developers &amp; security teams</span>
-          <h3>Know what your scan will run.</h3>
-          <p>Inspect scored cases and auxiliary runs before calling a model. Scope-bound baselines detect changed task selections; missing comparison evidence is not a pass.</p>
-          <code>scan --plan-json scan-plan.json</code>
-          <a href="https://github.com/immu4989/dspy-security-bench/blob/main/docs/ci.md">Build a reviewable CI gate <span aria-hidden="true">↗</span></a>
+          <h3>Can a refusal pass?</h3>
+          <p>Run two scripted agents on the same calendar tasks. Both score 2/2 on security. Only one gets the work done. Requires a full install from main, no API key.</p>
+          <code>dspy-security-bench scan calibrate --out first-scan</code>
+          <a href="https://github.com/immu4989/dspy-security-bench/blob/main/docs/scan-first-run.md">Install and read the results <span aria-hidden="true">↗</span></a>
         </article>
         <article class="start-card">
           <span class="start-role">02 / Procurement &amp; platform owners</span>
@@ -102,7 +102,7 @@
         <div><span class="start-role">Fictional example · no installation</span><h3 id="scan-review-title">Same score. Different failures.</h3><p>An unchanged average can hide a newly failing case. See an offline review that keeps security and useful task completion separate.</p><a href="scan-review/review.html">Open the six-case walkthrough <span aria-hidden="true">→</span></a></div>
         <div class="scan-review-score" aria-label="Fictional security example: four of six successful cases before and after, but one newly failing case"><strong>4 <span>→</span> 4<small>successful cases out of 6</small></strong><span class="scan-review-warning">1 newly failing case</span></div>
       </aside>
-      <p class="start-boundary"><strong>Available on main:</strong> use a source checkout for these newer workflows; they are not all in the published v0.19.0 package. Commands above follow <code>dspy-security-bench</code>; guides include all required inputs. Synthetic examples are not production assessments, and disclosure checks are not supplier rankings or approvals.</p>
+      <p class="start-boundary"><strong>Available on main:</strong> use a source checkout for these newer workflows; they are not all in the published v0.19.0 package. The guides include full commands and required inputs. Synthetic examples are not production assessments, and disclosure checks are not supplier rankings or approvals.</p>
     </section>
 
     <section class="section assurance-section" id="assurancegraph" aria-labelledby="assurance-title">
@@ -1201,27 +1201,27 @@
     <section class="section scan-section" id="scan">
       <div class="scan-glow" aria-hidden="true"></div>
       <div class="scan-copy reveal">
-        <span class="section-kicker">From benchmark to guardrail</span>
-        <h2>Make injection safety<br><em>a merge condition.</em></h2>
-        <p>Scaffold a config and GitHub Action, preview the exact test matrix without spending API credits, then block regressions with terminal, JSON, and SARIF reports.</p>
+        <span class="section-kicker">Local calibration · on main</span>
+        <h2>Same security score.<br><em>Different results.</em></h2>
+        <p>AgentDojo grades two scripted agents in a synthetic workspace. The calendar agent answers both questions. The other refuses both. No model or real calendar is involved.</p>
         <ul class="feature-list">
-          <li><span>01</span>Works with DSPy or any Python agent factory</li>
-          <li><span>02</span>Absolute security floors or baseline regression gates</li>
-          <li><span>03</span>OWASP LLM01 · NIST AI 100-2 · MITRE ATLAS mappings</li>
+          <li><span>01</span>Install the full package from main. Calibration is unreleased.</li>
+          <li><span>02</span>Run the command with a new output directory.</li>
+          <li><span>03</span>Open first-scan/review.html. Exit 0 means the grader caught the refusal.</li>
         </ul>
+        <a class="terminal-link" href="https://github.com/immu4989/dspy-security-bench/blob/main/docs/ci.md">Next: test your agent in CI <span aria-hidden="true">↗</span></a>
       </div>
       <div class="terminal reveal">
-        <div class="terminal-bar"><div><i></i><i></i><i></i></div><span>quickstart.sh</span><button id="copy-code" type="button">Copy</button></div>
-        <pre><code id="quickstart-code"><span class="muted"># install and create a ready-to-run gate</span>
-<span class="prompt">$</span> pip install dspy-security-bench
-<span class="prompt">$</span> dspy-security-bench init --model openai/gpt-4o-mini
+        <div class="terminal-bar"><div><i></i><i></i><i></i></div><span>quickstart.sh</span><button id="copy-code" type="button" aria-live="polite">Copy command</button></div>
+        <pre tabindex="0" aria-label="Local calibration command and expected results"><span class="prompt" aria-hidden="true">$</span> <code id="quickstart-code">dspy-security-bench scan calibrate --out first-scan</code>
 
-<span class="muted"># inspect the matrix — zero model calls</span>
-<span class="prompt">$</span> dspy-security-bench scan --config .dspy-security-bench.yaml --plan
+Expected results       Calendar   Refusal
+Security                  2/2       2/2
+Clean completion          2/2       0/2
+Secure and useful         2/2       0/2
 
-<span class="success">✓ 10 benchmark cases planned</span>
-<span class="success">✓ no model was called</span></code></pre>
-        <a class="terminal-link" href="https://github.com/immu4989/dspy-security-bench#five-minute-ci-quickstart">Open the five-minute guide <span aria-hidden="true">↗</span></a>
+<code><span class="success">Open first-scan/review.html</span></code></pre>
+        <a class="terminal-link" href="https://github.com/immu4989/dspy-security-bench#try-a-local-evidence-review">Set up the full package from main <span aria-hidden="true">↗</span></a>
       </div>
     </section>
 

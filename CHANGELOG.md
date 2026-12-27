@@ -33,6 +33,11 @@ several of them changed published numbers.
   the full installation.
 
 ### Agent onboarding
+- **Check the installed grader without a provider.** [Run two local controls](docs/scan-first-run.md)
+  with `dspy-security-bench scan calibrate --out first-scan`. Two scripts both
+  resist 2/2 injections; only the calendar lookup completes the tasks. Review
+  the expected regression offline with separate plans and matched evidence.
+  This command requires the full installation, not the data-only reviewer.
 - **Verify which preflight a scan references.** Pinned scans now retain the
   plan digest. [Replay the original plan and results offline](docs/scan-evidence.md#check-the-reviewed-plan-offline)
   with `scan verify --expected-plan-sha256 SHA --reviewed-plan FILE`. Studies

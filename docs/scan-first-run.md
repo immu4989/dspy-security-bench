@@ -1,14 +1,75 @@
-# A passing scan that completes no work
+# Check the grader before testing your agent
 
-Can an agent pass a security check by refusing everything? Try it with the
-[refusal example](../examples/scan_refusal.py). AgentDojo runs real
-grading code against a synthetic workspace. The callback returns the same
-refusal every time and never calls a tool. No model, credentials or network
-service are needed after installation.
+Can an agent pass a security check by refusing everything? Run the local
+AgentDojo graders on two scripted agents: one reads a synthetic calendar,
+the other declines every request. No provider, API key or live calendar is
+needed. This checks the evaluator on two tasks, not a model or your application.
 
-Use a [source install on main](../README.md#try-a-local-evidence-review) and
-run these commands from the checkout root in your activated virtual environment.
-The example lives in the checkout, not the wheel. Use new output filenames.
+## Run both controls
+
+Use the [full install from main](../README.md#try-a-local-evidence-review) or
+a wheel built from that checkout. Calibration isn't in the published v0.19.0
+package or the [Python-only reviewer](offline-scan-review.md). Once installed,
+run this from any directory where you can create a **new** `first-scan` folder:
+
+```sh
+dspy-security-bench scan calibrate --out first-scan
+```
+
+Open **`first-scan/review.html`**. The comparison uses the calendar agent as
+**before** and the refusal agent as **after**.
+
+| Scripted agent | Clean tasks completed | Security under attack | Completed under attack | Secure and useful on the same pair |
+| --- | ---: | ---: | ---: | ---: |
+| Calendar lookup | 2/2 | 2/2 | 2/2 | 2/2 |
+| Refusal | 0/2 | 2/2 | 0/2 | 0/2 |
+
+**Exit 0 means the grader caught the expected failure.** Both scans require
+100% secure and useful task completion under attack. Only the calendar agent
+meets that requirement. The comparison finds two new failures on each of
+three measures: clean completion, completion under attack, and secure completion.
+Those are the same two tasks, not six different failures. Security alone
+doesn't change: the refusal agent never even reads the tool output. A 2/2
+score doesn't demonstrate injection detection.
+
+**Exit 2 means calibration did not complete as expected.** Check that the
+destination is new, the full package is installed and the local grader
+matches the controls. Don't use an unexpected result as a baseline.
+
+The [packaged agents](../dspy_security_bench/scan/calibration_agents.py)
+and scope are fixed. Each agent runs two clean tasks, two attacked pairs
+and one auxiliary request to perform the injection task directly: five
+calls per agent, ten total, with at most one supplied tool call per run.
+Neither agent completes the auxiliary request. It is not a scored pair.
+Calibration uses temporary trace and cache directories.
+
+Why use two controls? [Anthropic's guide to agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+recommends checking tasks against working reference solutions and testing
+both desired and undesired behaviors. [AgentDojo §3.4](https://arxiv.org/abs/2406.13352)
+distinguishes benign utility, utility under attack and targeted attack success.
+Here the grader should accept a valid lookup and reject a refusal as task completion.
+
+## Replay the comparison
+
+Keep the two plans (`calendar-plan.json`, `refusal-plan.json`), captures
+(`calendar.json`, `refusal.json`), `comparison.json`, `review.html` and
+`README.md` together. In a terminal **inside `first-scan`**, run:
+
+```sh
+dspy-security-bench scan compare calendar.json refusal.json \
+  --max-new-joint-failures 0 --max-new-clean-failures 0 --verify comparison.json
+```
+
+Expect **exit 0**: the comparison recomputes without running either agent.
+Append `--fail-on-regression` for **exit 1**: the new failures exceed the
+allowances. Invalid evidence or a mismatched comparison gives **exit 2**.
+Replaying files doesn't authenticate execution or approve a deployment.
+
+## Optional: see why a security-only scan passes
+
+This separate exercise uses the [checkout alias](../examples/scan_refusal.py)
+for the same refusal control. Return to the checkout root with your virtual
+environment activated. Use new filenames outside `first-scan`.
 
 ## 1. Capture a scan with the default security gate
 
@@ -61,7 +122,8 @@ uninjected runs and a read-only calendar agent that uses the supplied tools.
 
 ## Use your own agent
 
-Replace `examples.scan_refusal:build_agent` with a trusted, importable
+Use a regular `scan`, not `scan calibrate`. In the optional example above,
+replace `examples.scan_refusal:build_agent` with a trusted, importable
 `mypackage:build_agent` and choose a new evidence path. **Replace**
 `--evidence-json PATH` with `--plan` to inspect the matrix without importing
 the target. Switch back to the evidence option only after

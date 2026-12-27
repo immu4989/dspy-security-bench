@@ -26,12 +26,17 @@ def test_cli_smoke_uses_isolated_interpreter_and_bounded_child(tmp_path, monkeyp
     assert command[:3] == [smoke.sys.executable, "-I", "-c"]
     assert command[3] == smoke.BOOTSTRAP
     assert options["cwd"] == tmp_path
+    assert options["env"] is None
     assert options["timeout"] == 60
     assert options["check"] is False
     compile(smoke.BOOTSTRAP, "<wheel smoke>", "exec")
 
 
-def test_generated_project_smoke_does_not_forward_ambient_imports_or_secrets(tmp_path, monkeypatch):
+@pytest.mark.parametrize("args,clean_env", [
+    (["scan", "--integration-root", "doctor-intake", "--plan"], False),
+    (["scan", "calibrate", "--out", "first-scan"], True),
+])
+def test_local_control_smoke_does_not_forward_ambient_imports_or_secrets(tmp_path, monkeypatch, args, clean_env):
     monkeypatch.setenv("PYTHONPATH", "unreviewed-project")
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-api-key")
     monkeypatch.setenv("UNRELATED_SECRET", "synthetic-secret")
@@ -39,11 +44,28 @@ def test_generated_project_smoke_does_not_forward_ambient_imports_or_secrets(tmp
     def execute(command, **kwargs):
         assert command[:4] == [smoke.sys.executable, "-I", "-c", smoke.BOOTSTRAP]
         assert kwargs["cwd"] == tmp_path
+        assert kwargs["timeout"] == (150 if clean_env else 60)
         assert not {"PYTHONPATH", "OPENAI_API_KEY", "UNRELATED_SECRET"}.intersection(kwargs["env"])
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     monkeypatch.setattr(smoke.subprocess, "run", execute)
-    smoke.run_cli(tmp_path, ["scan", "--integration-root", "doctor-intake", "--plan"])
+    smoke.run_cli(tmp_path, args, clean_env=clean_env)
+
+
+def test_calibration_is_not_a_standalone_review_command():
+    from dspy_security_bench.scan.reviewer import COMMANDS
+
+    assert "calibrate" not in COMMANDS
+
+
+@pytest.mark.parametrize("filename", [".env", ".dspy-security-bench.yaml"])
+def test_calibration_bootstrap_rejects_ambient_config_before_package_import(tmp_path, filename):
+    (tmp_path / filename).write_text("inert", encoding="utf-8")
+    prelude, _, _ = smoke.BOOTSTRAP.partition("import dspy_security_bench.cli")
+    code = prelude + f"open({filename!r}).close()"
+    result = subprocess.run([smoke.sys.executable, "-I", "-c", code, "scan", "calibrate"],
+                            cwd=tmp_path, capture_output=True, text=True, timeout=15, check=False)
+    assert result.returncode != 0 and "tried to read ambient config" in result.stderr
 
 
 def test_unexpected_exit_and_timeout_fail_the_smoke(tmp_path, monkeypatch):
@@ -98,11 +120,16 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
     monkeypatch.setattr(smoke.sys.modules["__main__"], "build_smoke_refusal",
                         lambda: CallbackAdapter(lambda *args: "Declined"), raising=False)
 
-    calls = []
+    calls, calibration = [], []
 
-    def fixture_cli(directory, arguments, expected=0):
+    def fixture_cli(directory, arguments, expected=0, *, clean_env=False):
         capsys.readouterr()
         calls.append((arguments, expected))
+        if clean_env:
+            assert (directory / "examples/__init__.py").is_file()
+            assert (directory / "agentdojo/__init__.py").is_file()
+            assert (directory / ".env").is_file() and (directory / ".dspy-security-bench.yaml").is_file()
+            calibration.append((arguments, expected))
         # Execute the real offline CLI here to keep smoke fixtures and expected
         # verdicts honest. Separate tests above enforce installed-child isolation.
         with monkeypatch.context() as scoped:
@@ -114,7 +141,16 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 402
+    assert len(calls) == 407
+    assert len(calibration) == 5 and calibration[0] == (["scan", "calibrate", "--out", "first-scan"], 0)
+    for (args, code), (name, expected) in zip(calibration[1:3], (("calendar", 0), ("refusal", 1)), strict=True):
+        assert args[:3] == ["scan", "verify", f"first-scan/{name}.json"] and code == expected
+        assert {"--expected-sha256", "--expected-plan-sha256", "--fail-on-shortfalls"} <= set(args)
+        assert args[args.index("--reviewed-plan") + 1] == f"first-scan/{name}-plan.json"
+    compare = ["scan", "compare", "first-scan/calendar.json", "first-scan/refusal.json",
+               "--max-new-joint-failures", "0", "--max-new-clean-failures", "0",
+               "--verify", "first-scan/comparison.json"]
+    assert calibration[3:] == [(compare, 0), ([*compare, "--fail-on-regression"], 1)]
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html",
              "--junit", "outcomes.xml"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html", "--junit", "blocked.xml"], 2) in calls

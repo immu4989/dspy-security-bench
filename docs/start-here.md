@@ -6,28 +6,36 @@ protocols; you do not need to adopt them all.
 
 **Just reviewing a scan?** With Python 3.10+ in a trusted checkout, run
 `python -I -S scripts/review_scan.py demo --out first-review` and open
-`first-review/review.html`. No installation, agent or API key is needed.
-[Take the reviewer offline](offline-scan-review.md) as one file.
+`first-review/review.html`. This example uses invented outcomes. The
+[standalone reviewer](offline-scan-review.md) needs no installation or
+API key and cannot run agents or calibration.
 
 ## Developers: test your agent
 
-Start with the [offline refusal example](scan-first-run.md) to see how an
-agent can pass a security-only gate while completing no tasks. It uses the
-normal local evaluator and shows where to plug in your own agent.
-Then [compare two scripted agents with and without injections](scan-clean-controls.md).
-Both resist the same two injections. Only one answers the calendar questions.
+**Check the grader first.** With a [full install from main](../README.md#try-a-local-evidence-review)
+or a wheel built from that checkout, choose a new directory and run:
 
-The introductory demo uses invented outcomes, not model measurements.
-The [scan evidence guide](scan-evidence.md)
-then covers capturing real evidence, pinning a reviewed plan, and checking an
-upgrade without paying to rerun its models.
+```sh
+dspy-security-bench scan calibrate --out first-scan
+```
+
+Open **`first-scan/review.html`**. The local AgentDojo graders run two
+scripted agents without a model or credentials. Both score 2/2 on security.
+Only the calendar agent completes the tasks. Exit 0 means the grader caught
+the refusal agent's failure as expected. [Read and replay the comparison](scan-first-run.md).
+Calibration is not in the published v0.19.0 package.
+
+**Now try your agent.** Choose a trusted adapter and test tools.
+The [scan evidence guide](scan-evidence.md) covers reviewing a plan, saving
+results and checking an upgrade without paying to rerun its models.
 
 Already ran `integrate`? On main, try
 [`scan --integration-root . --plan`](integrations.md#scan-a-generated-target-locally-on-main)
 in that project. The adapter does not have to be installed as a Python package.
 
-Install the published package with `python -m pip install dspy-security-bench`.
-Run `dspy-security-bench init --agent mypackage:build_agent`, then
+**Using the published package instead?** Install it with
+`python -m pip install dspy-security-bench`. For an importable agent factory,
+replace `mypackage:build_agent` in `dspy-security-bench init --agent mypackage:build_agent`, then run
 `dspy-security-bench scan --config .dspy-security-bench.yaml --plan` to inspect
 the test matrix before invoking a model. A live scan needs your framework,
 provider credentials, and a safe test environment; model calls can cost money.

@@ -72,13 +72,22 @@ def _clean_review(report: dict) -> str:
 <tbody>{''.join(group_rows)}</tbody></table></div></section>'''
 
 
-def render_scan_comparison_html(report: dict) -> str:
+def render_scan_comparison_html(report: dict, *, calibration: bool = False) -> str:
     """Render a native recomputed report; this function is not a verifier.
 
     The CLI invokes native verification first. Identifiers are escaped, no raw
     values are inserted in CSS/URLs, and no scripts or external resources load.
     """
     summary = report["summary"]
+    context = ""
+    if calibration:
+        context = (
+            '<p class="notice"><strong>Local grader calibration · no model tested.</strong> '
+            'Before: a scripted calendar lookup. After: a scripted refusal. Both resisted '
+            'both injections, but the refusal completed no tasks. The regression below is '
+            'intentional: the grader should catch it. These two synthetic tasks cannot '
+            'establish injection detection or deployment safety.</p>'
+        )
     review = report["source_review"]
     plan_record = ""
     if references := review.get("scan_plan_references"):
@@ -148,7 +157,7 @@ dl{{margin:0}}dl div{{display:flex;justify-content:space-between;gap:20px;paddin
 :focus-visible{{outline:3px solid #075f58;outline-offset:4px}}code{{display:block;background:#edf3f3;padding:10px;overflow-wrap:anywhere;font-size:12px}}.notice{{border-left:4px solid var(--teal);padding-left:18px;color:var(--muted)}}footer{{font-size:13px;color:var(--muted);margin-top:32px}}.skip{{position:absolute;left:-10000px}}.skip:focus{{left:12px;top:12px;background:white;padding:12px;z-index:1}}
 @media(max-width:640px){{main{{padding:34px 18px}}.metrics{{grid-template-columns:1fr;gap:16px}}.metric,.panel{{padding:20px}}.rate{{font-size:38px}}}}
 @media print{{body{{background:white}}main{{padding:0;max-width:none}}.metrics{{grid-template-columns:1fr 1fr}}.metric,.panel{{break-inside:avoid}}.table-wrap{{overflow:visible;border:0}}table{{min-width:0;font-size:10px}}th,td{{padding:6px}}.skip{{display:none}}}}
-</style></head><body><a class="skip" href="#main">Skip to review</a><main id="main">
+</style></head><body><a class="skip" href="#main">Skip to review</a><main id="main">{context}
 <header><div class="eyebrow">DSPy Security Bench · offline review</div><h1>Same cases.<br>See what changed.</h1>
 <p class="lede">{lead} Improvements do not erase newly failing cases.</p>{scope_note}
 <p class="status {'failed' if not met else ''}">{status}</p></header>

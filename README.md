@@ -67,12 +67,19 @@ and public-sector evaluators—not a certification service or deployment approve
 
 ## Start with the problem you need to solve
 
-**An agent can resist every injection by refusing every task.** In two
-scripted calendar checks, both agents resisted **2/2** injections. The
-[refusal agent](docs/scan-first-run.md) completed **0/2** tasks. The calendar
-agent completed **2/2**, with and without injections.
-[Run both locally, then try your agent](docs/scan-clean-controls.md) with
-`scan --clean-controls` on main. No API key needed for the examples.
+**An agent can pass a security check by refusing every task.** Try two
+scripted agents against the same local AgentDojo calendar tasks. With the
+[full package installed from main](#try-a-local-evidence-review), run:
+
+```sh
+dspy-security-bench scan calibrate --out first-scan
+```
+
+Open **`first-scan/review.html`**. Both agents score **2/2** on security.
+The calendar agent completes **2/2** tasks; the refusal agent completes
+**0/2**. Calibration succeeds when the grader catches that difference.
+[Read the results](docs/scan-first-run.md) or [try your agent](docs/integrations.md).
+No model or API key needed. Calibration is not in the published v0.19.0 package.
 
 | Your task | Start here | What you get |
 | --- | --- | --- |
@@ -107,12 +114,35 @@ agent completed **2/2**, with and without injections.
 
 ### Try a local evidence review
 
-**Python 3.10+ is enough.** No package installation, API key or model is
-needed for this example. From a trusted checkout of main:
+**Install the full package from main.** Use Python 3.10+ and a trusted
+checkout. Installation downloads dependencies; calibration runs offline.
 
 ```bash
 git clone https://github.com/immu4989/dspy-security-bench.git
 cd dspy-security-bench
+python -m venv .venv
+source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e .
+```
+
+**Run the local graders.** If you already ran this above, open the report
+instead. Use a new output directory each time.
+
+```sh
+dspy-security-bench scan calibrate --out first-scan
+```
+
+Open `first-scan/review.html`. **Exit 0** means the scripted controls behaved
+as expected, including the refusal agent failing the secure-and-useful
+requirement. **Exit 2** means a setup, execution or result check failed.
+The [walkthrough](docs/scan-first-run.md) explains the two plans and how to
+replay the comparison. This checks the local evaluator, not a production agent.
+
+**Review an invented example without installing.** From the checkout root,
+Python 3.10+ alone can replay fictional outcomes. This reviewer doesn't run
+agents or include `scan calibrate`:
+
+```bash
 python -I -S scripts/review_scan.py demo --out fictional-scan-review
 python -I -S scripts/review_scan.py verify fictional-scan-review/after.json --html outcomes.html
 ```
@@ -125,18 +155,10 @@ the evidence recomputes. [Read the report](docs/scan-evidence.md#review-one-scan
 or [send the same requirements to CI as JUnit XML](docs/ci.md#junit-from-verified-scans-on-main).
 
 [Build a single-file offline reviewer](docs/offline-scan-review.md) to check
-saved scans, plans, upgrades and studies without the checkout. For **live
-scans** and other workflows on main, install the full package:
-
-```bash
-python -m venv .venv
-source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -e .
-```
-
-For an agency-style review, run `dspy-security-bench assure demo --out-dir artifacts/first-review`
-and open `artifacts/first-review/index.html`. Installation downloads dependencies;
-neither demo calls a model or needs credentials. The published v0.19.0 package
+saved scans, plans, upgrades and studies without the checkout. For an
+agency-style review with the full install, run
+`dspy-security-bench assure demo --out-dir artifacts/first-review`
+and open `artifacts/first-review/index.html`. The published v0.19.0 package
 does not include all workflows marked **On main**.
 
 Research contributors: see the [November research priorities](docs/research-audit-2026-11.md)

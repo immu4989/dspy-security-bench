@@ -41,11 +41,27 @@ def test_task_first_entry_points_identify_main_only_workflows():
     html = (SITE / "index.html").read_text()
     assert 'href="#start-here"' in html
     assert 'id="start-here"' in html
-    for guide in ("docs/ci.md", "docs/ai-supplier-portfolio.md", "docs/start-here.md"):
+    for guide in ("docs/ci.md", "docs/ai-supplier-portfolio.md", "docs/start-here.md", "docs/scan-first-run.md"):
         assert f"/blob/main/{guide}" in html
-    assert "scan --plan-json scan-plan.json" in html
+    assert "scan --plan-json scan-plan.json" not in html
     assert "not all in the published v0.19.0 package" in html
     assert "disclosure checks are not supplier rankings or approvals" in html
+
+
+def test_calibration_quickstart_copies_the_visible_command_and_names_the_report():
+    command = "dspy-security-bench scan calibrate --out first-scan"
+    page = (SITE / "index.html").read_text(encoding="utf-8")
+    script = (SITE / "app.js").read_text(encoding="utf-8")
+    card = page.split('id="start-here"', 1)[1].split("</article>", 1)[0]
+    assert f"<code>{command}</code>" in card and "full install from main" in card
+    quickstart = page.split('id="scan"', 1)[1].split("</section>", 1)[0]
+    assert f'<code id="quickstart-code">{command}</code>' in quickstart
+    assert "first-scan/review.html" in quickstart and "Exit 0" in quickstart
+    assert "Calibration is unreleased" in quickstart and "#try-a-local-evidence-review" in quickstart
+    assert 'navigator.clipboard.writeText(document.querySelector("#quickstart-code").textContent)' in script
+    for name in ("README.md", "docs/start-here.md", "docs/scan-first-run.md"):
+        guide = (SITE.parent / name).read_text(encoding="utf-8")
+        assert command in guide and "first-scan/review.html" in guide
 
 
 class _AssetCollector(HTMLParser):
