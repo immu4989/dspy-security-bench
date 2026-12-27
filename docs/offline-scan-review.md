@@ -97,6 +97,7 @@ Subcommand flags, JSON formats and exit codes stay the same.
 
 | Need | Command |
 | --- | --- |
+| Check both scripted controls, reports and instructions before opening a handoff | [verify-calibration DIRECTORY](scan-first-run.md#check-all-seven-files-before-opening-a-handoff) |
 | Inspect original outcomes, unmet requirements and digests | [verify](scan-evidence.md#review-one-scan) |
 | Find tasks that lose security or completion under any challenge | [verify a matched scan](scan-clean-controls.md#which-tasks-still-work-securely) · try `demo --retention --out retention` |
 | Find new failures behind equal averages | [compare](scan-evidence.md#compare-an-upgrade-case-by-case) |

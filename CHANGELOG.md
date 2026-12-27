@@ -10,6 +10,9 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Offline review
+- **Check a complete grader handoff before opening it.** [One offline command](docs/scan-first-run.md#check-all-seven-files-before-opening-a-handoff)
+  checks the two plans and captures, comparison, HTML and instructions, with
+  an optional independently retained digest. No live agent or dependency install.
 - **Find workflows that lose security or task completion on any challenge.**
   [Two fictional scans](docs/scan-clean-controls.md#which-tasks-still-work-securely)
   both score 90% per challenge but retain 9/10 vs 7/10 tasks. Matched

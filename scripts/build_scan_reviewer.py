@@ -7,7 +7,7 @@ import sys
 # This is a build input list, never a glob over the checkout. It excludes
 # agent execution, project loading, provider clients, fixtures and user files.
 SCAN_MODULES = (
-    "__init__", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
+    "__init__", "calibration_review", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
     "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
     "retention", "retention_demo", "reviewer", "study", "study_bundle", "study_compare",
     "study_compare_demo", "study_compare_html",

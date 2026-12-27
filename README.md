@@ -143,8 +143,11 @@ dspy-security-bench scan calibrate --out first-scan
 Open `first-scan/review.html`. **Exit 0** means the scripted controls behaved
 as expected, including the refusal agent failing the secure-and-useful
 requirement. **Exit 2** means a setup, execution or result check failed.
-The [walkthrough](docs/scan-first-run.md) explains the two plans and how to
-replay the comparison. This checks the local evaluator, not a production agent.
+The [walkthrough](docs/scan-first-run.md) explains both plans. To check a
+received folder before opening it, run
+`python -I -S scripts/review_scan.py verify-calibration first-scan` from a
+trusted checkout of the same revision. This replays all seven files, not
+the agent. It does not authenticate execution.
 
 **Review an invented example without installing.** From the checkout root,
 Python 3.10+ alone can replay fictional outcomes. This reviewer doesn't run

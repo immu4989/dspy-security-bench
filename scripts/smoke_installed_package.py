@@ -1159,7 +1159,11 @@ def smoke_calibration(directory: Path) -> None:
             "from pathlib import Path\nPath(__file__).with_name('imported').touch()\n"
             "raise RuntimeError('unexpected project import')\n", encoding="utf-8")
 
-    run_cli(project, ["scan", "calibrate", "--out", "first-scan"], clean_env=True)
+    receipt = run_cli(project, ["scan", "calibrate", "--out", "first-scan"], clean_env=True)
+    digest = receipt.split("Calibration handoff SHA-256: ")[1].splitlines()[0]
+    verify = ["scan", "verify-calibration", "first-scan", "--expected-sha256", digest]
+    run_cli(project, verify, clean_env=True)
+    run_cli(project, [*verify[:-1], "0" * 64], 2, clean_env=True)
     output = project / "first-scan"
     expected = {"calendar-plan.json", "refusal-plan.json", "calendar.json", "refusal.json",
                 "comparison.json", "review.html", "README.md"}

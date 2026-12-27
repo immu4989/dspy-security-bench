@@ -5,13 +5,21 @@ from __future__ import annotations
 import argparse
 import sys
 
-from dspy_security_bench.scan import compare, demo, evidence, policy_review, study
+from dspy_security_bench.scan import (
+    calibration_review,
+    compare,
+    demo,
+    evidence,
+    policy_review,
+    study,
+)
 
 # Explicitly allow only data review paths. Never pass arbitrary arguments to
 # the live scan parser, resolve plugin names, or import a target from evidence.
 COMMANDS = {
     "demo": demo.main,
     "verify": evidence.main,
+    "verify-calibration": calibration_review.main,
     "compare": compare.main,
     "policy": policy_review.main,
     "study": study.main,
@@ -27,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
                    "For subcommand help, replace 'dspy-security-bench scan' with your reviewer command.",
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
-        parser.add_argument("command", choices=COMMANDS, help="demo, verify, compare, policy or study")
+        parser.add_argument("command", choices=COMMANDS, help="offline review command")
         if args and args[0] not in ("-h", "--help"):
             print("Offline review only. Live scans and arbitrary agent imports are unavailable.", file=sys.stderr)
             parser.print_usage(sys.stderr)

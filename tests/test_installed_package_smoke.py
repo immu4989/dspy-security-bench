@@ -141,17 +141,20 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 411
+    assert len(calls) == 413
     assert (["scan", "demo", "--retention", "--out", "retention"], 0) in calls
-    assert len(calibration) == 5 and calibration[0] == (["scan", "calibrate", "--out", "first-scan"], 0)
-    for (args, code), (name, expected) in zip(calibration[1:3], (("calendar", 0), ("refusal", 1)), strict=True):
+    assert len(calibration) == 7 and calibration[0] == (["scan", "calibrate", "--out", "first-scan"], 0)
+    handoff = ["scan", "verify-calibration", "first-scan", "--expected-sha256"]
+    assert calibration[1][0][:-1] == handoff and calibration[1][1] == 0
+    assert calibration[2] == ([*handoff, "0" * 64], 2)
+    for (args, code), (name, expected) in zip(calibration[3:5], (("calendar", 0), ("refusal", 1)), strict=True):
         assert args[:3] == ["scan", "verify", f"first-scan/{name}.json"] and code == expected
         assert {"--expected-sha256", "--expected-plan-sha256", "--fail-on-shortfalls"} <= set(args)
         assert args[args.index("--reviewed-plan") + 1] == f"first-scan/{name}-plan.json"
     compare = ["scan", "compare", "first-scan/calendar.json", "first-scan/refusal.json",
                "--max-new-joint-failures", "0", "--max-new-clean-failures", "0",
                "--verify", "first-scan/comparison.json"]
-    assert calibration[3:] == [(compare, 0), ([*compare, "--fail-on-regression"], 1)]
+    assert calibration[5:] == [(compare, 0), ([*compare, "--fail-on-regression"], 1)]
     assert (["scan", "verify", "demo/after.json", "--fail-on-shortfalls", "--html", "outcomes.html",
              "--junit", "outcomes.xml"], 1) in calls
     assert (["scan", "verify", "demo/before.json", "--html", "outcomes.html", "--junit", "blocked.xml"], 2) in calls

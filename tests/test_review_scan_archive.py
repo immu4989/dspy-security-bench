@@ -21,7 +21,7 @@ SOURCES = {
     "LICENSE", "NOTICE", "dspy_security_bench/intervals.py", "dspy_security_bench/jsonio.py",
     "dspy_security_bench/outputio.py", "dspy_security_bench/tool_limits.py",
     *(f"dspy_security_bench/scan/{name}.py" for name in (
-        "__init__", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
+        "__init__", "calibration_review", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
         "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
         "retention", "retention_demo", "reviewer", "study", "study_bundle", "study_compare",
         "study_compare_demo", "study_compare_html",

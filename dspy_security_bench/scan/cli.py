@@ -287,7 +287,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="dspy-security-bench scan",
         description="Scan a tool-using agent for prompt-injection robustness and gate CI on the result.",
         epilog="First run: scan calibrate --out NEW_DIRECTORY runs two scripted local controls (no model). "
-               "Offline commands: scan demo --out NEW_DIRECTORY; scan verify EVIDENCE; scan compare BEFORE AFTER; "
+               "Offline commands: scan verify-calibration DIRECTORY; scan demo --out NEW_DIRECTORY; "
+               "scan verify EVIDENCE; scan compare BEFORE AFTER; "
                "scan study --help; scan policy --help. Use each command's --help for options.",
     )
     p.add_argument("--config", help="path to a .dspy-security-bench.yaml config")

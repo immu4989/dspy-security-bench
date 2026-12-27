@@ -49,6 +49,41 @@ both desired and undesired behaviors. [AgentDojo §3.4](https://arxiv.org/abs/24
 distinguishes benign utility, utility under attack and targeted attack success.
 Here the grader should accept a valid lookup and reject a refusal as task completion.
 
+## Check all seven files before opening a handoff
+
+If someone sent you a folder, **verify it before opening the HTML or following
+the enclosed instructions**. Use a trusted checkout of the same revision and
+Python 3.10+. No AgentDojo installation, agent code or network is needed:
+
+```sh
+python -I -S scripts/review_scan.py verify-calibration first-scan
+```
+
+An installed reviewer can run `dspy-security-bench scan verify-calibration first-scan`.
+For a pinned handoff, retain the **Calibration handoff SHA-256** printed by
+`scan calibrate` separately. Obtain it through a trusted channel and append
+`--expected-sha256 HEX` to either command, replacing `HEX` with the 64 lowercase
+hex digits. A pin supplied inside an untrusted folder is not independent.
+
+- **Exit 0:** both plans, grader version labels, fixed agent selections, task
+  budgets and captured results agree with the expected controls. The reviewer
+  rebuilt the comparison, HTML and instructions, and all seven files matched
+  byte for byte. It verifies the pin if supplied; without one, it only checks
+  internal consistency.
+- **Exit 2:** stop. Check the revision, the pin, and the untouched directory.
+  Extra files (even hidden ones), missing files, symlinked directories or
+  members, changed line endings and edited reports are rejected. Keep notes
+  and digests outside the directory. Request a fresh copy rather than editing
+  received evidence to make it pass.
+
+Use stable, owner-controlled parent directories. This is a read-only check
+of recorded results. It cannot establish who generated them, what software
+actually ran or whether a model is safe. The digest is the project's
+[canonical SHA-256](../dspy_security_bench/jsonio.py) of an object with
+`protocol` set to `scan-calibration-handoff-v1` and `files` mapping each of
+the seven filenames below to the SHA-256 of its exact bytes. It is not a
+digest of a ZIP file, a single scan, or the reviewer itself.
+
 ## Replay the comparison
 
 Keep the two plans (`calendar-plan.json`, `refusal-plan.json`), captures

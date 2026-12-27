@@ -1,8 +1,10 @@
 """The installed self-check must measure both controls and verify what it publishes."""
 
+import hashlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -91,6 +93,72 @@ def test_generated_offline_instructions_and_enforcement(run, monkeypatch):
     assert review([*commands[2], "--fail-on-regression"]) == 1
     assert review(["calibrate", "--out", "unsafe"]) == 2
     assert not (run / "unsafe").exists()
+
+
+def test_complete_handoff_matches_independent_digest_and_is_read_only(run, tmp_path, capsys):
+    files = {name: (run / name).read_bytes() for name in FILES}
+    pin = canonical_sha256({"protocol": "scan-calibration-handoff-v1",
+                            "files": {name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()}})
+    args = ["verify-calibration", str(run)]
+    assert main(["scan", *args]) == 0
+    out = capsys.readouterr().out
+    assert pin in out and "pin not supplied" in out and "not authenticated" in out
+    assert review([*args, "--expected-sha256", pin]) == 0
+    assert "pin matched" in capsys.readouterr().out
+    assert review([*args, "--expected-sha256", "0" * 64]) == 2
+    assert not capsys.readouterr().out
+    root = Path(__file__).resolve().parents[1]
+    archive = tmp_path.resolve() / "trusted.pyz"
+    subprocess.run([sys.executable, "-I", "-S", str(root / "scripts/build_scan_reviewer.py"),
+                    "--out", str(archive)], check=True, timeout=20)
+    for tool in (archive, root / "scripts/review_scan.py"):
+        result = subprocess.run([sys.executable, "-I", "-S", str(tool), *args, "--expected-sha256", pin],
+                                cwd=run.parent, capture_output=True, text=True, timeout=20, check=True)
+        assert pin in result.stdout and not result.stderr
+    assert files == {path.name: path.read_bytes() for path in run.iterdir()}
+
+
+@pytest.mark.parametrize("change", [*sorted(FILES), "missing", "attachment", "substituted-plan",
+                                   "invalid-scope", "duplicate-key", "oversize"])
+def test_handoff_rejects_changes_without_exposing_or_repairing_them(run, tmp_path, change, capsys):
+    folder = shutil.copytree(run, tmp_path / PRIVATE)
+    if change == "missing":
+        (folder / "review.html").unlink()
+    elif change == "attachment":
+        (folder / PRIVATE).write_text(PRIVATE)
+    elif change == "substituted-plan":
+        (folder / "refusal-plan.json").write_bytes((folder / "calendar-plan.json").read_bytes())
+    elif change == "invalid-scope":
+        (folder / "calendar.json").write_text('{"scope": null}')
+    elif change == "duplicate-key":
+        path = folder / "calendar.json"
+        path.write_bytes(b'{"scope":{},' + path.read_bytes()[1:])
+    elif change == "oversize":
+        (folder / "refusal.json").write_bytes(b" " * 100_001)
+    else:
+        path = folder / change
+        # JSON still parses and the report digests still match after whitespace drift.
+        path.write_bytes(path.read_bytes() + (b" " if change.endswith(".json") else PRIVATE.encode()))
+    original = {path.name: path.read_bytes() for path in folder.iterdir()}
+    assert review(["verify-calibration", str(folder)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "not verified" in err and PRIVATE not in err
+    assert original == {path.name: path.read_bytes() for path in folder.iterdir()}
+
+
+@pytest.mark.parametrize("member", [None, "calendar.json", "review.html"])
+def test_handoff_rejects_link_even_to_correct_content(run, tmp_path, member):
+    folder = tmp_path / "handoff"
+    try:
+        if member is None:
+            folder.symlink_to(run, target_is_directory=True)
+        else:
+            shutil.copytree(run, folder)
+            (folder / member).unlink()
+            (folder / member).symlink_to(run / member)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    assert review(["verify-calibration", str(folder)]) == 2
 
 
 def test_worker_receives_only_fixed_arguments_in_private_workspace(tmp_path, monkeypatch):
