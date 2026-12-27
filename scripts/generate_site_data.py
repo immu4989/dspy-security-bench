@@ -12,13 +12,14 @@ import argparse
 import hashlib
 import importlib
 import json
+import sys
 from pathlib import Path
 
 from dspy_security_bench.authority.execution import (
     recorded_execution_protocol as authority_execution,
 )
 from dspy_security_bench.incident.execution import recorded_execution_protocol as incident_execution
-from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.jsonio import read_json_object, read_regular_bytes
 from dspy_security_bench.mission.observation import report_observation_contract
 from dspy_security_bench.procurement.execution import execution_protocol
 from dspy_security_bench.procurement.registry_metadata import (
@@ -865,13 +866,27 @@ def _site_trace_eligible(bundle: dict) -> bool:
     return _native_eligible(bundle, "dspy-security-bench-traceproof-community-evidence")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    args = parser.parse_args()
+    parser.add_argument("--check", action="store_true",
+                        help="verify the existing snapshot byte for byte without writing it")
+    args = parser.parse_args(argv)
     payload = build_payload()
+    raw = (json.dumps(payload, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    if args.check:
+        try:
+            current = read_regular_bytes(args.out, len(raw))
+        except ValueError:
+            print("Dashboard snapshot missing or unreadable; expected a regular file.", file=sys.stderr)
+            return 1
+        if current != raw:
+            print("Dashboard snapshot is stale; rerun the generator without --check.", file=sys.stderr)
+            return 1
+        print(f"Dashboard snapshot is up to date ({payload['modelCount']} models).")
+        return 0
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(payload, indent=2) + "\n")
+    args.out.write_bytes(raw)
     print(f"wrote {args.out} ({payload['modelCount']} models)")
     return 0
 

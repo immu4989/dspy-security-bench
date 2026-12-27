@@ -221,7 +221,12 @@ def test_pages_gates_before_generation_with_separate_read_only_build_permissions
     assert build["permissions"] == {"contents": "read", "attestations": "read"}
     steps = build["steps"]
     gate = next(i for i, step in enumerate(steps) if step.get("run") == "python scripts/validate_impact_submissions.py")
-    generation = next(i for i, step in enumerate(steps) if step.get("run") == "python scripts/generate_site_data.py")
+    command = "python scripts/generate_site_data.py --check"
+    checks = [i for i, step in enumerate(steps) if "generate_site_data.py" in step.get("run", "")]
+    assert len(checks) == 1
+    generation = checks[0]
+    assert steps[generation]["run"] == command
+    assert "continue-on-error" not in steps[generation] and "if" not in steps[generation]
     upload = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/upload-pages-artifact@"))
     assert gate < generation < upload
     assert "continue-on-error" not in steps[gate] and "if" not in steps[gate]
@@ -229,4 +234,5 @@ def test_pages_gates_before_generation_with_separate_read_only_build_permissions
     assert "GH_TOKEN" not in build.get("env", {})
     assert workflow["jobs"]["deploy"]["needs"] == "build"
     assert workflow["jobs"]["deploy"]["permissions"] == {"pages": "write", "id-token": "write"}
-    assert "dspy_security_bench/**" in workflow["on"]["push"]["paths"]
+    paths = workflow["on"]["push"]["paths"]
+    assert {"dspy_security_bench/**", "LEADERBOARD.md", "submissions/assurance/index.json"} <= set(paths)

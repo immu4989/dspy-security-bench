@@ -117,5 +117,8 @@ for deployment. Verify the source of the evidence separately.
 5. Run `python scripts/generate_leaderboard.py` and
    `python -m scripts.generate_site_data` in the project environment. Both
    check the underlying results before rendering. Review all output diffs.
+   To verify an existing checkout without rewriting either output, append
+   `--check` to both commands. Pages requires an exact match for the committed
+   `site/data.json`, including the final LF; a missing snapshot also fails.
    `python scripts/rescore_leaderboard.py --dry-run` checks what can be
    reconstructed from the summaries; it no longer rewrites files.

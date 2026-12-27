@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "LEADERBOARD.md"
       - "leaderboard/results/**"
       - "leaderboard/protocol.yaml"
       - "leaderboard/scoring-profile.json"
@@ -19,6 +20,7 @@ on:
       - "submissions/causal/**"
       - "submissions/collective/**"
       - "submissions/defense/**"
+      - "submissions/assurance/index.json"
       - "submissions/reproductions.json"
       - "submissions/attestations.json"
       - "dspy_security_bench/**"
@@ -63,12 +65,10 @@ jobs:
         run: |
           python -I -S scripts/review_leaderboard.py audit
           python scripts/generate_leaderboard.py --check
-      - name: Regenerate leaderboard data
-        run: python scripts/generate_site_data.py
+      - name: Verify the committed dashboard snapshot without changing it
+        run: python scripts/generate_site_data.py --check
       - name: Check the teaching page against native scan replay
         run: python -m scripts.render_retention_walkthrough --check
-      - name: Verify generated data is committed
-        run: git diff --exit-code -- site/data.json
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
