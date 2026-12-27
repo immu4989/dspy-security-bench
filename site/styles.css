@@ -95,6 +95,7 @@ h1 em, h2 em { color: var(--cyan); font-style: normal; }
 .scan-review-callout p { max-width: 600px; color: #b7cbd0; font-size: 14px; line-height: 1.7; }
 .scan-review-callout a { display: inline-block; margin-top: 12px; color: var(--cyan); font-size: 14px; font-weight: 700; text-underline-offset: 4px; }
 .scan-review-callout a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 5px; }
+.scan-review-links { display: flex; flex-wrap: wrap; column-gap: 24px; }
 .scan-review-score { min-width: 215px; padding: 22px; border: 1px solid #345859; border-radius: 14px; background: #06171d; }
 .scan-review-score strong { display: block; font-size: 44px; line-height: 1.15; letter-spacing: -.04em; }
 .scan-review-score strong > span { color: #7bbcb6; font-weight: 400; }

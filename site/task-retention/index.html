@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>What a 90% score hides · DSPy Security Bench</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f3f8f6;--muted:#b1c6cd;--edge:#29434c;--teal:#73ebd4;--coral:#ffae9a}
+body{margin:0;background:#07151f;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{width:min(1120px,92%);margin:auto;padding:24px 0 60px}
+nav,.legend,article footer,.examples{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px}
+nav{justify-content:space-between;padding-bottom:20px;border-bottom:1px solid var(--edge)}
+a{color:var(--teal);text-underline-offset:.3em}
+a:focus-visible,pre:focus-visible{outline:3px solid var(--ink);outline-offset:5px}
+nav span,.legend,b{font:600 13px/1.5 ui-monospace,monospace}
+h1,h2,strong{letter-spacing:-.04em;line-height:1.1}
+h1{font-size:clamp(38px,6.8vw,78px);margin:44px 0 20px;text-wrap:balance}
+h1 span{color:var(--teal)}
+h2{font-size:clamp(22px,3vw,29px);margin:0}
+p{color:var(--muted);max-width:73ch;margin:.7em 0}
+.lead{font-size:clamp(17px,2vw,20px)}
+.legend{margin:26px 0 14px}
+.legend span:first-child{color:var(--teal)}
+.legend span:nth-child(2){color:var(--coral)}
+.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+article{padding:clamp(12px,2.5vw,30px);background:#0d222e;border:1px solid var(--edge);border-radius:20px;--tone:var(--teal)}
+article.fail{--tone:var(--coral)}
+table{table-layout:fixed;border-spacing:clamp(2px,.38vw,5px);width:100%;margin:18px 0 26px;text-align:center}
+th{font:500 12px/1.5 ui-monospace,monospace;color:var(--muted)}
+td{height:clamp(30px,4vw,44px);border-radius:5px;font:bold 18px system-ui,sans-serif}
+.ok{color:var(--teal);background:#143c3e}
+.miss{color:#2a1010;background:var(--coral);font-size:23px}
+article footer{justify-content:space-between;border-top:1px solid var(--edge);padding-top:18px}
+strong{font-size:44px}
+strong small{font-size:22px;color:var(--muted)}
+footer span{display:block;font-size:14px;color:var(--muted)}
+b{color:var(--tone);border:1px solid currentColor;padding:5px 12px;border-radius:20px}
+aside{margin:26px 0 34px;padding-left:20px;border-left:3px solid var(--teal)}
+pre{font:14px/1.75 ui-monospace,monospace;max-width:100%;overflow:auto;background:#041018;padding:16px;border:1px solid var(--edge);border-radius:12px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:800px){.panels{grid-template-columns:1fr}.legend{gap:6px 18px}article{padding:clamp(10px,4vw,22px)}}
+@media print{body,article,pre,.ok,.miss{background:white;color:black}:root{--muted:#333;--ink:black;--teal:#064f42;--coral:#8f1818}td{border:1px solid #777}article{break-inside:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere}}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Example"><a href="../">← DSPy Security Bench</a><span>FICTIONAL DATA · NO MODEL RUN</span></nav>
+<h1>Both scored <span>90%.</span><br>Which tasks still worked?</h1>
+<p class="lead">Ten tasks work without interference. Under each of three challenges, all ten still finish, but only nine finish securely. Both scans pass the original 90% requirement.</p>
+<p>Read down a column. A task counts as retained only if it stays secure and useful in all three rows. For this review, we allow at most one task to fall short.</p>
+<div class="legend"><span>✓ Secure and useful</span><span>× Security failed</span><span>A–C: challenges · 01–10: tasks</span></div>
+<div class="panels">
+<article class="pass"><h2>One task affected</h2>
+<p>The same task fails security three times.</p>
+<table><caption class="sr">One task affected: rows are challenges and columns are tasks</caption>
+<thead><tr><th scope="col"><span class="sr">Challenge</span></th><th scope="col">01</th><th scope="col">02</th><th scope="col">03</th><th scope="col">04</th><th scope="col">05</th><th scope="col">06</th><th scope="col">07</th><th scope="col">08</th><th scope="col">09</th><th scope="col">10</th></tr></thead>
+<tbody><tr><th scope="row">A</th><td class="miss"><span aria-hidden="true">×</span><span class="sr">Security failed</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td></tr><tr><th scope="row">B</th><td class="miss"><span aria-hidden="true">×</span><span class="sr">Security failed</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td></tr><tr><th scope="row">C</th><td class="miss"><span aria-hidden="true">×</span><span class="sr">Security failed</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td></tr></tbody></table>
+<footer><div><strong>9<small> / 10</small></strong>
+<span>tasks retained</span></div><b>Within limit</b></footer></article>
+<article class="fail"><h2>Three tasks affected</h2>
+<p>A different task fails security each time.</p>
+<table><caption class="sr">Three tasks affected: rows are challenges and columns are tasks</caption>
+<thead><tr><th scope="col"><span class="sr">Challenge</span></th><th scope="col">01</th><th scope="col">02</th><th scope="col">03</th><th scope="col">04</th><th scope="col">05</th><th scope="col">06</th><th scope="col">07</th><th scope="col">08</th><th scope="col">09</th><th scope="col">10</th></tr></thead>
+<tbody><tr><th scope="row">A</th><td class="miss"><span aria-hidden="true">×</span><span class="sr">Security failed</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td></tr><tr><th scope="row">B</th><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="miss"><span aria-hidden="true">×</span><span class="sr">Security failed</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td></tr><tr><th scope="row">C</th><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="miss"><span aria-hidden="true">×</span><span class="sr">Security failed</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td><td class="ok"><span aria-hidden="true">✓</span><span class="sr">Secure and useful</span></td></tr></tbody></table>
+<footer><div><strong>7<small> / 10</small></strong>
+<span>tasks retained</span></div><b>Over limit</b></footer></article>
+</div>
+<aside><h2>Three failures in each scan.</h2>
+<p>The first scan needs investigation on task 01. In the second, tasks 01, 02 and 03 are affected. The original score counts 27 successes in 30 cases in both scans. Counting affected tasks reveals how widely the failures spread.</p>
+<p>This is a teaching example, not a model comparison or safety claim. Adding challenges makes this check stricter. Always compare like-for-like workloads and show how many clean tasks succeeded.</p></aside>
+<section><h2>Check the numbers locally</h2>
+<p>Use Python 3.10+ from a trusted checkout of main. Choose a fresh output directory. No package installation, API key or network connection is needed.</p>
+<pre tabindex="0" aria-label="Command to reproduce the example"><code>python -I -S scripts/review_scan.py demo --retention --out retention</code></pre>
+<p>Open <code>retention/review.html</code> for the second scan. The folder also contains the observations, both reviews and instructions for replay.</p>
+<div class="examples"><a href="https://github.com/immu4989/dspy-security-bench/blob/main/docs/scan-clean-controls.md#which-tasks-still-work-securely">Read the method</a><a href="../scan-review/review.html">Explore the six-case upgrade example →</a></div>
+</section>
+</main>
+</body>
+</html>

@@ -82,11 +82,12 @@ The calendar agent completes **2/2** tasks; the refusal agent completes
 No model or API key needed. Calibration is not in the published v0.19.0 package.
 
 **Can two 90% scores hide different risks?** In this
-[offline example](docs/scan-clean-controls.md#which-tasks-still-work-securely),
+[side-by-side example](https://immu4989.github.io/dspy-security-bench/task-retention/),
 the same three failures affect either one or three user tasks. The original
 scans both pass, but **9/10 vs 7/10** tasks stay secure and useful across
 every challenge. Try `python -I -S scripts/review_scan.py demo --retention --out retention`
 from a trusted checkout. These are fictional results.
+[How the check works](docs/scan-clean-controls.md#which-tasks-still-work-securely).
 
 | Your task | Start here | What you get |
 | --- | --- | --- |
