@@ -66,7 +66,7 @@ if len(entry) != 1 or entry[0].value != "dspy_security_bench.cli:main":
     raise RuntimeError("installed CLI entry point is missing or changed")
 resources = importlib.resources.files("dspy_security_bench")
 for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-study.schema.json",
-             "scan-study-comparison.schema.json",
+             "scan-study-comparison.schema.json", "scan-task-retention.schema.json",
              "scan-policy-review.schema.json", "repeat-report.schema.json", "proofrun-review.schema.json",
              "proofrun-collection-plan.schema.json", "proofrun-collection-review.schema.json",
              "proofrun-plan-comparison.schema.json", "proofrun-collection-requirements.schema.json",
@@ -690,6 +690,7 @@ def main() -> int:
         directory = Path(temporary)
         run_cli(directory, ["--version"])
         smoke_calibration(directory)
+        smoke_task_retention(directory)
         run_cli(directory, ["pack", "verify-signature", "empty-signature.json"], 2)
         for name, builder, code in (("bounded", "build_bounded_source_reference", 0),
                                     ("shortcut", "build_claim_following_source_reference", 1)):
@@ -1023,6 +1024,24 @@ def _check_scan_junit(path: Path, *, tests: int, failures: int) -> None:
             or len(root.findall("testsuite/testcase/failure")) != failures
             or any(value in raw for value in (path.name.encode(), b"fictional-agent-not-a-model", b"build_smoke_refusal"))):
         raise RuntimeError("installed scan JUnit lost requirement outcomes or exposed raw labels")
+
+
+def smoke_task_retention(directory: Path) -> None:
+    """Check equal aggregate verdicts with different task-level losses in the wheel."""
+    run_cli(directory, ["scan", "demo", "--retention", "--out", "retention"])
+    for label, losses, status in (("concentrated", 1, 0), ("distributed", 3, 1)):
+        args = ["scan", "verify", f"retention/{label}.json", "--max-unretained-tasks", "1",
+                "--verify-retention", f"retention/{label}-retention.json", "--fail-on-shortfalls"]
+        run_cli(directory, [*args, "--junit", f"{label}.xml"], status)
+        _check_scan_junit(directory / f"{label}.xml", tests=4, failures=status)
+        counts = json.loads((directory / f"retention/{label}-retention.json").read_bytes())["summary"]
+        if not counts["original_requirements_met"] or counts["retained_tasks"] != 10 - losses:
+            raise RuntimeError("installed retention check lost the distinction between pairs and tasks")
+    run_cli(directory, ["scan", "verify", "retention/distributed.json", "--max-unretained-tasks", "3",
+                        "--verify-retention", "retention/distributed-retention.json",
+                        "--html", "changed-rule.html"], 2)
+    if (directory / "changed-rule.html").exists():
+        raise RuntimeError("installed review accepted a substituted retention policy")
 
 
 def smoke_clean_study(directory: Path) -> None:

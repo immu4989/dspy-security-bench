@@ -9,7 +9,8 @@ import sys
 SCAN_MODULES = (
     "__init__", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
     "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
-    "reviewer", "study", "study_bundle", "study_compare", "study_compare_demo", "study_compare_html",
+    "retention", "retention_demo", "reviewer", "study", "study_bundle", "study_compare",
+    "study_compare_demo", "study_compare_html",
     "study_demo", "study_html",
 )
 INPUTS = (

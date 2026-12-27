@@ -136,6 +136,16 @@ jobs:
           tests/test_defendertwin.py
           tests/test_resiliencegraph.py
           tests/test_scan_demo.py
+          tests/test_scan_calibration.py
+          tests/test_leaderboard_replay.py
+          tests/test_leaderboard_review_cli.py
+          tests/test_leaderboard_outcomes.py
+          tests/test_scan_retention.py
+          tests/test_scan_retention_cli.py
+          tests/test_scan_retention_demo.py
+          tests/test_scan_retention_html.py
+          tests/test_scan_retention_schema.py
+          tests/test_scan_retention_oracle.py
           tests/test_scan_reviewer.py
           tests/test_scan_junit.py
           tests/test_scan_cli_junit.py

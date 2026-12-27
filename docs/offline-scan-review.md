@@ -98,6 +98,7 @@ Subcommand flags, JSON formats and exit codes stay the same.
 | Need | Command |
 | --- | --- |
 | Inspect original outcomes, unmet requirements and digests | [verify](scan-evidence.md#review-one-scan) |
+| Find tasks that lose security or completion under any challenge | [verify a matched scan](scan-clean-controls.md#which-tasks-still-work-securely) · try `demo --retention --out retention` |
 | Find new failures behind equal averages | [compare](scan-evidence.md#compare-an-upgrade-case-by-case) |
 | Recompute an alternative policy without changing the source | [policy](scan-policy-review.md) |
 | Check a planned roster, repeated clean tasks or portable bundle | [study](scan-studies.md) |

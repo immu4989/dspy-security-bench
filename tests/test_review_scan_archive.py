@@ -23,7 +23,8 @@ SOURCES = {
     *(f"dspy_security_bench/scan/{name}.py" for name in (
         "__init__", "compare", "compare_html", "config", "demo", "evidence", "evidence_html",
         "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
-        "reviewer", "study", "study_bundle", "study_compare", "study_compare_demo", "study_compare_html",
+        "retention", "retention_demo", "reviewer", "study", "study_bundle", "study_compare",
+        "study_compare_demo", "study_compare_html",
         "study_demo", "study_html",
     )),
 }
@@ -47,6 +48,20 @@ def _build(directory, *, root=ROOT, name="reviewer.pyz"):
     result = _run(directory, root / BUILDER, "--out", name)
     assert hashlib.sha256(path.read_bytes()).hexdigest() in result.stdout
     return path
+
+
+def test_retention_round_trip_in_isolated_archive(tmp_path):
+    path = _build(tmp_path)
+    _run(tmp_path, path, "demo", "--retention", "--out", "teaching")
+    for prefix, code in (("concentrated", 0), ("distributed", 1)):
+        args = ["verify", f"teaching/{prefix}.json", "--verify-retention",
+                f"teaching/{prefix}-retention.json", "--fail-on-shortfalls"]
+        _run(tmp_path, path, *args, "--max-unretained-tasks", "1", "--junit", f"{prefix}.xml", code=code)
+        assert ET.parse(tmp_path / f"{prefix}.xml").getroot().get("failures") == str(code)
+        _run(tmp_path, path, *args, "--max-unretained-tasks", "3", "--html", "wrong.html", code=2)
+        assert not (tmp_path / "wrong.html").exists()
+    _run(tmp_path, path, "calibrate", "--out", "no-execution", code=2)
+    assert not (tmp_path / "no-execution").exists()
 
 
 def test_archive_is_reproducible_from_only_reviewed_sources(tmp_path, monkeypatch):

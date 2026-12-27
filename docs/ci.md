@@ -392,10 +392,19 @@ it is not input to verification, a new model run or deployment approval.
 
 | Review | What becomes a test | Exit 1 for unmet requirements |
 | --- | --- | --- |
-| [`verify`](scan-evidence.md#review-one-scan) | Recorded security, coverage and configured utility or joint requirements | `--fail-on-shortfalls` |
+| [`verify`](scan-evidence.md#review-one-scan) | Recorded requirements, plus [offline clean coverage and task retention](scan-clean-controls.md#which-tasks-still-work-securely) only when requested | `--fail-on-shortfalls` |
 | [`compare`](scan-evidence.md#compare-an-upgrade-case-by-case) | New failures against each selected allowance, not changes to plans or policies | `--fail-on-regression` |
 | [`study review` or `study verify-bundle`](scan-studies.md#recompute-the-review) | Trial coverage, original requirements in completed trials and any clean consistency minimum | `--fail-on-shortfalls` |
 | [`study compare`](scan-studies.md#compare-two-repeated-studies) | Both rosters complete, plus separate case-decline limits for security, utility, joint success and, when included, clean tasks | `--fail-on-regression` |
+
+On a matched scan, `--max-unretained-tasks 0` adds two offline checks:
+at least one clean success per suite and defense, and no eligible task
+losing security or completion on any challenge. Use `--min-clean-successes`
+to require more coverage. Empty groups fail coverage; the loss check is
+skipped if no loss limit was exceeded but any group cannot be assessed.
+The XML review digest then identifies the task retention report, which
+binds the source digest and caller's rules. Without additional checks, it
+still identifies the scan itself.
 
 An incomplete study fails coverage. If no trials completed, the original
 requirements are **skipped**, not passed. A clean consistency minimum needs

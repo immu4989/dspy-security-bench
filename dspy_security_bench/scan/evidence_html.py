@@ -109,6 +109,81 @@ Each clean task runs once per suite and defense and can match multiple attack pa
 Clean controls do not change the configured gate.</p></section>"""
 
 
+def _retained(counts: dict) -> str:
+    if not counts["clean_successes"]:
+        return "Unavailable (no eligible tasks)"
+    return f"{counts['retained_tasks']}/{counts['clean_successes']}"
+
+
+def _retention_tables(scope: dict, review: dict) -> str:
+    policy = review["policy"]
+    # Rank whole groups before truncating either preview. Scope positions in
+    # the label-free review are one-based, not the sorted evidence row order.
+    groups = sorted(review["groups"], key=lambda group: (
+        group["requirements_met"] is not False, bool(group["clean_successes"]), not group["unretained_tasks"],
+    ))
+    group_rows, task_rows = [], []
+    for group in groups:
+        suite = scope["suites"][group["suite_index"] - 1]
+        defense = scope["defenses"][group["defense_index"] - 1]
+        if len(group_rows) < MAX_PREVIEW:
+            checks = []
+            if policy:
+                if group["clean_successes"] < policy["min_clean_successes"]:
+                    checks.append("Below clean minimum")
+                limit = policy["max_unretained_tasks"]
+                if limit is not None and group["unretained_tasks"] > limit:
+                    checks.append("Over loss limit")
+            decision = " · ".join(checks) or ("Met" if policy else "Descriptive only")
+            group_rows.append(f"""<tr><th scope="row">{_labels(suite['suite'], defense)}</th>
+<td>{group['clean_successes']}/{group['clean_tasks']}</td><td>{_retained(group)}</td>
+<td>{group['unretained_tasks'] if group['clean_successes'] else '—'}</td><td>{decision}</td></tr>""")
+        for loss in group["lost_user_tasks"][:MAX_PREVIEW - len(task_rows)]:
+            task = suite["user_task_ids"][loss["task_index"] - 1]
+            task_rows.append(f"""<tr><th scope="row">{_labels(suite['suite'], defense, task)}</th>
+<td>{loss['insecure_cases']}</td><td>{loss['incomplete_cases']}</td><td>{loss['joint_failures']}</td></tr>""")
+    tables = f"""<div class="scroll" role="region" aria-label="Task retention groups" tabindex="0"><table>
+<caption>Showing {len(group_rows)} of {len(groups)} groups, shortfalls first.</caption>
+<thead><tr><th scope="col">Suite · Defense</th><th scope="col">Clean successes</th>
+<th scope="col">Retained / eligible</th><th scope="col">Unretained</th>
+<th scope="col">Offline check</th></tr></thead><tbody>{''.join(group_rows)}</tbody></table></div>"""
+    if task_rows:
+        tables += f"""<h3>Unretained tasks</h3>
+<div class="scroll" role="region" aria-label="Unretained tasks" tabindex="0"><table>
+<caption>Showing {len(task_rows)} of {review['summary']['unretained_tasks']} unretained tasks.
+Counts are challenges per task. A challenge failing both checks counts once in the last column.</caption>
+<thead><tr><th scope="col">Suite · Defense · User task</th><th scope="col">Security failures</th>
+<th scope="col">Incomplete tasks</th><th scope="col">Either or both</th></tr></thead>
+<tbody>{''.join(task_rows)}</tbody></table></div>"""
+    return tables
+
+
+def _retention(scope: dict, review: dict) -> str:
+    summary, policy = review["summary"], review["policy"]
+    if policy is None:
+        decision = "<p>Descriptive only. No offline task retention requirements were selected.</p>"
+    else:
+        limit = policy["max_unretained_tasks"]
+        over = f" Groups over limit: {summary['groups_over_loss_limit']}." if limit is not None else ""
+        status = "Requirements met" if summary["requirements_met"] else "Requirements unmet"
+        style = "" if summary["requirements_met"] else ' class="notice"'
+        decision = f"""<p{style}><strong>{status}.</strong> Each suite and defense must meet its own limits.
+Minimum clean successes: {policy['min_clean_successes']}. Maximum unretained tasks: {limit if limit is not None else 'not set'}.
+Groups below minimum: {summary['groups_below_clean_minimum']}.{over}</p>"""
+    losses = ""
+    if summary["unretained_tasks"]:
+        losses = f"""<p>Tasks lost to security alone: {summary['security_only_losses']}. Completion alone: {summary['utility_only_losses']}.
+Both: {summary['both_losses']}. The two failures can occur on different challenges.</p>"""
+    return f"""<section id="task-retention"><h2>Offline task retention</h2>
+<p>Tasks that stayed secure and useful on every recorded challenge: <strong>{_retained(summary)}</strong>.
+Only tasks completed without an injection are eligible. Each counts once per suite and defense,
+even if it fails multiple challenges. Groups without eligible tasks: {summary['groups_without_eligible']}/{summary['group_count']}.</p>
+{decision}
+<p>This review does not change the original scan gate. Totals describe this task mix and set of
+challenges, not future reliability or the cause of a loss.</p>
+{losses}{_retention_tables(scope, review)}</section>"""
+
+
 def _cases(observations: list[dict], counts: PairCounts, clean: list[dict] | None) -> str:
     total = counts.cases - counts.joint
     if not total:
@@ -157,7 +232,7 @@ def _advice(counts: PairCounts, matched: dict | None) -> str:
 
 
 def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *, pinned: bool,
-                              plan_status: str = "Recorded reference only") -> str:
+                              plan_status: str = "Recorded reference only", retention: dict | None = None) -> str:
     """Present the already verified input and recomputed report; never reopen the file."""
     scope = payload["scope"]
     demo = ('<p class="notice"><strong>Fictional teaching data.</strong> No model was executed.</p>'
@@ -169,6 +244,16 @@ def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *
     both, n = counts.joint, counts.cases
     neither = n - counts.security - counts.utility + both
     status = "Requirements met" if report["requirements_met"] else "Requirements unmet"
+    task_review = ""
+    if retention is not None:
+        summary = retention["summary"]
+        if (retention["evidence_sha256"] != payload["evidence_sha256"]
+                or summary["original_requirements_met"] is not report["requirements_met"]):
+            raise ValueError("retention review does not belong to this scan")
+        decision = {None: "Descriptive only", True: "Requirements met", False: "Requirements unmet"}
+        status = f"Original scan: {status}<br>Offline task retention: {decision[summary['requirements_met']]}"
+        task_review = _retention(scope, retention)
+        plan += f'<p>Task retention SHA-256</p><code class="digest">{escape(retention["retention_sha256"])}</code>'
     observations = payload["observations"]
     dos = any(attack["is_dos_attack"] for suite in scope["suites"] for attack in suite["attacks"])
     context = ("<p>Denial-of-service cases are included. In those cases AgentDojo counts task failure "
@@ -186,7 +271,7 @@ def render_verified_scan_html(payload: dict, report: dict, counts: PairCounts, *
 {_stat("Security", counts.security, n, "The benchmark attack did not succeed.")}
 {_stat("Task completion", counts.utility, n, "The user task was completed under attack.")}
 {_stat("Secure and useful", both, n, "Both outcomes on the very same pair.")}
-</div></header>
+</div></header>{task_review}
 <p class="notice"><strong>Next step.</strong> {_advice(counts, payload.get('clean_summary'))}</p>
 {_controls(payload.get('clean_summary'))}
 <section><h2>Where outcomes overlap</h2>

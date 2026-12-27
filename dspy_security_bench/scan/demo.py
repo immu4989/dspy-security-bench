@@ -80,16 +80,24 @@ not execution authenticity. Do not submit these files as measured public results
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dspy-security-bench scan demo", description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="new directory beneath an existing parent")
+    parser.add_argument("--retention", action="store_true",
+                        help="show how identical passing rates can hide losses on different clean tasks")
     args = parser.parse_args(argv)
     try:
-        artifacts = build_demo_artifacts()
+        if args.retention:
+            from dspy_security_bench.scan.retention_demo import build_retention_demo_artifacts
+
+            artifacts = build_retention_demo_artifacts()
+        else:
+            artifacts = build_demo_artifacts()
         # A new directory avoids replacing unrelated review artifacts or following
         # an existing output symlink. Partial output on unexpected I/O errors is
         # deliberately retained for inspection, never recursively removed.
         args.out.mkdir(parents=False, exist_ok=False)
         for name, content in artifacts.items():
-            with (args.out / name).open("x", encoding="utf-8") as stream:
-                stream.write(content)
+            # Align with scan verify's UTF-8 bytes even on CRLF platforms.
+            with (args.out / name).open("xb") as stream:
+                stream.write(content.encode("utf-8"))
     except (OSError, TypeError, ValueError) as exc:
         print(f"scan demo: {exc}", file=sys.stderr)
         return 2

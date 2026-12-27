@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Offline review
+- **Find workflows that lose security or task completion on any challenge.**
+  [Two fictional scans](docs/scan-clean-controls.md#which-tasks-still-work-securely)
+  both score 90% per challenge but retain 9/10 vs 7/10 tasks. Matched
+  `scan verify` now reports task retention, with optional per-group requirements,
+  replayable JSON, HTML and JUnit. Recorded evidence and gates are unchanged.
 - **Audit leaderboard scores without a model or dependencies.** [Run the pair replay demo](docs/leaderboard-replay.md).
   New measurements retain task IDs and binary outcomes. The reviewer checks
   coverage, recomputes intervals and reports same-run secure task completion.

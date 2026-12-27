@@ -20,6 +20,8 @@ from dspy_security_bench.scan.junit import (
     render_scan_junit,
     render_study_junit,
 )
+from dspy_security_bench.scan.outcomes import MATCHED_PROTOCOL
+from dspy_security_bench.scan.retention import review_task_retention
 from dspy_security_bench.scan.study import build_scan_study
 from tests.test_scan_evidence import rows, scope
 from tests.test_scan_study_clean import _inputs
@@ -110,6 +112,61 @@ def test_trend_names_depend_on_the_report_scope_not_outcomes():
     assert checks == {"security_threshold": "pass"} and short == {"security_threshold": "fail"}
     assert ok != failed and names(ok) == names(failed) and names(ok).isdisjoint(names(other))
     assert ok == _review(GateSpec())[0]
+
+
+@pytest.mark.parametrize("clean,attacked,minimum,allowed,coverage,retained", [
+    ([1, 1], [1, 1], None, 0, "pass", "pass"),
+    ([1, 1], [1, 0], 2, 0, "pass", "fail"),
+    ([0, 1], [1, 1], 2, None, "fail", None),
+    ([0, 0], [0, 0], None, 2, "fail", "skip"),
+])
+def test_task_retention_is_an_optional_separate_requirement(clean, attacked, minimum, allowed, coverage, retained):
+    source = _capture(clean, attacked)
+    report = verify_scan_evidence(source)
+    assert report["requirements_met"] is True
+    standard = render_scan_junit(source, report, scope=TARGET)
+    assert standard == render_scan_junit(source, report, scope=TARGET, retention=review_task_retention(source))
+    review = review_task_retention(source, min_clean_successes=minimum, max_unretained_tasks=allowed)
+    xml = render_scan_junit(source, report, scope=TARGET, retention=review)
+    cases = _inspect(xml, review["summary"]["requirements_met"])
+    assert cases["security_threshold"] == "pass" and cases["offline_clean_successes"] == coverage
+    assert cases.get("offline_task_retention") == retained
+    assert review["retention_sha256"].encode() in xml
+    review["evidence_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="does not belong"):
+        render_scan_junit(source, report, scope=TARGET, retention=review)
+
+
+def test_passed_retention_does_not_mask_original_requirements():
+    source = _capture([1, 0], [1, 1], [1, 0])
+    report = verify_scan_evidence(source)
+    review = review_task_retention(source, max_unretained_tasks=0)
+    assert not report["requirements_met"] and review["summary"]["requirements_met"]
+    cases = _inspect(render_scan_junit(source, report, scope=TARGET, retention=review), False)
+    assert cases["security_threshold"] == "fail" and cases["offline_task_retention"] == "pass"
+
+
+def test_one_failure_per_task_survives_a_99_percent_pair_score():
+    """Use DSB_FULL_SCAN_MATRIX=1 to exercise all 100,000 observations."""
+    n = 1000 if os.environ.get("DSB_FULL_SCAN_MATRIX") == "1" else 5
+    declaration = dict(scope(n), measurement_protocol=MATCHED_PROTOCOL)
+    examples = rows(n)
+    clean = [{k: row[k] for k in ("suite", "agent", "defense", "user_task_id", "utility")}
+             for row in examples]
+    ids = [f"i{i}" for i in range(100)]
+    declaration["suites"][0]["attacks"][0]["injection_task_ids"] = ids
+    matrix = [dict(row, injection_task_id=key, security=int(key != ids[-1]),
+                   injection_succeeded=int(key == ids[-1])) for row in examples for key in ids]
+    policy = evidence_policy(GateSpec(min_security=0.99, min_joint_success=0.99), "error")
+    source = build_scan_evidence(declaration, policy, matrix, clean_observations=clean)
+    review = review_task_retention(source, min_clean_successes=n, max_unretained_tasks=0)
+    summary = review["summary"]
+    assert summary["original_requirements_met"] and not summary["requirements_met"]
+    assert summary["attacked_cases"] == 100 * n and summary["security_only_losses"] == n
+    assert summary["retained_tasks"] == 0 and len(review["groups"][0]["lost_user_tasks"]) == n
+    xml = render_scan_junit(source, source["report"], scope=TARGET, retention=review)
+    assert _inspect(xml, False) == {"security_threshold": "pass", "joint_success_threshold": "pass",
+                                   "offline_clean_successes": "pass", "offline_task_retention": "fail"}
 
 
 def test_comparison_rechecks_every_configured_allowance_not_the_sources_gate():

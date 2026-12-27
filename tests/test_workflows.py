@@ -48,7 +48,8 @@ def test_platform_smoke_covers_offline_studies_and_scan_boundaries():
     assert set(job["strategy"]["matrix"]["os"]) == {"macos-latest", "windows-latest"}
     commands = "\n".join(step.get("run", "") for step in job["steps"])
     for module in ("test_scan_study.py", "test_scan_study_html.py", "test_scan_yaml_limits.py",
-                   "test_agent_tool_budget.py"):
+                   "test_agent_tool_budget.py", "test_scan_calibration.py", "test_leaderboard_review_cli.py",
+                   "test_scan_retention.py", "test_scan_retention_demo.py", "test_scan_retention_cli.py"):
         assert f"tests/{module}" in commands
 
 

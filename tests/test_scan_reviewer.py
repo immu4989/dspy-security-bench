@@ -77,6 +77,7 @@ def parity(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("command,expected", [
     (["demo"], [0, 1, 0, 1]),
+    (["demo", "--retention"], [0, 1]),
     (["study", "demo"], [0, 1]),
     (["study", "demo", "--include-clean-controls"], [0, 1]),
 ])
@@ -115,6 +116,16 @@ def test_demo_verify_and_comparison_match_the_full_cli_and_archived_bytes(parity
     run(*pair, "--before-sha256", "0" * 64, "--html", "invalid.html", expected=2)
     run("verify", "demo/before.json", "--expected-plan-sha256", "0" * 64, "--html", "invalid.html", expected=2)
     assert not (root / "invalid.html").exists()
+
+
+def test_retention_review_and_limits_are_identical_without_agent_imports(parity):
+    run, _, _ = parity
+    run("demo", "--retention", "--out", "losses", guarded=True)
+    args = ["verify", "losses/distributed.json", "--max-unretained-tasks", "1"]
+    run(*args, "--retention-json", "check.json", "--html", "review.html", "--junit", "review.xml", guarded=True)
+    run(*args, "--verify-retention", "check.json", "--fail-on-shortfalls", expected=1, guarded=True)
+    run(*args, "--verify-retention", "losses/concentrated-retention.json", expected=2, guarded=True)
+    run("verify", "losses/distributed.json", "--verify-retention", "check.json", expected=2, guarded=True)
 
 
 def test_legacy_and_matched_studies_recompute_and_travel_without_source_paths(parity):

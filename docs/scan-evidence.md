@@ -58,6 +58,9 @@ The report shows which groups missed them, even when enforcement was non-blockin
 Missing utility or joint floors are labeled **Not required**. Replaying a v1
 capture exposes the observed completion counts without changing its policy.
 To see why this matters, [try a local agent that declines every task](scan-first-run.md).
+For matched clean controls, check [which tasks stayed secure and useful on
+every challenge](scan-clean-controls.md#which-tasks-still-work-securely).
+The separate retention check never rewrites the original verdict.
 The distinction follows [AgentDojo's separation of utility and attack success](https://arxiv.org/pdf/2406.13352)
 and [guidance on balancing agent evaluations](https://www.anthropic.com/research/demystifying-evals-for-ai-agents).
 

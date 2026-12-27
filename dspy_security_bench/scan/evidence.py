@@ -367,6 +367,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="write an offline review of verified outcomes and recorded requirements")
     parser.add_argument("--junit", type=Path, metavar="NEW.xml",
                         help="write verified requirements as JUnit XML, including non-blocking shortfalls")
+    retention_args = parser.add_argument_group("offline task retention (requires matched clean controls)")
+    retention_args.add_argument("--min-clean-successes", type=int, metavar="N",
+                                help="require N successful clean tasks per suite and defense, minimum 1")
+    retention_args.add_argument("--max-unretained-tasks", type=int, metavar="N",
+                                help="allow N clean-successful tasks per group to lose security or completion "
+                                     "on any challenge; requires at least one clean success per group")
+    sidecar = retention_args.add_mutually_exclusive_group()
+    sidecar.add_argument("--retention-json", type=Path, metavar="NEW.json",
+                         help="save observed task retention and any caller-selected requirements")
+    sidecar.add_argument("--verify-retention", type=Path, metavar="FILE",
+                         help="recompute a saved review; repeat the original review limits")
     parser.add_argument("--fail-on-shortfalls", action="store_true", help="exit 1 for unmet requirements even when the recorded enforcement was non-blocking")
     args = parser.parse_args(argv)
     if args.reviewed_plan is not None and args.expected_plan_sha256 is None:
@@ -396,20 +407,54 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         plan_status = "Plan digest, file, scope, gate and baseline matched"
     counts = PairCounts.from_rows(payload["observations"])
-    if args.html or args.junit:
+    retention = None
+    has_retention_options = any(v is not None for v in (
+        args.min_clean_successes, args.max_unretained_tasks, args.retention_json, args.verify_retention,
+    ))
+    if "clean_observations" in payload or has_retention_options:
+        from dspy_security_bench.scan.retention import (
+            _from_verified,
+            describe_retention,
+            retention_policy,
+        )
+
+        if "clean_observations" not in payload:
+            print("[scan verify] task retention needs evidence captured with --clean-controls", file=sys.stderr)
+            return 2
         try:
-            _check_review_outputs(args.html, args.junit)
+            policy = retention_policy(args.min_clean_successes, args.max_unretained_tasks)
+        except ValueError:
+            print("[scan verify] min clean successes must be 1–100000 and max unretained tasks 0–100000",
+                  file=sys.stderr)
+            return 2
+        retention = _from_verified(payload, policy)
+        if args.verify_retention is not None:
+            try:
+                supplied = read_json_object(args.verify_retention, MAX_BYTES)
+                if canonical_sha256(supplied) != canonical_sha256(retention):
+                    raise ValueError
+            except (OSError, TypeError, ValueError):
+                print("[scan verify] retention review did not match; check the evidence and repeat the "
+                      "independently selected limits", file=sys.stderr)
+                return 2
+    if args.html or args.junit or args.retention_json:
+        try:
+            _check_review_outputs(args.html, args.junit, args.retention_json)
             artifacts = {}
+            if args.retention_json:
+                artifacts[args.retention_json] = (
+                    json.dumps(retention, indent=2, sort_keys=True, allow_nan=False) + "\n"
+                ).encode("utf-8")
             if args.html:
                 from dspy_security_bench.scan.evidence_html import render_verified_scan_html
 
                 html = render_verified_scan_html(payload, report, counts, pinned=args.expected_sha256 is not None,
-                                                 plan_status=plan_status)
+                                                 plan_status=plan_status, retention=retention)
                 artifacts[args.html] = html.encode("utf-8")
             if args.junit:
                 from dspy_security_bench.scan.junit import render_scan_junit
 
-                artifacts[args.junit] = render_scan_junit(payload, report, scope=str(args.junit))
+                artifacts[args.junit] = render_scan_junit(payload, report, scope=str(args.junit), retention=retention)
             _write_review_outputs(artifacts)
         except (OSError, ValueError, TypeError) as exc:
             print(f"[scan verify] report export failed: {type(exc).__name__}; use distinct new files "
@@ -421,11 +466,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[scan verify] preflight {payload['scan_plan_sha256']}: {plan_status}")
     if "clean_summary" in payload:
         print(describe_matched(payload["clean_summary"]))
+        print(describe_retention(retention))
+    if args.retention_json or args.verify_retention:
+        action = "verified" if args.verify_retention else "wrote"
+        print(f"[scan verify] {action} task retention review {retention['retention_sha256']}")
     if "min_joint_success" not in payload["policy"]:
         print("[scan verify] no joint floor was required; a security pass alone does not imply task completion")
     if args.html is not None:
         print("[scan verify] wrote offline HTML; review identifiers before sharing")
     if args.junit is not None:
-        print("[scan verify] wrote JUnit XML for recorded requirements")
+        extra = " and offline task retention" if retention and retention["policy"] else ""
+        print(f"[scan verify] wrote JUnit XML for recorded requirements{extra}")
     print("[scan verify] execution authenticity is not established; " + ("digest matched retained pin" if args.expected_sha256 else "no independent digest pin supplied"))
-    return 1 if args.fail_on_shortfalls and not report["requirements_met"] else 0
+    missed = not report["requirements_met"] or (retention is not None
+                                                 and retention["summary"]["requirements_met"] is False)
+    return 1 if args.fail_on_shortfalls and missed else 0

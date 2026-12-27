@@ -81,6 +81,13 @@ The calendar agent completes **2/2** tasks; the refusal agent completes
 [Read the results](docs/scan-first-run.md) or [try your agent](docs/integrations.md).
 No model or API key needed. Calibration is not in the published v0.19.0 package.
 
+**Can two 90% scores hide different risks?** In this
+[offline example](docs/scan-clean-controls.md#which-tasks-still-work-securely),
+the same three failures affect either one or three user tasks. The original
+scans both pass, but **9/10 vs 7/10** tasks stay secure and useful across
+every challenge. Try `python -I -S scripts/review_scan.py demo --retention --out retention`
+from a trusted checkout. These are fictional results.
+
 | Your task | Start here | What you get |
 | --- | --- | --- |
 | Test your own agent against prompt injection | [Local adapter walkthrough](docs/integrations.md#scan-a-generated-target-locally-on-main) · [CI](#five-minute-ci-quickstart) | Try an offline callback, review the task budget, then gate a live agent |

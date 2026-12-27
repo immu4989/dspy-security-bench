@@ -47,7 +47,7 @@ def _render(kind: str, scope: str, checks: list[_Check], met: bool, digest: str)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n"
 
 
-def render_scan_junit(payload: dict, report: dict, *, scope: str) -> bytes:
+def render_scan_junit(payload: dict, report: dict, *, scope: str, retention: dict | None = None) -> bytes:
     """Group per-cell findings by requirement, never by agent-controlled labels."""
     policy = payload["policy"]
     results: dict[str, list[bool]] = defaultdict(list)
@@ -77,7 +77,26 @@ def render_scan_junit(payload: dict, report: dict, *, scope: str) -> bytes:
         short = len(results["sample_coverage"])
         checks.append(_Check("sample_coverage", short == 0,
                              f"{short} of {cells} cells below the sample minimum of {policy['min_runs']}."))
-    return _render("verify", scope, checks, report["requirements_met"], payload["evidence_sha256"])
+    met, digest = report["requirements_met"], payload["evidence_sha256"]
+    if retention is not None and retention["policy"] is not None:
+        summary = retention["summary"]
+        if retention["evidence_sha256"] != digest or summary["original_requirements_met"] is not met:
+            raise ValueError("retention review does not belong to this scan")
+        gate = retention["policy"]
+        groups = summary["group_count"]
+        empty = summary["groups_without_eligible"]
+        below = summary["groups_below_clean_minimum"]
+        checks.append(_Check("offline_clean_successes", below == 0,
+                             f"Offline review: {below} of {groups} groups below {gate['min_clean_successes']} "
+                             f"clean successes; {empty} without eligible tasks."))
+        if gate["max_unretained_tasks"] is not None:
+            over = summary["groups_over_loss_limit"]
+            checks.append(_Check("offline_task_retention", False if over else None if empty else True,
+                                 f"Offline review: {over} of {groups} groups over the allowance of "
+                                 f"{gate['max_unretained_tasks']} tasks; {empty} groups cannot be assessed."))
+        met = met and summary["requirements_met"]
+        digest = retention["retention_sha256"]
+    return _render("verify", scope, checks, met, digest)
 
 
 def render_comparison_junit(report: dict, *, scope: str) -> bytes:

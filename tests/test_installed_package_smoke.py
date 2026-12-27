@@ -141,7 +141,8 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 407
+    assert len(calls) == 411
+    assert (["scan", "demo", "--retention", "--out", "retention"], 0) in calls
     assert len(calibration) == 5 and calibration[0] == (["scan", "calibrate", "--out", "first-scan"], 0)
     for (args, code), (name, expected) in zip(calibration[1:3], (("calendar", 0), ("refusal", 1)), strict=True):
         assert args[:3] == ["scan", "verify", f"first-scan/{name}.json"] and code == expected

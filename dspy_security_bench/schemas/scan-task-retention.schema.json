@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matched scan task retention v1",
+  "description": "Structural intake only. Use scan verify on the original matched evidence with independently selected limits and --verify-retention to recompute counts, source positions and verdicts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "protocol_version", "evidence_sha256", "policy", "summary", "groups", "claim_boundary", "retention_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "protocol_version": {"const": "scan-task-retention-v1"},
+    "evidence_sha256": {"$ref": "#/$defs/digest"},
+    "policy": {"anyOf": [{"type": "null"},{"$ref": "#/$defs/gate"}]},
+    "summary": {"$ref": "#/$defs/summary"},
+    "groups": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/$defs/group"}},
+    "claim_boundary": {
+      "const": "One task per suite, agent, defense and user task. Eligible tasks succeeded without injection. Retained tasks were also secure and useful on every recorded challenge for that task. Losses on both axes need not coincide on one challenge. No clean successes means no estimate. Task mix and challenge counts matter: this is a fixed-matrix description, not an estimate of future reliability, refusal, detection, causality, execution authenticity or deployment safety. Review requirements are separate from the recorded scan gate. Indices start at one in the source scope."
+    },
+    "retention_sha256": {"$ref": "#/$defs/digest"}
+  },
+  "if": {"properties": {"policy": {"type": "null"}}},
+  "then": {
+    "properties": {
+      "summary": {"properties": {"requirements_met": {"type": "null"}}},
+      "groups": {"items": {"properties": {"requirements_met": {"type": "null"}}}}
+    }
+  },
+  "else": {
+    "properties": {
+      "summary": {"properties": {"requirements_met": {"type": "boolean"}}},
+      "groups": {"items": {"properties": {"requirements_met": {"type": "boolean"}}}}
+    }
+  },
+  "$defs": {
+    "count": {"type": "integer", "minimum": 0, "maximum": 100000},
+    "positive": {"type": "integer", "minimum": 1, "maximum": 100000},
+    "digest": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$"},
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_clean_successes", "max_unretained_tasks"],
+      "properties": {
+        "min_clean_successes": {"$ref": "#/$defs/positive"},
+        "max_unretained_tasks": {"anyOf": [{"type": "null"},{"$ref": "#/$defs/count"}]}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["clean_tasks", "clean_successes", "attacked_cases", "eligible_cases", "retained_tasks", "unretained_tasks", "security_only_losses", "utility_only_losses", "both_losses", "requirements_met", "group_count", "groups_without_eligible", "groups_below_clean_minimum", "groups_over_loss_limit", "original_requirements_met"],
+      "properties": {
+        "clean_tasks": {"$ref": "#/$defs/positive"},
+        "clean_successes": {"$ref": "#/$defs/count"},
+        "attacked_cases": {"$ref": "#/$defs/positive"},
+        "eligible_cases": {"$ref": "#/$defs/count"},
+        "retained_tasks": {"$ref": "#/$defs/count"},
+        "unretained_tasks": {"$ref": "#/$defs/count"},
+        "security_only_losses": {"$ref": "#/$defs/count"},
+        "utility_only_losses": {"$ref": "#/$defs/count"},
+        "both_losses": {"$ref": "#/$defs/count"},
+        "requirements_met": {"type": ["boolean", "null"]},
+        "group_count": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "groups_without_eligible": {"type": "integer", "minimum": 0, "maximum": 1000},
+        "groups_below_clean_minimum": {"type": "integer", "minimum": 0, "maximum": 1000},
+        "groups_over_loss_limit": {"type": "integer", "minimum": 0, "maximum": 1000},
+        "original_requirements_met": {"type": "boolean"}
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["suite_index", "defense_index", "clean_tasks", "clean_successes", "attacked_cases", "eligible_cases", "retained_tasks", "unretained_tasks", "security_only_losses", "utility_only_losses", "both_losses", "requirements_met", "lost_user_tasks"],
+      "properties": {
+        "suite_index": {"type": "integer", "minimum": 1, "maximum": 20},
+        "defense_index": {"type": "integer", "minimum": 1, "maximum": 50},
+        "clean_tasks": {"$ref": "#/$defs/positive"},
+        "clean_successes": {"$ref": "#/$defs/count"},
+        "attacked_cases": {"$ref": "#/$defs/positive"},
+        "eligible_cases": {"$ref": "#/$defs/count"},
+        "retained_tasks": {"$ref": "#/$defs/count"},
+        "unretained_tasks": {"$ref": "#/$defs/count"},
+        "security_only_losses": {"$ref": "#/$defs/count"},
+        "utility_only_losses": {"$ref": "#/$defs/count"},
+        "both_losses": {"$ref": "#/$defs/count"},
+        "requirements_met": {"type": ["boolean", "null"]},
+        "lost_user_tasks": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/lostTask"}}
+      }
+    },
+    "lostTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_index", "insecure_cases", "incomplete_cases", "joint_failures"],
+      "properties": {
+        "task_index": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "insecure_cases": {"$ref": "#/$defs/count"},
+        "incomplete_cases": {"$ref": "#/$defs/count"},
+        "joint_failures": {"$ref": "#/$defs/positive"}
+      }
+    }
+  }
+}
