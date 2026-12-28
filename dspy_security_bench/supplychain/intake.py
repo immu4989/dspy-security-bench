@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.jsonio import canonical_sha256
 from dspy_security_bench.supplychain.aibom_policy import (
     ai_disclosure_policy_report_to_sarif,
     build_ai_disclosure_policy_report,

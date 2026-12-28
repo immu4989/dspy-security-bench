@@ -6,7 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.jsonio import canonical_sha256
 from dspy_security_bench.supplychain.mlbom import (
     PROTOCOL_VERSION as MLBOM_PROTOCOL_VERSION,
 )

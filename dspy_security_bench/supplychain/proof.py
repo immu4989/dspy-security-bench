@@ -8,7 +8,7 @@ from collections import deque
 from collections.abc import Mapping
 from typing import Any
 
-from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.jsonio import canonical_sha256
 
 INVENTORY_TYPE = "dspy-security-bench-agentbom-inventory"
 REPORT_TYPE = "AgentBOM / Dependency-to-assurance claim impact"

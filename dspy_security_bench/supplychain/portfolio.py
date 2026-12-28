@@ -10,8 +10,12 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from dspy_security_bench.jsonio import read_json_object, read_json_snapshot, read_regular_bytes
-from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.jsonio import (
+    canonical_sha256,
+    read_json_object,
+    read_json_snapshot,
+    read_regular_bytes,
+)
 from dspy_security_bench.outputio import check_directory
 from dspy_security_bench.supplychain.aibom_policy import compare_ai_disclosure_policies
 from dspy_security_bench.supplychain.intake import MAX_FILE_BYTES, build_intake_artifacts
