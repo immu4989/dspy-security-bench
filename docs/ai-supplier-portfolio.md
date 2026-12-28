@@ -36,6 +36,50 @@ The example uses the same fictional source pair twice under two distinct
 owner-assigned labels. It demonstrates the batch mechanism, not an assessment
 of two real vendors. Each pair yields four expected disclosure findings.
 
+## Verify a received portfolio before opening the report (on main)
+
+**Does the handoff reproduce, and did it meet the owner's requirements?**
+These are separate questions. The example above reproduces exactly (exit 0)
+but both submissions need owner review. Run this against the same directory:
+
+```sh
+dspy-security-bench bom verify-ai-portfolio artifacts/supplier-portfolio \
+  --manifest examples/ai-supplier-portfolio.json \
+  --policy examples/ai-bom-disclosure-policy.json \
+  --source-root examples --fail-on-findings --json
+```
+
+Expect **exit 1**: `verified: true`, `decision: owner_review_required`,
+2/2 evaluated and 8 findings. This read-only command checks every file,
+including HTML, against a fresh computation. It never uses the received
+summary to decide the outcome. Run it with a trusted reviewer revision.
+
+### Bind the review to the owner's files
+
+An exact replay alone cannot detect someone replacing the policy, supplier
+roster **and** report together. Before requesting a review, retain the SHA-256
+of the approved manifest and policy file bytes through a separate trusted
+channel. For example, the **owner** can compute both with standard Python:
+
+```sh
+python -I -S -c "import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())" examples/ai-supplier-portfolio.json
+python -I -S -c "import hashlib,pathlib,sys; print(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest())" examples/ai-bom-disclosure-policy.json
+```
+
+The recipient can add one or both options to either verification command:
+
+```sh
+--expected-manifest-file-sha256 "$OWNER_MANIFEST_SHA256" \
+--expected-policy-file-sha256 "$OWNER_POLICY_SHA256"
+```
+
+Supply the independently retained 64 lowercase hexadecimal digits, not values
+copied from the sender's pack. These pins cover **exact file bytes**, including
+newlines and whitespace. They differ from the canonical JSON digests in
+`portfolio.json`. A mismatch stops before reading supplier sources or pack
+files. Pins bind only the specified owner inputs; they do not authenticate a
+supplier, identify a delivered model, or establish that the roster is complete.
+
 ## Prepare real submissions
 
 Retain the owner's approved policy independently. Do not let a supplier silently
@@ -94,9 +138,26 @@ policy/manifest or writing output also return 2; such failures need not produce
 a pack. Output must be a fresh directory; there is no overwrite flag. An I/O
 failure may leave a partial directory, which verification rejects.
 
-Verification returns 0 only for exact reproducibility, including reproducible
-partial-intake outcomes. It is **not** the policy gate. It rejects altered
-reviews, missing/extra files or directories, and symbolic links in the output.
+Verification checks the following conditions in order. The first applicable
+row determines the exit. `--fail-on-findings` includes `--require-complete`.
+
+| Recipient outcome | Default replay | `--require-complete` | `--fail-on-findings` |
+| --- | ---: | ---: | ---: |
+| Bad owner inputs, mismatched pin, unreadable or altered pack | 2 | 2 | 2 |
+| Exact replay, at least one supplier not evaluated | 0 | 2 | 2 |
+| Exact replay, all evaluated, findings remain | 0 | 0 | 1 |
+| Exact replay, all evaluated, no findings | 0 | 0 | 0 |
+
+With `--json`, check `verified` first. A failed replay returns
+`decision: not_evaluated`, a short `reason`, and `summary: null`. A verified
+replay returns an aggregate `decision` using the results above, the recomputed
+`summary`, the selected `enforcement` and the actual `exit_code`. An incomplete
+review is `input_invalid` even when **zero** findings were counted. `pins`
+records each file's check separately. The receipt omits supplier labels,
+source paths, policy contents and digest values.
+
+Verification rejects altered reviews, missing/extra files or directories,
+and symbolic links in the output.
 For evaluated suppliers, original source content is bound by the nested intake
 manifests. For invalid submissions, a reproduced error state does not establish
 the identity of unreadable or unsupported source bytes.

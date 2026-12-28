@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from dspy_security_bench.jsonio import read_json_object
+from dspy_security_bench.jsonio import read_json_object, read_json_snapshot, read_regular_bytes
 from dspy_security_bench.mission.loader import canonical_sha256
+from dspy_security_bench.outputio import check_directory
 from dspy_security_bench.supplychain.aibom_policy import compare_ai_disclosure_policies
 from dspy_security_bench.supplychain.intake import MAX_FILE_BYTES, build_intake_artifacts
 from dspy_security_bench.supplychain.portfolio_html import render_portfolio_html
+from dspy_security_bench.supplychain.proof import MAX_INVENTORY_BYTES
 
 MANIFEST_TYPE = "dspy-security-bench-ai-supplier-portfolio"
 MAX_SUPPLIERS = 25
@@ -139,8 +142,76 @@ def verify_portfolio_pack(
 ) -> tuple[str, ...]:
     """Recompute every file and directory, including partial-intake status."""
     expected = build_portfolio_artifacts(manifest, policy, source_root)
-    if destination.is_symlink() or not destination.is_dir():
-        return ("portfolio must be a directory, not a symbolic link",)
+    return _compare_pack(destination, expected)
+
+
+def review_portfolio_pack(
+    destination: Path, manifest_path: Path, policy_path: Path, source_root: Path, *,
+    expected_manifest_file_sha256: str | None = None,
+    expected_policy_file_sha256: str | None = None,
+    require_complete: bool = False,
+    fail_on_findings: bool = False,
+) -> dict[str, Any]:
+    """Return a source-redacted recipient decision from one exact replay.
+
+    Pins identify the owner's original file bytes, not the canonical object
+    digests inside the pack. The recipient never trusts a supplied summary.
+    """
+    pins = {"manifest": expected_manifest_file_sha256, "policy": expected_policy_file_sha256}
+    result: dict[str, Any] = {
+        "schema_version": 1,
+        "review_type": "AgentBOM AI supplier portfolio verification",
+        "verified": False,
+        "decision": "not_evaluated",
+        "summary": None,
+        "pins": {key: "not_requested" if pin is None else "not_checked" for key, pin in pins.items()},
+        "enforcement": "fail_on_findings" if fail_on_findings else "require_complete" if require_complete else "replay_only",
+        "supplier_authenticated": False,
+        "approval_granted": False,
+        "exit_code": 2,
+        "reason": "invalid_options",
+    }
+    if type(require_complete) is not bool or type(fail_on_findings) is not bool:
+        return result
+    for key, pin in pins.items():
+        if pin is not None and (not isinstance(pin, str) or not re.fullmatch(r"[0-9a-f]{64}", pin)):
+            result["pins"][key] = "invalid"
+            result["reason"] = "invalid_pin"
+            return result
+    try:
+        inputs = {}
+        for key, path in (("manifest", manifest_path), ("policy", policy_path)):
+            result["reason"] = f"invalid_{key}_file"
+            raw, inputs[key] = read_json_snapshot(path, MAX_INVENTORY_BYTES)
+            if pins[key] is not None:
+                if hashlib.sha256(raw).hexdigest() != pins[key]:
+                    result["pins"][key] = "mismatch"
+                    result["reason"] = "pin_mismatch"
+                    return result
+                result["pins"][key] = "matched"
+        result["reason"] = "invalid_inputs"
+        expected = build_portfolio_artifacts(inputs["manifest"], inputs["policy"], source_root)
+        result["reason"] = "pack_mismatch"
+        if _compare_pack(destination, expected):
+            return result
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, OverflowError):
+        # Do not include supplier IDs, paths, policy labels or source parser details.
+        return result
+    summary = json.loads(expected["portfolio.json"])["summary"]
+    if not summary["complete"]:
+        decision = "input_invalid"
+        code = 2 if require_complete or fail_on_findings else 0
+    elif summary["owner_review_required"]:
+        decision = "owner_review_required"
+        code = int(fail_on_findings)
+    else:
+        decision, code = "requirements_met", 0
+    result.update(verified=True, reason="recomputed", decision=decision, summary=summary, exit_code=code)
+    return result
+
+
+def _compare_pack(destination: Path, expected: dict[str, bytes]) -> tuple[str, ...]:
+    """Compare only known members; do not parse or execute a received report."""
     expected_dirs = {
         str(parent)
         for name in expected
@@ -149,30 +220,28 @@ def verify_portfolio_pack(
     }
     seen_files, seen_dirs = set(), set()
     try:
-        # Explicit traversal never follows symlinks, including unexpected dirs.
+        # Traverse only expected directories and stop at the first extra entry.
         pending = [destination]
         while pending:
             directory = pending.pop()
-            for path in directory.iterdir():
-                name = path.relative_to(destination).as_posix()
-                if path.is_symlink():
-                    return ("portfolio must not contain symbolic links",)
-                if path.is_dir():
-                    if name not in expected_dirs:
-                        return ("portfolio contains an unexpected directory",)
-                    seen_dirs.add(name)
-                    pending.append(path)
-                elif path.is_file() and name in expected:
-                    seen_files.add(name)
-                    with path.open("rb") as stream:
-                        if stream.read(MAX_FILE_BYTES + 1) != expected[name]:
+            check_directory(directory)
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    path = directory / entry.name
+                    name = path.relative_to(destination).as_posix()
+                    if name in expected_dirs:
+                        seen_dirs.add(name)
+                        pending.append(path)
+                    elif name in expected:
+                        seen_files.add(name)
+                        if read_regular_bytes(path, len(expected[name])) != expected[name]:
                             return ("portfolio file does not exactly recompute",)
-                else:
-                    return ("portfolio contains an unexpected or non-regular file",)
+                    else:
+                        return ("portfolio contains an unexpected entry",)
         if seen_files != set(expected) or seen_dirs != expected_dirs:
             return ("portfolio is missing required files or directories",)
-    except OSError:
-        return ("portfolio cannot be read",)
+    except (OSError, ValueError):
+        return ("portfolio must contain only readable ordinary directories and files",)
     return ()
 
 
