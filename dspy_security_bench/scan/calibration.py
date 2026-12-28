@@ -22,6 +22,9 @@ def _run_controls(work: Path) -> None:
     env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "LANG", "LC_ALL") if k in os.environ}
     env.update({
         "PATH": os.defpath, "TMPDIR": str(work), "TMP": str(work), "TEMP": str(work),
+        # On Windows Path.home() requires a profile even when the cache is
+        # explicitly configured. Never forward the invoking user's profile.
+        "USERPROFILE": str(work),
         "XDG_CACHE_HOME": str(work / "cache"), "DSPY_CACHEDIR": str(work / "dspy-cache"),
         "LITELLM_LOCAL_MODEL_COST_MAP": "True", "LITELLM_MODE": "PRODUCTION",
         "PYTHON_DOTENV_DISABLED": "1",

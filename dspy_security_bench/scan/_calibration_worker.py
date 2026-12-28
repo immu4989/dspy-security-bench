@@ -66,6 +66,10 @@ def _run(guard: _OfflineGuard) -> int:
 if __name__ == "__main__":
     if len(sys.argv) != 1 or not sys.flags.isolated:
         raise SystemExit(2)
+    # Even DEVNULL writes are encoded first. Redirected Windows streams may
+    # not represent the scan CLI's arrows and checkmarks. -I ignores PYTHON*.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     guard = _OfflineGuard()
     sys.addaudithook(guard)
     # Add only the package's own trusted root, never the working directory.

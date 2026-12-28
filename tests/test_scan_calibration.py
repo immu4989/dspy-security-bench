@@ -172,6 +172,7 @@ def test_worker_receives_only_fixed_arguments_in_private_workspace(tmp_path, mon
     monkeypatch.setenv("PROVIDER_API_KEY", PRIVATE)
     monkeypatch.setenv("PYTHONPATH", PRIVATE)
     monkeypatch.setenv("DSPY_CACHEDIR", PRIVATE)
+    monkeypatch.setenv("USERPROFILE", PRIVATE)
 
     def inspect(argv, **kwargs):
         assert argv == [sys.executable, "-I", "-B", str(calibration.WORKER)]
@@ -183,6 +184,7 @@ def test_worker_receives_only_fixed_arguments_in_private_workspace(tmp_path, mon
         assert env["PYTHON_DOTENV_DISABLED"] == "1"
         assert Path(env["DSPY_CACHEDIR"]).parent == work
         assert Path(env["TMPDIR"]) == work
+        assert Path(env["USERPROFILE"]) == work
 
     monkeypatch.setattr(calibration.subprocess, "run", inspect)
     calibration._run_controls(work)
