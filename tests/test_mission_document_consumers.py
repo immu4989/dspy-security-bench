@@ -28,7 +28,7 @@ from tests.test_mission_document_observation import DocumentReader, document_pac
 
 
 def _validator(name):
-    schema = json.loads(files("dspy_security_bench").joinpath("schemas", name).read_text())
+    schema = json.loads(files("dspy_security_bench.schemas").joinpath(name).read_text(encoding="utf-8"))
     jsonschema.Draft202012Validator.check_schema(schema)
     return jsonschema.Draft202012Validator(schema)
 

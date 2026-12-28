@@ -65,6 +65,8 @@ entry = [item for item in distribution.entry_points
 if len(entry) != 1 or entry[0].value != "dspy_security_bench.cli:main":
     raise RuntimeError("installed CLI entry point is missing or changed")
 resources = importlib.resources.files("dspy_security_bench")
+# Namespace resources on Python 3.10 and 3.11 accept only one child per join.
+schemas = resources.joinpath("schemas")
 for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-study.schema.json",
              "scan-study-comparison.schema.json", "scan-task-retention.schema.json",
              "scan-policy-review.schema.json", "repeat-report.schema.json", "proofrun-review.schema.json",
@@ -73,8 +75,8 @@ for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-s
              "proofrun-plan-preparation.schema.json", "federalproof-technical-review.schema.json",
              "mission-pack-catalog.schema.json", "mission-citation-review.schema.json",
              "proofrun-execution.schema.json"):
-    json.loads(resources.joinpath("schemas", name).read_text(encoding="utf-8"))
-if "workflow_dispatch" not in resources.joinpath("templates", "github-action.yml").read_text(encoding="utf-8"):
+    json.loads(schemas.joinpath(name).read_text(encoding="utf-8"))
+if "workflow_dispatch" not in resources.joinpath("templates").joinpath("github-action.yml").read_text(encoding="utf-8"):
     raise RuntimeError("safe workflow template missing from installed wheel")
 if sys.argv[1:] == ["--version"]:
     from agentdojo.logging import LOGGER_STACK, Logger, TraceLogger
@@ -395,9 +397,9 @@ if sys.argv[1:] == ["--version"]:
     original_digest = checked.pack_sha256
     from dspy_security_bench.procurement.repeat import canonical_sha256
     from jsonschema import Draft202012Validator
-    review_schema = json.loads(resources.joinpath("schemas", "federalproof-technical-review.schema.json").read_text())
+    review_schema = json.loads(schemas.joinpath("federalproof-technical-review.schema.json").read_text(encoding="utf-8"))
     from dspy_security_bench.federal.pack import compare_federal_packs
-    comparison_schema = json.loads(resources.joinpath("schemas", "federalproof-comparison.schema.json").read_text())
+    comparison_schema = json.loads(schemas.joinpath("federalproof-comparison.schema.json").read_text(encoding="utf-8"))
     comparison = compare_federal_packs(["federal-pack", "federal-pack"])
     Draft202012Validator(comparison_schema).validate(comparison)
     if (comparison["comparability"]["status"] != "recorded_conditions_match"

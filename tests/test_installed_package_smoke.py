@@ -110,6 +110,18 @@ def test_smoke_cannot_succeed_by_importing_checkout():
     assert "smoke requires the wheel installed" in result.stderr
 
 
+def test_bootstrap_can_read_namespace_resources_without_installed_dependencies(tmp_path):
+    # The real wheel job runs on Python 3.12. Exercise its resource reads on
+    # every supported interpreter, including the older MultiplexedPath API.
+    checkout = Path(__file__).resolve().parents[1]
+    start = smoke.BOOTSTRAP.index("resources = importlib.resources.files(")
+    stop = smoke.BOOTSTRAP.index('if sys.argv[1:] == ["--version"]:', start)
+    code = (f"import importlib.resources, json, sys\nsys.path.append({str(checkout)!r})\n"
+            + smoke.BOOTSTRAP[start:stop])
+    subprocess.run([smoke.sys.executable, "-I", "-S", "-c", code], cwd=tmp_path,
+                   capture_output=True, text=True, timeout=15, check=True)
+
+
 @pytest.mark.filterwarnings("ignore:Not all injection tasks were solved:UserWarning")
 def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, capsys):
     from dspy_security_bench.cli import main
