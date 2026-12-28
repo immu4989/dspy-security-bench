@@ -153,7 +153,8 @@ def test_smoke_exercises_negative_verdicts_and_digest_tampering(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "run_cli", fixture_cli)
     assert smoke.main() == 0
-    assert len(calls) == 413
+    assert len(calls) == 418
+    assert [code for args, code in calls if args[:3] == ["scan", "study", "reliability"]] == [1, 2, 0, 2]
     assert (["scan", "demo", "--retention", "--out", "retention"], 0) in calls
     assert len(calibration) == 7 and calibration[0] == (["scan", "calibrate", "--out", "first-scan"], 0)
     handoff = ["scan", "verify-calibration", "first-scan", "--expected-sha256"]

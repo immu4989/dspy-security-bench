@@ -11,7 +11,7 @@ SCAN_MODULES = (
     "gate", "junit", "outcomes", "plan_reference", "policy_html", "policy_review", "preflight",
     "retention", "retention_demo", "reviewer", "study", "study_bundle", "study_compare",
     "study_compare_demo", "study_compare_html",
-    "study_demo", "study_html",
+    "study_demo", "study_html", "study_reliability", "study_reliability_demo", "study_reliability_html",
 )
 INPUTS = (
     "LICENSE", "NOTICE", "scripts/review_scan.py",

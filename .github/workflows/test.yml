@@ -164,6 +164,10 @@ jobs:
           tests/test_scan_study_compare_demo.py
           tests/test_scan_study_compare_html.py
           tests/test_scan_study_comparison_schema.py
+          tests/test_scan_study_reliability.py
+          tests/test_scan_study_reliability_cli.py
+          tests/test_scan_study_reliability_demo.py
+          tests/test_scan_study_reliability_schema.py
           tests/test_continuous_study.py
           tests/test_scan_policy_review.py
           tests/test_scan_policy_html.py

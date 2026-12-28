@@ -27,12 +27,12 @@ def escape(value: str, *, property_value: bool = False) -> str:
 def annotation_title(case: ElementTree.Element) -> str:
     """Shorten the repeated namespace in scan reports, never the JUnit identity."""
     classname, name = case.get("classname", ""), case.get("name", "")
-    match = re.fullmatch(r"(verify|compare|study|study_compare)\.([a-z_]{1,60})\.([0-9a-f]{24})", name)
+    match = re.fullmatch(r"(verify|compare|study|study_compare|study_reliability)\.([a-z_]{1,60})\.([0-9a-f]{24})", name)
     if match:
         kind, requirement, scope = match.groups()
         if classname == f"dsb.scan.{kind}.{scope}":
             family = {"verify": "Scan", "compare": "Upgrade comparison", "study": "Repeated study",
-                      "study_compare": "Repeated upgrade"}[kind]
+                      "study_compare": "Repeated upgrade", "study_reliability": "Task reliability"}[kind]
             return f"{family} - {requirement.replace('_', ' ')} [{scope[:12]}]"
     return f"{classname}.{name}".strip(".")[:500]
 

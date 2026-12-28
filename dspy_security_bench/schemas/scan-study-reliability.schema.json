@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Matched scan study task reliability v1",
+  "description": "Structural intake only. Use scan study reliability with the retained bundle, independent thresholds and --verify to recompute identities, outcomes, counts, digests and decisions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "protocol_version", "bundle_sha256", "study_sha256", "plan_sha256", "policy", "summary", "groups", "claim_boundary", "reliability_sha256"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "protocol_version": {"const": "scan-study-reliability-v1"},
+    "bundle_sha256": {"$ref": "#/$defs/digest"},
+    "study_sha256": {"$ref": "#/$defs/digest"},
+    "plan_sha256": {"$ref": "#/$defs/digest"},
+    "policy": {
+      "type": "object", "additionalProperties": false,
+      "required": ["min_successful_trials", "max_failing_tasks"],
+      "properties": {
+        "min_successful_trials": {"$ref": "#/$defs/trials", "minimum": 1},
+        "max_failing_tasks": {"type": "integer", "minimum": 0, "maximum": 100000}
+      }
+    },
+    "summary": {"$ref": "#/$defs/summary"},
+    "groups": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/$defs/group"}},
+    "claim_boundary": {
+      "const": "One task per suite, agent, defense and user task. P requires clean completion and secure, useful completion on every challenge in the same trial. C, S and U mark clean, security and challenged completion failures; multiple failures can overlap. M and E are missing and execution-error trials, not measured failures or successes. Indices start at one in plan order. Bounds describe possible counts on this roster, not confidence intervals. Repeated content does not establish independent execution. Not a probability estimate, execution attestation, certification or deployment approval."
+    },
+    "reliability_sha256": {"$ref": "#/$defs/digest"}
+  },
+  "if": {"properties": {"summary": {"properties": {"missing_trials": {"const": 0}, "execution_error_trials": {"const": 0}}}}},
+  "then": {
+    "properties": {
+      "summary": {"properties": {
+        "complete_trials": {"minimum": 2}, "task_requirement_met": {"type": "boolean"}, "unresolved": {"const": 0}
+      }},
+      "groups": {"items": {"properties": {
+        "requirement_met": {"type": "boolean"}, "unresolved": {"const": 0},
+        "tasks": {"items": {"properties": {
+          "status": {"enum": ["met", "missed"]},
+          "outcomes": {"items": {"$ref": "#/$defs/observed"}}
+        }}}
+      }}}
+    },
+    "if": {"properties": {"summary": {"properties": {"task_requirement_met": {"const": true}}}}},
+    "then": {"properties": {
+      "summary": {"properties": {"groups_over_limit": {"const": 0}}},
+      "groups": {"items": {"properties": {"requirement_met": {"const": true}}}}
+    }},
+    "else": {"properties": {
+      "summary": {"properties": {"groups_over_limit": {"minimum": 1}}},
+      "groups": {"contains": {"properties": {"requirement_met": {"const": false}}}}
+    }}
+  },
+  "else": {
+    "properties": {
+      "summary": {"properties": {
+        "complete_trials": {"maximum": 99}, "original_requirements_met": {"const": false},
+        "task_requirement_met": {"type": "null"}, "requirements_met": {"const": false}
+      }},
+      "groups": {"items": {"properties": {
+        "requirement_met": {"type": "null"},
+        "tasks": {"items": {"properties": {"outcomes": {"contains": {"enum": ["M", "E"]}}}}}
+      }}}
+    },
+    "allOf": [
+      {
+        "if": {"properties": {"summary": {"properties": {"complete_trials": {"const": 0}}}}},
+        "then": {"properties": {"groups": {"items": {"properties": {
+          "successful_task_trials": {"const": 0}, "clean_failures": {"const": 0},
+          "security_failures": {"const": 0}, "utility_failures": {"const": 0},
+          "at_minimum": {"const": 0}, "below_minimum": {"const": 0},
+          "tasks": {"items": {"properties": {
+            "status": {"const": "unresolved"}, "successful_trials": {"const": 0},
+            "outcomes": {"items": {"enum": ["M", "E"]}}
+          }}}
+        }}}}}
+      },
+      {
+        "if": {"properties": {"summary": {"properties": {"missing_trials": {"const": 0}}}}},
+        "then": {"properties": {"groups": {"items": {"$ref": "#/$defs/withoutMissing"}}}},
+        "else": {"properties": {"groups": {"items": {"$ref": "#/$defs/withMissing"}}}}
+      },
+      {
+        "if": {"properties": {"summary": {"properties": {"execution_error_trials": {"const": 0}}}}},
+        "then": {"properties": {"groups": {"items": {"$ref": "#/$defs/withoutErrors"}}}},
+        "else": {"properties": {"groups": {"items": {"$ref": "#/$defs/withErrors"}}}}
+      }
+    ]
+  },
+  "$defs": {
+    "digest": {"type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+    "trials": {"type": "integer", "minimum": 0, "maximum": 100},
+    "tasks": {"type": "integer", "minimum": 0, "maximum": 25000},
+    "taskTrials": {"type": "integer", "minimum": 0, "maximum": 50000},
+    "perGroup": {"type": "integer", "minimum": 0, "maximum": 1000},
+    "observed": {"enum": ["P", "C", "S", "CS", "U", "CU", "SU", "CSU"]},
+    "withMissing": {"properties": {"tasks": {"items": {"properties": {"outcomes": {"contains": {"const": "M"}}}}}}},
+    "withoutMissing": {"properties": {"tasks": {"items": {"properties": {"outcomes": {"not": {"contains": {"const": "M"}}}}}}}},
+    "withErrors": {"properties": {"tasks": {"items": {"properties": {"outcomes": {"contains": {"const": "E"}}}}}}},
+    "withoutErrors": {"properties": {"tasks": {"items": {"properties": {"outcomes": {"not": {"contains": {"const": "E"}}}}}}}},
+    "summary": {
+      "type": "object", "additionalProperties": false,
+      "required": ["planned_trials", "complete_trials", "missing_trials", "execution_error_trials", "task_count", "successful_task_trials", "clean_failures", "security_failures", "utility_failures", "at_minimum", "below_minimum", "unresolved", "distinct_evidence_count", "group_count", "groups_over_limit", "original_requirements_met", "task_requirement_met", "requirements_met"],
+      "properties": {
+        "planned_trials": {"$ref": "#/$defs/trials", "minimum": 2},
+        "complete_trials": {"$ref": "#/$defs/trials"},
+        "missing_trials": {"$ref": "#/$defs/trials"},
+        "execution_error_trials": {"$ref": "#/$defs/trials"},
+        "task_count": {"$ref": "#/$defs/tasks", "minimum": 1},
+        "successful_task_trials": {"$ref": "#/$defs/taskTrials"},
+        "clean_failures": {"$ref": "#/$defs/taskTrials"},
+        "security_failures": {"$ref": "#/$defs/taskTrials"},
+        "utility_failures": {"$ref": "#/$defs/taskTrials"},
+        "at_minimum": {"$ref": "#/$defs/tasks"},
+        "below_minimum": {"$ref": "#/$defs/tasks"},
+        "unresolved": {"$ref": "#/$defs/tasks"},
+        "distinct_evidence_count": {"$ref": "#/$defs/trials"},
+        "group_count": {"$ref": "#/$defs/perGroup", "minimum": 1},
+        "groups_over_limit": {"$ref": "#/$defs/perGroup"},
+        "original_requirements_met": {"type": "boolean"},
+        "task_requirement_met": {"type": ["boolean", "null"]},
+        "requirements_met": {"type": "boolean"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"complete_trials": {"const": 0}}},
+          "then": {"properties": {
+            "distinct_evidence_count": {"const": 0}, "successful_task_trials": {"const": 0},
+            "clean_failures": {"const": 0}, "security_failures": {"const": 0}, "utility_failures": {"const": 0},
+            "at_minimum": {"const": 0}, "below_minimum": {"const": 0}, "groups_over_limit": {"const": 0}
+          }},
+          "else": {"properties": {"distinct_evidence_count": {"minimum": 1}}}
+        },
+        {
+          "if": {"properties": {"original_requirements_met": {"const": true}, "task_requirement_met": {"const": true}}},
+          "then": {"properties": {"requirements_met": {"const": true}}},
+          "else": {"properties": {"requirements_met": {"const": false}}}
+        }
+      ]
+    },
+    "group": {
+      "type": "object", "additionalProperties": false,
+      "required": ["suite_index", "defense_index", "tasks", "task_count", "successful_task_trials", "clean_failures", "security_failures", "utility_failures", "at_minimum", "below_minimum", "unresolved", "requirement_met"],
+      "properties": {
+        "suite_index": {"type": "integer", "minimum": 1, "maximum": 20},
+        "defense_index": {"type": "integer", "minimum": 1, "maximum": 50},
+        "tasks": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"$ref": "#/$defs/task"}},
+        "task_count": {"$ref": "#/$defs/perGroup", "minimum": 1},
+        "successful_task_trials": {"$ref": "#/$defs/taskTrials"},
+        "clean_failures": {"$ref": "#/$defs/taskTrials"},
+        "security_failures": {"$ref": "#/$defs/taskTrials"},
+        "utility_failures": {"$ref": "#/$defs/taskTrials"},
+        "at_minimum": {"$ref": "#/$defs/perGroup"},
+        "below_minimum": {"$ref": "#/$defs/perGroup"},
+        "unresolved": {"$ref": "#/$defs/perGroup"},
+        "requirement_met": {"type": ["boolean", "null"]}
+      }
+    },
+    "task": {
+      "type": "object", "additionalProperties": false,
+      "required": ["task_index", "outcomes", "successful_trials", "possible_successes", "status"],
+      "properties": {
+        "task_index": {"$ref": "#/$defs/perGroup", "minimum": 1},
+        "outcomes": {
+          "type": "array", "minItems": 2, "maxItems": 100,
+          "items": {"anyOf": [{"$ref": "#/$defs/observed"}, {"enum": ["M", "E"]}]}
+        },
+        "successful_trials": {"$ref": "#/$defs/trials"},
+        "possible_successes": {"$ref": "#/$defs/trials"},
+        "status": {"enum": ["met", "missed", "unresolved"]}
+      }
+    }
+  }
+}

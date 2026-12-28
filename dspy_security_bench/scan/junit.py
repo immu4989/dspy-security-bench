@@ -159,3 +159,22 @@ def render_study_comparison_junit(report: dict, *, scope: str) -> bytes:
             checks.append(_Check(axis, count <= policy[key],
                                  f"Cases with fewer successes: {count}; allowed: {policy[key]}."))
     return _render("study_compare", scope, checks, summary["comparison_requirements_met"], report["comparison_sha256"])
+
+
+def render_study_reliability_junit(report: dict, *, scope: str) -> bytes:
+    """Keep coverage, the producer's study and the recipient's task rule distinct."""
+    s, policy = report["summary"], report["policy"]
+    complete = s["complete_trials"] == s["planned_trials"]
+    checks = [
+        _Check("coverage", complete,
+               f"Completed {s['complete_trials']}/{s['planned_trials']} trials. "
+               f"Missing: {s['missing_trials']}; execution errors: {s['execution_error_trials']}."),
+        _Check("original_study", s["original_requirements_met"],
+               f"Original study requirements met: {s['original_requirements_met']}."),
+        _Check("task_minimum", s["task_requirement_met"],
+               f"Minimum {policy['min_successful_trials']} successful trials per task. "
+               f"{s['groups_over_limit']}/{s['group_count']} groups exceed the allowance of "
+               f"{policy['max_failing_tasks']} failing tasks." if complete else
+               "A decision on the task minimum requires the complete roster."),
+    ]
+    return _render("study_reliability", scope, checks, s["requirements_met"], report["reliability_sha256"])

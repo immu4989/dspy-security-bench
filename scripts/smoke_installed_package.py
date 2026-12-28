@@ -68,7 +68,7 @@ resources = importlib.resources.files("dspy_security_bench")
 # Namespace resources on Python 3.10 and 3.11 accept only one child per join.
 schemas = resources.joinpath("schemas")
 for name in ("scan-evidence.schema.json", "scan-comparison.schema.json", "scan-study.schema.json",
-             "scan-study-comparison.schema.json", "scan-task-retention.schema.json",
+             "scan-study-comparison.schema.json", "scan-study-reliability.schema.json", "scan-task-retention.schema.json",
              "scan-policy-review.schema.json", "repeat-report.schema.json", "proofrun-review.schema.json",
              "proofrun-collection-plan.schema.json", "proofrun-collection-review.schema.json",
              "proofrun-plan-comparison.schema.json", "proofrun-collection-requirements.schema.json",
@@ -788,6 +788,7 @@ def main() -> int:
         smoke_portable_reviews(directory)
         smoke_clean_study(directory)
         smoke_study_upgrade(directory)
+        smoke_study_reliability(directory)
         run_cli(directory, ["impact", "repeat", "--agent",
                             "dspy_security_bench.procurement.agents:build_bounded_reference",
                             "--trials", "2", "--json", "repeat.json"])
@@ -1118,6 +1119,28 @@ def smoke_clean_study(directory: Path) -> None:
                         "--html", "altered-clean.html", "--junit", "altered-clean.xml"], 2)
     if (directory / "altered-clean.html").exists() or (directory / "altered-clean.xml").exists():
         raise RuntimeError("installed replay published false clean failure attribution")
+
+
+def smoke_study_reliability(directory: Path) -> None:
+    """Require exact same-trial joins even when per-case comparisons cannot distinguish the studies."""
+    study = ["scan", "study"]
+    run_cli(directory, [*study, "demo", "--reliability", "--out", "reliability"])
+    root = directory / "reliability"
+    for name, failures in (("concentrated", 2), ("rotated", 0)):
+        bundle = json.loads((root / f"{name}.json").read_bytes())
+        saved = f"reliability/{name}-reliability.json"
+        report = json.loads((directory / saved).read_bytes())
+        s = report["summary"]
+        if (s["successful_task_trials"] != 28 or s["below_minimum"] != failures
+                or s["requirements_met"] is not (failures == 0) or not s["original_requirements_met"]):
+            raise RuntimeError("installed study lost same-trial task failures")
+        args = [*study, "reliability", f"reliability/{name}.json", "--expected-bundle-sha256",
+                bundle["bundle_sha256"], "--verify", saved]
+        run_cli(directory, [*args, "--min-successful-trials", "1", "--fail-on-shortfalls",
+                            "--html", f"reliability/{name}.html", "--junit", f"reliability/{name}.xml"],
+                int(bool(failures)))
+        _check_scan_junit(root / f"{name}.xml", tests=3, failures=int(bool(failures)))
+        run_cli(directory, args, 2)  # Never inherit the disclosure's one-trial minimum.
 
 
 def smoke_study_upgrade(directory: Path) -> None:

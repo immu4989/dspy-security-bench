@@ -415,6 +415,10 @@ def _write_study_outputs(report: dict, *, json_path: Path | None = None,
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "reliability":
+        from dspy_security_bench.scan.study_reliability import main as reliability_main
+
+        return reliability_main(argv[1:])
     if argv and argv[0] == "compare":
         from dspy_security_bench.scan.study_compare import main as comparison_main
 
@@ -428,6 +432,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("bundle", help="export a self-contained, source-verified study bundle")
     commands.add_parser("verify-bundle", help="recompute a portable bundle without original paths")
     commands.add_parser("compare", help="find case-level declines between two retained study bundles")
+    commands.add_parser("reliability", help="count clean and secure task successes across entire trials")
     demo = commands.add_parser("demo", help="write a fictional no-model study walkthrough")
     demo.add_argument("--out", type=Path, required=True, help="new directory beneath an existing parent")
     example = demo.add_mutually_exclusive_group()
@@ -435,6 +440,8 @@ def main(argv: list[str] | None = None) -> int:
                          help="show how two identical completion rates can hide inconsistent clean tasks")
     example.add_argument("--compare", action="store_true",
                          help="show a repeated upgrade where unchanged totals hide a newly failing task")
+    example.add_argument("--reliability", action="store_true",
+                         help="see how equal scores can hide tasks that never succeed in a full trial")
     init = commands.add_parser("init", help="derive an unexecuted fixed-scope plan from verified pilot evidence")
     init.add_argument("evidence", type=Path)
     init.add_argument("--study-id", required=True)
@@ -469,7 +476,13 @@ def main(argv: list[str] | None = None) -> int:
                 build_study_demo_artifacts,
             )
 
-            if args.compare:
+            if args.reliability:
+                from dspy_security_bench.scan.study_reliability_demo import (
+                    build_study_reliability_demo_artifacts,
+                )
+
+                artifacts = build_study_reliability_demo_artifacts()
+            elif args.compare:
                 from dspy_security_bench.scan.study_compare_demo import (
                     build_study_comparison_demo_artifacts,
                 )
