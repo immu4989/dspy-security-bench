@@ -30,7 +30,8 @@ from dspy_security_bench.supplychain.mlbom import (
     build_mlbom_import_report,
     verify_mlbom_import_report,
 )
-from dspy_security_bench.supplychain.portfolio import review_portfolio_pack, write_portfolio_pack
+from dspy_security_bench.supplychain.portfolio_cli import PortfolioParser
+from dspy_security_bench.supplychain.portfolio_cli import add_commands as add_portfolio_commands
 from dspy_security_bench.supplychain.proof import (
     MAX_INVENTORY_BYTES,
     analyze_change,
@@ -54,35 +55,15 @@ from dspy_security_bench.supplychain.spdxai import (
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    argv = sys.argv[1:] if argv is None else argv
+    is_portfolio = bool(argv) and argv[0] in ("intake-ai-portfolio", "verify-ai-portfolio")
+    parser_class = PortfolioParser if is_portfolio else argparse.ArgumentParser
+    parser = parser_class(
         prog="dspy-security-bench bom",
         description="Map local AI-agent dependencies to assurance reevaluation without network access.",
     )
     commands = parser.add_subparsers(dest="command")
-    portfolio = commands.add_parser(
-        "intake-ai-portfolio", help="review multiple suppliers under one policy"
-    )
-    portfolio.add_argument("--out-dir", required=True)
-    portfolio.add_argument("--fail-on-findings", action="store_true")
-    verify_portfolio = commands.add_parser(
-        "verify-ai-portfolio", help="recompute a portfolio and optionally enforce disclosure requirements",
-        allow_abbrev=False,
-    )
-    verify_portfolio.add_argument("pack_dir")
-    verify_portfolio.add_argument("--expected-manifest-file-sha256", metavar="HEX",
-                                  help="independently retained SHA-256 of the exact owner manifest file")
-    verify_portfolio.add_argument("--expected-policy-file-sha256", metavar="HEX",
-                                  help="independently retained SHA-256 of the exact owner policy file")
-    verify_portfolio.add_argument("--require-complete", action="store_true",
-                                  help="exit 2 if any supplier could not be evaluated")
-    verify_portfolio.add_argument("--fail-on-findings", action="store_true",
-                                  help="require complete intake (exit 2 if incomplete); exit 1 for findings")
-    verify_portfolio.add_argument("--json", action="store_true", dest="as_json",
-                                  help="print the source-redacted verification decision")
-    for portfolio_command in (portfolio, verify_portfolio):
-        portfolio_command.add_argument("--manifest", required=True)
-        portfolio_command.add_argument("--policy", required=True)
-        portfolio_command.add_argument("--source-root", required=True)
+    add_portfolio_commands(commands, create="intake-ai-portfolio", verify="verify-ai-portfolio")
     policy_change = commands.add_parser(
         "compare-ai-policy", help="review AI disclosure requirement changes"
     )
@@ -252,20 +233,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
     try:
-        if args.command == "verify-ai-portfolio":
-            return _review_portfolio(args)
-        if args.command == "intake-ai-portfolio":
-            manifest = _read_json(Path(args.manifest), MAX_INVENTORY_BYTES)
-            policy = _read_json(Path(args.policy), MAX_INVENTORY_BYTES)
-            root = Path(args.source_root)
-            report = write_portfolio_pack(Path(args.out_dir), manifest, policy, root)
-            summary = report["summary"]
-            print(
-                f"[bom] portfolio: {summary['evaluated']}/{summary['suppliers']} evaluated; wrote {args.out_dir}"
-            )
-            if summary["input_invalid"]:
-                return 2
-            return int(args.fail_on_findings and summary["finding_count"] > 0)
+        if hasattr(args, "portfolio_handler"):
+            return args.portfolio_handler(args)
         if args.command in {"compare-ai-policy", "verify-ai-policy-change"}:
             baseline = _read_json(Path(args.baseline), MAX_INVENTORY_BYTES)
             candidate = _read_json(Path(args.candidate), MAX_INVENTORY_BYTES)
@@ -500,36 +469,12 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
     except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        if is_portfolio:
+            print("[bom] portfolio creation failed; check inputs and choose a new directory.", file=sys.stderr)
+            return 2
         print(f"[bom] {args.command} failed: {exc}", file=sys.stderr)
         return 2
     return 0
-
-
-def _review_portfolio(args: argparse.Namespace) -> int:
-    result = review_portfolio_pack(
-        Path(args.pack_dir), Path(args.manifest), Path(args.policy), Path(args.source_root),
-        expected_manifest_file_sha256=args.expected_manifest_file_sha256,
-        expected_policy_file_sha256=args.expected_policy_file_sha256,
-        require_complete=args.require_complete,
-        fail_on_findings=args.fail_on_findings,
-    )
-    if args.as_json:
-        print(json.dumps(result, sort_keys=True, allow_nan=False))
-    elif not result["verified"]:
-        print(f"[bom] portfolio not verified: {result['reason']}; no disclosure decision", file=sys.stderr)
-    else:
-        summary = result["summary"]
-        print(
-            f"[bom] verified portfolio bytes; {summary['evaluated']}/{summary['suppliers']} evaluated; "
-            f"input_invalid={summary['input_invalid']}; owner_review_required={summary['owner_review_required']}; "
-            f"requirements_met={summary['requirements_met']}; findings={summary['finding_count']}"
-        )
-        print(
-            f"[bom] decision={result['decision']}; enforcement={result['enforcement']}; "
-            f"manifest_pin={result['pins']['manifest']}; policy_pin={result['pins']['policy']}; "
-            "this is not approval"
-        )
-    return result["exit_code"]
 
 
 def _read_json(path: Path, maximum: int) -> dict[str, Any]:

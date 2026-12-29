@@ -9,6 +9,10 @@
 /NOTICE text eol=lf
 /scripts/review_scan.py text eol=lf
 /scripts/build_scan_reviewer.py text eol=lf
+/scripts/reviewer_archive.py text eol=lf
+/scripts/review_suppliers.py text eol=lf
+/scripts/build_supplier_reviewer.py text eol=lf
+/dspy_security_bench/supplychain/*.py text eol=lf
 /dspy_security_bench/intervals.py text eol=lf
 /dspy_security_bench/jsonio.py text eol=lf
 /dspy_security_bench/outputio.py text eol=lf

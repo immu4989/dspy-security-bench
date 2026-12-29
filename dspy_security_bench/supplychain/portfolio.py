@@ -16,7 +16,7 @@ from dspy_security_bench.jsonio import (
     read_json_snapshot,
     read_regular_bytes,
 )
-from dspy_security_bench.outputio import check_directory
+from dspy_security_bench.outputio import check_directory, write_new_file
 from dspy_security_bench.supplychain.aibom_policy import compare_ai_disclosure_policies
 from dspy_security_bench.supplychain.intake import MAX_FILE_BYTES, build_intake_artifacts
 from dspy_security_bench.supplychain.portfolio_html import render_portfolio_html
@@ -132,12 +132,14 @@ def write_portfolio_pack(
 ) -> dict[str, Any]:
     """Write computed evidence to a fresh directory without overwriting anything."""
     artifacts = build_portfolio_artifacts(manifest, policy, source_root)
-    destination.mkdir(parents=True, exist_ok=False)
+    destination.mkdir(mode=0o700, parents=True, exist_ok=False)
+    # Each pack may contain private supplier identifiers. Set restrictive
+    # modes on every *new* pack directory, independent of the caller's umask.
+    parents = {parent for name in artifacts for parent in PurePosixPath(name).parents if parent.parts}
+    for parent in sorted(parents, key=lambda p: (len(p.parts), p.parts)):
+        (destination / parent).mkdir(mode=0o700)
     for name, data in artifacts.items():
-        path = destination / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("xb") as stream:
-            stream.write(data)
+        write_new_file(destination / name, data)
     return json.loads(artifacts["portfolio.json"])
 
 

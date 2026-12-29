@@ -46,6 +46,12 @@ test agent at production tools with write privileges merely to try the demo.
 
 ## Security and procurement teams: review suppliers
 
+**No software installation allowed?** From a trusted checkout on Python 3.10+,
+run `python -I -S scripts/review_suppliers.py demo --out supplier-practice`
+and open `supplier-practice/README.md`. Two fictional packs have zero findings;
+only one evaluated every supplier. You can also [build a single-file reviewer](ai-supplier-portfolio.md#take-one-file-to-a-disconnected-machine)
+to check a handoff without the checkout.
+
 From a source checkout, use the [supplier portfolio guide](ai-supplier-portfolio.md)
 to review supported CycloneDX and SPDX AI disclosures under your own policy.
 Start with the committed fictional sources. Then replace them with a small,

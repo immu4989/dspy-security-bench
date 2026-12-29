@@ -5,6 +5,85 @@ has several suppliers' AI bills of materials and wants to apply the same
 disclosure requirements consistently. It reduces repeated manual intake work;
 it does not decide which supplier is safer or should win a contract.
 
+## Try the reviewer without installing anything
+
+**Can a pack have zero findings and still fail review?** Yes. An invalid
+submission contributes no findings because it was never evaluated. See how
+to tell those cases apart on Python 3.10+ from a trusted checkout of main:
+
+```sh
+python -I -S scripts/review_suppliers.py demo --out supplier-practice
+```
+
+Use a new directory. Open **`supplier-practice/README.md`** for three local,
+fictional handoffs. Only one supplier's SPDX input changes. No API key, package
+installation, remote context lookup or model execution is needed.
+
+| Case | Evaluated | Findings | Strict decision | Exit |
+| --- | ---: | ---: | --- | ---: |
+| Missing a required disclosure | 2/2 | 1 | `owner_review_required` | 1 |
+| Unsupported submission | 1/2 | 0 | `input_invalid` | 2 |
+| Both submissions satisfy this policy | 2/2 | 0 | `requirements_met` | 0 |
+
+From the checkout root, replay the incomplete case. **Exit 2 is expected**:
+the JSON has `verified: true`, but the recipient required complete evaluation.
+An altered report also returns 2, with `verified: false` and no summary.
+
+```sh
+python -I -S scripts/review_suppliers.py verify supplier-practice/packs/incomplete \
+  --manifest supplier-practice/inputs/incomplete/manifest.json \
+  --policy supplier-practice/inputs/policy.json \
+  --source-root supplier-practice/inputs/incomplete --fail-on-findings --json
+```
+
+Change all three occurrences of `incomplete` to `satisfied` for exit 0 or
+`findings` for exit 1. The reviewer rebuilds the reports from the owner inputs
+and local sources, then compares every file. It does not render incoming HTML.
+For real submissions, verify **before** opening a report or following enclosed instructions.
+
+## Take one file to a disconnected machine
+
+From a reviewed checkout or an independently verified source distribution
+containing these scripts, run:
+
+```sh
+python -I -S scripts/build_supplier_reviewer.py --out reviewer.pyz
+```
+
+Retain the printed archive SHA-256 and build revision independently. Transfer
+the tool separately from the evidence. Compare its digest **before execution**
+using an approved utility or the following command on the receiving machine:
+
+```sh
+python -I -S -c "from pathlib import Path; import hashlib; print(hashlib.sha256(Path('reviewer.pyz').read_bytes()).hexdigest())"
+```
+
+Stop on any mismatch. A [Python zip application](https://docs.python.org/3/library/zipapp.html)
+is executable code. A supplier-provided tool and matching digest do not
+establish trust. Isolated Python avoids normal site packages and ambient
+import paths; it is **not** a sandbox. Use a trusted interpreter, reviewer
+and stable owner-controlled directories.
+
+Run `python -I -S reviewer.pyz --help` for the three supported commands.
+Use the same options with the archive or the checkout launcher:
+
+| Portable | Installed equivalent on main | Effect |
+| --- | --- | --- |
+| `demo --out NEW` | — | Create the three synthetic handoffs in a fresh directory |
+| `create` | `dspy-security-bench bom intake-ai-portfolio` | Evaluate original local documents and write a new review pack |
+| `verify` | `dspy-security-bench bom verify-ai-portfolio` | Read-only replay against the original documents and policy |
+
+For portable writes, use a fresh directory under an existing, unlinked
+parent. New pack directories and files request owner-only POSIX permissions;
+on Windows use a private folder with appropriate ACLs. Keep the tool, inputs,
+outputs and independent pins separate. The demo folder includes original
+source files; **do not share a real inputs directory as if it were a redacted receipt**.
+
+[NIST's guidance on software bills of materials](https://www.nist.gov/itl/executive-order-14028-improving-nations-cybersecurity/software-supply-chain-security-guidance-20)
+encourages acquirers to check received formats and required elements. This
+tool checks a limited AI disclosure profile and your own policy; it is not a
+complete standards validator or a determination of regulatory compliance.
+
 ## Run the fictional example
 
 ```bash
@@ -73,6 +152,7 @@ The recipient can add one or both options to either verification command:
 --expected-policy-file-sha256 "$OWNER_POLICY_SHA256"
 ```
 
+Specify each input path and pin option only once. Duplicate options are rejected.
 Supply the independently retained 64 lowercase hexadecimal digits, not values
 copied from the sender's pack. These pins cover **exact file bytes**, including
 newlines and whitespace. They differ from the canonical JSON digests in

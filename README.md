@@ -96,7 +96,7 @@ from a trusted checkout. These are fictional results.
 | Catch regressions that average scores hide | [Compare two repeated studies](docs/scan-studies.md#compare-two-repeated-studies) | See which tasks got worse even when all four totals and both original gates agree |
 | Find tasks that never succeed in a full trial | [Replay four trials offline](docs/scan-studies.md#which-tasks-never-succeed) | Both studies retain 7/10 tasks each run. One never completes two tasks securely across every challenge. |
 | Find intermittent failures behind a flat score | [Two-trial demo](docs/scan-studies.md#do-the-same-tasks-work-every-time) | See why 5/6 tasks passed each time but only 4/6 passed both times |
-| Review AI suppliers consistently | [Offline supplier portfolio](docs/ai-supplier-portfolio.md) | One owner policy, isolated invalid inputs, linked evidence packs |
+| Review AI suppliers without installing the model stack | [Try three offline handoffs](docs/ai-supplier-portfolio.md#try-the-reviewer-without-installing-anything) | Distinguish zero findings from missing evidence using standard Python, an owner policy and replayable reports |
 | Combine evidence for an agency or enterprise review | [Assurance case](docs/assurancegraph.md) | Verified claim–evidence graph, HTML, SARIF, and OSCAL assessment inputs |
 | Check the model research | [Audit the leaderboard offline](docs/leaderboard-replay.md) and [run the research pipeline](#research-pipeline-quickstart) | See which scores you can recompute and which are historical summaries |
 

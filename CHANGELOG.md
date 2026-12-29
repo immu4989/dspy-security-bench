@@ -10,6 +10,11 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Offline review
+- **Verify AI supplier handoffs without installing the model stack.**
+  [Practice three disclosure decisions](docs/ai-supplier-portfolio.md#try-the-reviewer-without-installing-anything)
+  with a checkout or one reproducible Python archive. The portable and installed
+  commands share owner file pins, exact review-pack checks, completeness and
+  findings rules. Duplicate input and pin options are rejected.
 - **Find tasks that never succeed across all challenges in the same trial.**
   [Run the four-trial example](docs/scan-studies.md#which-tasks-never-succeed)
   and check an independently chosen minimum with `scan study reliability`.

@@ -152,6 +152,11 @@ jobs:
           tests/test_scan_cli_junit.py
           tests/test_scan_study_junit.py
           tests/test_review_scan_archive.py
+          tests/test_supplier_review_archive.py
+          tests/test_supplier_reviewer_cli.py
+          tests/test_agentbom_isolation.py
+          tests/test_agentbom_portfolio_demo.py
+          tests/test_study_reliability_guide.py
           tests/test_scan_stdlib_gate.py
           tests/test_stdlib_evaluation_helpers.py
           tests/test_scan_comparison.py

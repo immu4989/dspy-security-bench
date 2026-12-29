@@ -8,11 +8,14 @@ import pytest
 
 from scripts.build_scan_reviewer import INPUTS as REVIEWER_INPUTS
 from scripts.build_scan_reviewer import build
+from scripts.build_supplier_reviewer import INPUTS as SUPPLIER_INPUTS
+from scripts.build_supplier_reviewer import build as build_suppliers
 from scripts.release_inventory import CONFIG_SHA256
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS = (".github/syft-release.yaml", "scripts/release-tools.lock", "uv.lock", "site/data.json",
-          "scripts/build_scan_reviewer.py", *REVIEWER_INPUTS)
+          "scripts/reviewer_archive.py", "scripts/build_scan_reviewer.py", "scripts/build_supplier_reviewer.py",
+          *sorted(set(REVIEWER_INPUTS) | set(SUPPLIER_INPUTS)))
 
 
 @pytest.mark.parametrize("autocrlf", ["true", "false", "input"])
@@ -47,6 +50,7 @@ def test_reviewed_inputs_survive_real_git_checkout_with_line_ending_conversion(t
         assert (destination / name).read_bytes() == raw
     assert hashlib.sha256((destination / INPUTS[0]).read_bytes()).hexdigest() == CONFIG_SHA256
     assert build(destination) == build(ROOT)
+    assert build_suppliers(destination) == build_suppliers(ROOT)
     assert (destination / "unprotected.bin").read_bytes() == binary
     if autocrlf == "true":
         assert (destination / "unprotected.txt").read_bytes() == b"one\r\ntwo\r\n"

@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - "dspy_security_bench/**"
+      - "scripts/build_*reviewer.py"
+      - "scripts/review*.py"
+      - ".gitattributes"
+      - "LICENSE"
+      - "NOTICE"
       - "scripts/release_inventory.py"
       - "scripts/check_distribution_contents.py"
       - "scripts/release-tools.*"
@@ -22,6 +27,11 @@ on:
     branches: [main]
     paths:
       - "dspy_security_bench/**"
+      - "scripts/build_*reviewer.py"
+      - "scripts/review*.py"
+      - ".gitattributes"
+      - "LICENSE"
+      - "NOTICE"
       - "scripts/release_inventory.py"
       - "scripts/check_distribution_contents.py"
       - "scripts/release-tools.*"

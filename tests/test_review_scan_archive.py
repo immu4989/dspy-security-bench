@@ -67,7 +67,7 @@ def test_retention_round_trip_in_isolated_archive(tmp_path):
 def test_archive_is_reproducible_from_only_reviewed_sources(tmp_path, monkeypatch):
     first = _build(tmp_path)
     checkout = tmp_path / "different checkout"
-    for name in SOURCES | {BUILDER, "scripts/review_scan.py"}:
+    for name in SOURCES | {BUILDER, "scripts/reviewer_archive.py", "scripts/review_scan.py"}:
         target = checkout / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, target)
