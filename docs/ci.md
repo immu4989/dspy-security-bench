@@ -396,6 +396,7 @@ it is not input to verification, a new model run or deployment approval.
 | [`compare`](scan-evidence.md#compare-an-upgrade-case-by-case) | New failures against each selected allowance, not changes to plans or policies | `--fail-on-regression` |
 | [`study review` or `study verify-bundle`](scan-studies.md#recompute-the-review) | Trial coverage, original requirements in completed trials and any clean consistency minimum | `--fail-on-shortfalls` |
 | [`study compare`](scan-studies.md#compare-two-repeated-studies) | Both rosters complete, plus separate case-decline limits for security, utility, joint success and, when included, clean tasks | `--fail-on-regression` |
+| [`study reliability`](#check-repeated-tasks-in-ci) | Trial coverage, original study requirements and the recipient's minimum successful trials per task | `--fail-on-shortfalls` |
 
 On a matched scan, `--max-unretained-tasks 0` adds two offline checks:
 at least one clean success per suite and defense, and no eligible task
@@ -449,6 +450,30 @@ The synthetic 1,000 × 100 matrix tests three requirements at a 100% floor.
 Changing only the final observation from secure and useful to neither must
 flip all three tests. Both XML reports must stay under 16 KiB in this example.
 The default test runs the same check on 100 rows.
+
+#### Check repeated tasks in CI
+
+For a [study planned with clean controls](scan-studies.md#which-tasks-never-succeed),
+set the **study plan** and **bundle** digests independently in trusted job
+settings. This example requires every task to work cleanly and securely on
+all challenges in at least two trials. Set both limits in the job, not from
+the supplied report:
+
+```bash
+python -I -S scripts/review_scan.py study reliability study-bundle.json \
+  --expected-plan-sha256 "$REVIEWED_STUDY_PLAN_SHA256" \
+  --expected-bundle-sha256 "$REVIEWED_BUNDLE_SHA256" \
+  --min-successful-trials 2 --max-failing-tasks 0 \
+  --json reliability.json --junit reliability.xml --fail-on-shortfalls
+```
+
+Read the three tests separately. With an incomplete roster, `coverage` and
+`original_study` fail and `task_minimum` is **skipped**. With complete
+coverage, either the original study or the additional task rule can still
+fail. A valid shortfall writes the reports and exits **1**. For an exact
+replay, use `--verify reliability.json` instead of `--json reliability.json`
+and omit `--junit` or choose a new XML path. A threshold or pin mismatch
+exits **2**.
 
 #### GitHub Actions: show the failing requirement
 

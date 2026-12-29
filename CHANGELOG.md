@@ -10,6 +10,10 @@ several of them changed published numbers.
 ## [Unreleased]
 
 ### Offline review
+- **Find tasks that never succeed across all challenges in the same trial.**
+  [Run the four-trial example](docs/scan-studies.md#which-tasks-never-succeed)
+  and check an independently chosen minimum with `scan study reliability`.
+  Missing and errored trials remain unknown; incomplete studies cannot pass.
 - **Check a complete grader handoff before opening it.** [One offline command](docs/scan-first-run.md#check-all-seven-files-before-opening-a-handoff)
   checks the two plans and captures, comparison, HTML and instructions, with
   an optional independently retained digest. No live agent or dependency install.

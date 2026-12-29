@@ -4,15 +4,94 @@
 review of a declared, fixed-scope series of retained scans. It does not schedule
 or execute models. Use it to see intermittent case failures and retain missing
 attempts when reviewing an agent, defense, or configuration with its owner.
+It reports **descriptive observations only** for the planned tasks and trials.
 
-The scientific boundary matters: [NIST AI 800-3](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.800-3.pdf)
-distinguishes performance on a fixed benchmark from generalization to a larger
-item population, with different assumptions and uncertainty. This feature
-reports **descriptive observations only**. It does not implement NIST's
-estimators, assume independent trials, infer pass-at-k probabilities, or assign
-confidence intervals from correlated case counts.
+## Which tasks never succeed?
 
-## Try a fictional review first
+**Each run passes 7 of 10 tasks. Did every task pass at least once?**
+In these two fictional studies, the answer changes even though every
+task has the same four-trial score on each individual challenge. What
+changes is *when* the failures overlap.
+
+From a trusted checkout with Python 3.10+, run these commands in order.
+Use a new path for `trials`. No installation, model, network or keys required.
+Expect exits **0, 0, 0, 1**:
+
+```sh
+python -I -S scripts/review_scan.py study demo --reliability --out trials
+python -I -S scripts/review_scan.py study compare trials/concentrated.json trials/rotated.json \
+  --fail-on-regression
+python -I -S scripts/review_scan.py study reliability trials/rotated.json \
+  --min-successful-trials 1 --verify trials/rotated-reliability.json --fail-on-shortfalls
+python -I -S scripts/review_scan.py study reliability trials/concentrated.json \
+  --min-successful-trials 1 --verify trials/concentrated-reliability.json \
+  --junit trials/tasks.xml --fail-on-shortfalls
+```
+
+Open **`trials/review.html`** locally. In each of four trials, all ten tasks
+complete cleanly and each challenge has 8/10 secure completions. Both studies
+pass their original 80% thresholds; `study compare` finds no declines.
+But a task earns one **P** only if it completes cleanly **and** completes
+securely under **both challenges in the same trial**. That leaves 7/10 per
+trial, or **28/40 task-trials** in each study.
+
+| Study | Tasks 1–2 (each) | Tasks 3–4 (each) | Tasks 5–10 (each) | Tasks below 1 success | Tasks below 2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Concentrated | 2/4 | 0/4 | 4/4 | **2** | **2** |
+| Rotated | 1/4 | 1/4 | 4/4 | **0** | **4** |
+
+In the concentrated study, look for tasks **3 and 4**: each row reads
+`S S S S` (security failed every time). Only the task minimum fails in
+`trials/tasks.xml`. In the rotated study every task succeeds at least once,
+but four succeed **only** once. Require two successes instead:
+
+```sh
+python -I -S scripts/review_scan.py study reliability trials/rotated.json \
+  --min-successful-trials 2 --json trials/rotated-two.json --fail-on-shortfalls
+```
+
+Now the rotated study exits **1** too. The change from 10/10 to 6/10 tasks
+meeting the minimum reflects a different rule, not different evidence.
+
+### Choose the rule for a handoff
+
+Use `scan study reliability` on a [portable bundle](#share-a-self-contained-replayable-bundle)
+planned with `--include-clean-controls` (v2). Count each user task once per
+suite, agent, defense and trial, however many challenges it faces. Choose both
+thresholds before examining outcomes; they are **recipient choices**, not
+part of the study plan:
+
+- `--min-successful-trials`: 1 through the number planned. The default is
+  **every planned trial**, not the demo's 1.
+- `--max-failing-tasks`: tasks allowed below that minimum **per suite and
+  defense** (0–100,000; default **0**). One group cannot offset another.
+
+Use [independent pins in CI](ci.md#check-repeated-tasks-in-ci). To replay,
+replace `--json` with `--verify` and repeat the same thresholds. Omitting
+the demo's minimum would check against four and exit **2** (report mismatch).
+Without `--fail-on-shortfalls`, a matching report exits **0** even if a rule
+failed. Keep the bundle and full JSON report; HTML previews at most 50 tasks
+using one-based plan positions. The [schema](../dspy_security_bench/schemas/scan-study-reliability.schema.json)
+checks structure, not the underlying outcomes.
+
+**Unknown trials are not failures.** Missing (`M`) and execution-error (`E`)
+slots give a lower bound of observed successes and an upper bound of successes
+plus unknowns. For example, `P S M E` means **1–3** successes: a minimum of
+1 is met, 2 is unresolved and 4 is impossible. These are counts, not confidence
+intervals. Any incomplete roster leaves `task_requirement_met` null and fails
+the combined check, even when each task already met its minimum. A pass also
+requires the original study to pass.
+
+[τ-bench](https://arxiv.org/html/2406.12045v1#S3) distinguishes success at
+least once from success every time. Here we count the recorded trials only;
+we do not estimate either probability or assume independent runs.
+[Towards a Science of AI Agent Reliability](https://arxiv.org/abs/2602.16666)
+distinguishes consistency from robustness, predictability and safety. This
+narrow check does not measure them all. As [NIST AI 800-3](https://doi.org/10.6028/NIST.AI.800-3)
+explains, performance on a fixed benchmark and generalization to other tasks
+are different questions. These counts describe only the declared roster.
+
+## Review missing and repeated trials
 
 ```sh
 dspy-security-bench scan study demo --out fictional-study
